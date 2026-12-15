@@ -68,8 +68,8 @@ run(async()=>{
     a=new Client('A');b=new Client('B');
     await a.connect(TOKEN_A);await a.waitSession('alive');
     await b.connect(TOKEN_B);await b.waitSession('alive');
-    b.send({type:'move',x:90,y:0,z:31,rot:Math.PI,moving:false});
-    a.send({type:'move',x:90,y:0,z:28,rot:0,moving:false});
+    b.send({type:'move',x:60,y:0,z:13,rot:Math.PI,moving:false});
+    a.send({type:'move',x:60,y:0,z:10,rot:0,moving:false});
     await sleep(140);
     for(let i=0;i<12&&!b.death;i++){
       a.send({type:'cast',targetId:bId,angle:0});

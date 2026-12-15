@@ -262,7 +262,7 @@ if (!db.pragma('table_info(characters)').some(c=>c.name==='hall')) {
   db.exec('ALTER TABLE characters ADD COLUMN hall INTEGER NOT NULL DEFAULT 0');
 }
 let addedInviteColumn = false;
-for (const [col, def] of [['level', 'INTEGER NOT NULL DEFAULT 1'], ['xp', 'INTEGER NOT NULL DEFAULT 0'], ['discovered_json', "TEXT NOT NULL DEFAULT '[]'"], ['gear_json', "TEXT NOT NULL DEFAULT '{}'"], ['room', "TEXT NOT NULL DEFAULT 'world'"], ['letters_json', "TEXT NOT NULL DEFAULT '[]'"], ['invite', 'INTEGER NOT NULL DEFAULT 0'], ['gender', "TEXT NOT NULL DEFAULT 'male'"], ['stun_until', 'INTEGER NOT NULL DEFAULT 0'], ['special_skill', "TEXT NOT NULL DEFAULT ''"], ['silver_json', "TEXT NOT NULL DEFAULT '{\"walking\":0,\"morgan\":0}'"], ['quest_json', "TEXT NOT NULL DEFAULT '{}'"], ['pets_json', "TEXT NOT NULL DEFAULT '{}'"]]) {
+for (const [col, def] of [['level', 'INTEGER NOT NULL DEFAULT 1'], ['xp', 'INTEGER NOT NULL DEFAULT 0'], ['discovered_json', "TEXT NOT NULL DEFAULT '[]'"], ['gear_json', "TEXT NOT NULL DEFAULT '{}'"], ['room', "TEXT NOT NULL DEFAULT 'world'"], ['letters_json', "TEXT NOT NULL DEFAULT '[]'"], ['invite', 'INTEGER NOT NULL DEFAULT 0'], ['gender', "TEXT NOT NULL DEFAULT 'male'"], ['stun_until', 'INTEGER NOT NULL DEFAULT 0'], ['special_skill', "TEXT NOT NULL DEFAULT ''"], ['silver_json', "TEXT NOT NULL DEFAULT '{\"walking\":0,\"morgan\":0}'"], ['quest_json', "TEXT NOT NULL DEFAULT '{}'"], ['pets_json', "TEXT NOT NULL DEFAULT '{}'"], ['bpcc_json', "TEXT NOT NULL DEFAULT '{}'"]]) {
   if (!db.pragma('table_info(characters)').some(c => c.name === col)) {
     db.exec(`ALTER TABLE characters ADD COLUMN ${col} ${def}`);
     if (col === 'invite') addedInviteColumn = true;
@@ -341,9 +341,9 @@ const stmt = {
   getCharacter: db.prepare('SELECT * FROM characters WHERE identity_id = ?'),
   upsertCharacter: db.prepare(`
     INSERT INTO characters(identity_id, version, name, color, class_id, hp, max_hp, gold, kills, weapon, owned_json,
-      potions, x, y, z, rot, state, dead_until, death_seq, vulnerable_until, slow_until, shield_until, level, xp, discovered_json, gear_json, room, letters_json, invite, gender, stun_until, special_skill, silver_json, quest_json, pets_json, updated_at, hall)
+      potions, x, y, z, rot, state, dead_until, death_seq, vulnerable_until, slow_until, shield_until, level, xp, discovered_json, gear_json, room, letters_json, invite, gender, stun_until, special_skill, silver_json, quest_json, pets_json, bpcc_json, updated_at, hall)
     VALUES (@identity_id, @version, @name, @color, @class_id, @hp, @max_hp, @gold, @kills, @weapon, @owned_json,
-      @potions, @x, @y, @z, @rot, @state, @dead_until, @death_seq, @vulnerable_until, @slow_until, @shield_until, @level, @xp, @discovered_json, @gear_json, @room, @letters_json, @invite, @gender, @stun_until, @special_skill, @silver_json, @quest_json, @pets_json, @updated_at, @hall)
+      @potions, @x, @y, @z, @rot, @state, @dead_until, @death_seq, @vulnerable_until, @slow_until, @shield_until, @level, @xp, @discovered_json, @gear_json, @room, @letters_json, @invite, @gender, @stun_until, @special_skill, @silver_json, @quest_json, @pets_json, @bpcc_json, @updated_at, @hall)
     ON CONFLICT(identity_id) DO UPDATE SET
       version=excluded.version, name=excluded.name, color=excluded.color, class_id=excluded.class_id,
       hp=excluded.hp, max_hp=excluded.max_hp, gold=excluded.gold, kills=excluded.kills, weapon=excluded.weapon,
@@ -351,7 +351,7 @@ const stmt = {
       rot=excluded.rot, state=excluded.state, dead_until=excluded.dead_until, death_seq=excluded.death_seq,
       vulnerable_until=excluded.vulnerable_until, slow_until=excluded.slow_until, shield_until=excluded.shield_until,
       level=excluded.level, xp=excluded.xp, discovered_json=excluded.discovered_json, gear_json=excluded.gear_json,
-      updated_at=excluded.updated_at, room=excluded.room, letters_json=excluded.letters_json, invite=excluded.invite, gender=excluded.gender, stun_until=excluded.stun_until, special_skill=excluded.special_skill, silver_json=excluded.silver_json, quest_json=excluded.quest_json, pets_json=excluded.pets_json, hall=excluded.hall
+      updated_at=excluded.updated_at, room=excluded.room, letters_json=excluded.letters_json, invite=excluded.invite, gender=excluded.gender, stun_until=excluded.stun_until, special_skill=excluded.special_skill, silver_json=excluded.silver_json, quest_json=excluded.quest_json, pets_json=excluded.pets_json, bpcc_json=excluded.bpcc_json, hall=excluded.hall
   `),
   allPickups: db.prepare('SELECT * FROM pickups ORDER BY created_at ASC'),
   ambientCount: db.prepare('SELECT COUNT(*) AS n FROM pickups WHERE ambient = 1'),
@@ -730,6 +730,7 @@ function rowToCharacter(row) {
     stunUntil: row.stun_until || 0,
     mySpecials: parseSpecialSkills(row.special_skill),
     pets: normalizePets(row.pets_json),
+    bpcc: normalizeBpcc(row.bpcc_json),
     silver: parseSilverJson(row.silver_json),
     quests: questSave.lines,
     previousQuests: questSave.legacy,
@@ -768,6 +769,7 @@ function characterRow(c) {
     silver_json: JSON.stringify(normalizeSilver(c.silver)),
     quest_json: JSON.stringify({ version:2, legacy:c.previousQuests, track: c.trackQuestLine || 'party', lines: normalizeQuests({ lines: c.quests || {} }) }),
     pets_json: JSON.stringify(normalizePets(c.pets)),
+    bpcc_json: JSON.stringify(normalizeBpcc(c.bpcc)),
     hall: (c.room ? c.room !== 'world' : !!c.hall) ? 1 : 0,
     dead_until: c.deadUntil || 0,
     death_seq: c.deathSeq || 0,
@@ -818,6 +820,7 @@ function publicCharacter(c) {
     stunUntil: c.stunUntil || 0,
     mySpecials: parseSpecialSkills(c.mySpecials),
     pets: c.pets ? normalizePets(c.pets) : freshPets(),
+    bpcc: normalizeBpcc(c.bpcc),
     muscleSuit: !!c.muscleSuit,
     hall: !!c.hall,
     deadUntil: c.deadUntil || 0,
@@ -1497,6 +1500,14 @@ for(const [id,name,x,z] of [['mall-guard-1','保安·大壮',-9,53],['mall-guard
 for(const [id,name,x,z,modelKind] of [['nurse-1','Lily',38.5,64.8,'nurseLily'],['nurse-2','Lucy',41.5,64.8,'nurseLucy']]){
   npcs.push({id,name,hostile:false,nurse:true,modelKind,spots:[[x,z]],maxHp:400,radius:3,
     x,z,angle:Math.PI,moving:false,tx:x,tz:z,windup:0,castMs:0,nextAction:0,homeX:x,homeZ:z,targetId:null});
+}
+// BPCC 印厂：厂长（卖牌/清点）与印制师傅（看守印刷机）
+for(const [id,name,x,z,angle] of [
+  ['bpcc-boss','印厂厂长',83.5,24,-Math.PI/2],
+  ['bpcc-printer','印制师傅',83.2,30.8,Math.PI*3/4],
+]){
+  npcs.push({id,name,hostile:false,spots:[[x,z]],maxHp:60,radius:2.6,
+    x,z,angle,moving:false,tx:x,tz:z,windup:0,castMs:0});
 }
 // MCE 营地：驻营魔术师（帮手）+ 疗伤师 + 闲聊驻营客
 const CAMP={x:44,z:-34};
@@ -2873,6 +2884,62 @@ function handleBuy(session, msg) {
   sendError(session.ws,'商店只出售药水，法杖请在服饰店选购。','shop');
 }
 const GEAR_SLOT_FIELD = { robe: 'robeId', hat: 'hatId', wand: 'wandId' };
+// BPCC 印厂（东区 (88,24)）：自产扑克——领料→印刷→成品（卖回厂长或自留放飞），成品不外售。
+const BPCC_POINTS={ boss:{x:83.5,z:24}, press:{x:84.5,z:29.5}, store:{x:84.5,z:18.5} };
+const BPCC_DECKS={ normal:{name:'普通牌',sell:10}, gold:{name:'金边牌',sell:80}, glow:{name:'夜光牌',sell:250} };
+const BPCC_PRINT_CD_MS=20000, BPCC_TAKE_CD_MS=5000, BPCC_MAX_MAT=3;
+function normalizeBpcc(v){
+  const o=(v&&typeof v==='object')?v:{};
+  const n=k=>Math.max(0,Math.min(999,Math.floor(Number(o[k])||0)));
+  return {paper:n('paper'),ink:n('ink'),normal:n('normal'),gold:n('gold'),glow:n('glow')};
+}
+function bpccOf(p){ p.bpcc=normalizeBpcc(p.bpcc); return p.bpcc; }
+function sendBpccState(p){ if(p?.ws) send(p.ws,{type:'bpccState',state:{...bpccOf(p),nextPrintAt:p.bpccNextPrintAt||0}}); }
+function bpccFar(session,pt,text,range=4.5){
+  const p=session.player;
+  if(!p||p.state==='dead')return true;
+  if((p.room||'world')!=='world'){ send(p.ws,{type:'notice',text:'印厂在世界东侧，先回广场再来。'}); return true; }
+  if(Math.hypot(p.x-pt.x,p.z-pt.z)>range){ send(p.ws,{type:'notice',text}); return true; }
+  return false;
+}
+function handleBpccTake(session){
+  if(bpccFar(session,BPCC_POINTS.store,'请走到原料棚前领取纸和墨。'))return;
+  const p=session.player, at=now();
+  if(at<(p.bpccNextTakeAt||0))return send(p.ws,{type:'notice',text:'刚领过原料，等一会儿。'});
+  const s=bpccOf(p);
+  if(s.paper>=BPCC_MAX_MAT&&s.ink>=BPCC_MAX_MAT)return send(p.ws,{type:'notice',text:'纸和墨都够了，去印刷机开印吧。'});
+  s.paper=Math.min(BPCC_MAX_MAT,s.paper+1); s.ink=Math.min(BPCC_MAX_MAT,s.ink+1);
+  p.bpccNextTakeAt=at+BPCC_TAKE_CD_MS;
+  saveCharacter(p); sendBpccState(p);
+  send(p.ws,{type:'notice',text:`领到原料：纸 ×${s.paper}、墨 ×${s.ink}。`});
+}
+function handleBpccPrint(session){
+  if(bpccFar(session,BPCC_POINTS.press,'请站在印刷机前再开印。'))return;
+  const p=session.player, at=now();
+  if(at<(p.bpccNextPrintAt||0))return send(p.ws,{type:'notice',text:`印刷机冷却中，还剩 ${Math.ceil(((p.bpccNextPrintAt||0)-at)/1000)} 秒。`});
+  const s=bpccOf(p);
+  if(s.paper<1||s.ink<1)return send(p.ws,{type:'notice',text:'纸或墨不够，先去原料棚领取。'});
+  s.paper--; s.ink--;
+  const roll=Math.random();
+  const kind=roll<0.05?'glow':roll<0.30?'gold':'normal';
+  s[kind]++;
+  p.bpccNextPrintAt=at+BPCC_PRINT_CD_MS;
+  saveCharacter(p); sendBpccState(p);
+  send(p.ws,{type:'notice',text:kind==='normal'?'印好一副普通牌！':kind==='gold'?'✨ 印出一副金边牌！':'🌟 走运！印出夜光牌！'});
+  broadcast({type:'bpccPrintFx',x:BPCC_POINTS.press.x,z:BPCC_POINTS.press.z,kind,from:p.identityId,name:p.name},null,'world');
+}
+function handleBpccSell(session,msg){
+  if(bpccFar(session,BPCC_POINTS.boss,'请走到厂长跟前再卖牌。',5))return;
+  const p=session.player;
+  const kind=BPCC_DECKS[String(msg.kind||'')]?String(msg.kind):'';
+  if(!kind)return;
+  const s=bpccOf(p);
+  if(s[kind]<1)return send(p.ws,{type:'notice',text:`还没有${BPCC_DECKS[kind].name}可卖。`});
+  s[kind]--; p.gold+=BPCC_DECKS[kind].sell;
+  saveCharacter(p); sendCombat(p); sendBpccState(p);
+  send(p.ws,{type:'notice',text:`卖出一副${BPCC_DECKS[kind].name}，+${BPCC_DECKS[kind].sell} 金。`});
+}
+function handleGetBpcc(session){ const p=session.player; if(p)sendBpccState(p); }
 function sendGearState(p) {
   send(p.ws, {
     type: 'gearState',
@@ -3361,6 +3428,10 @@ function handleMessage(session, msg) {
       case 'getPets': return sendPetsState(session.player);
       case 'petAction': return handlePetAction(session, msg);
       case 'barDrink': return handleBarDrink(session);
+      case 'getBpcc': return handleGetBpcc(session);
+      case 'bpccTake': return handleBpccTake(session);
+      case 'bpccPrint': return handleBpccPrint(session);
+      case 'bpccSell': return handleBpccSell(session,msg);
       case 'skill':
         return classSkill(session.player,msg);
       case 'spiritMode': {
