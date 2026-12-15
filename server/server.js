@@ -1,0 +1,4147 @@
+'use strict';
+/*
+ * 魔术世界独立游戏服务器
+ * - HTTP: 提供 index.html / preview.png / /health
+ * - WebSocket: 公共世界同步、战斗与经济结算
+ * - SQLite: 角色与拾取物存档
+ *
+ * 客户端仍负责移动预测、弹道画面与 3D 特效；服务器不信任客户端的
+ * 金币、血量、武器拥有状态，商店、拾取、命中、死亡、掉落均由服务器结算。
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const zlib = require('zlib');
+const { WebSocketServer } = require('ws');
+const Database = require('better-sqlite3');
+
+const ROOT = path.resolve(__dirname, '..');
+const PORT = Number(process.env.PORT || 8000);
+const HOST = process.env.HOST || '127.0.0.1';
+const DB_PATH = process.env.MAGIC_DB_PATH || path.join(ROOT, 'data', 'magic-world.sqlite');
+const WORLD_R = 216; // 直径由 216m 扩到 432m：保留核心区坐标不变，只向外圈加新区
+const SNAPSHOT_MS = 100;
+const NEARBY_RANGE = 110;
+const SHOP_FRONT = { x: 0, z: 63 };
+const SHOP_RADIUS = 4.5;
+const FOUNTAIN_HEAL_R = 8;          // 喷泉池边回血范围 (池子障碍半径 5, 站边上即可)
+// 出生点/喷泉安全区：区内玩家不受任何伤害，反派不能进入；奥莱不设禁斗。
+const SAFE_ZONES = [
+  { x: 0, z: 28, r: 15 }, // 出生点
+  { x: 0, z: 0, r: 12 },  // 喷泉
+];
+function inSafeZone(x, z) { return SAFE_ZONES.some(s => Math.hypot(x - s.x, z - s.z) <= s.r); }
+// 奥莱医院（东端）：奥莱内死亡在此复活，护士从这里出诊治疗奥莱受伤玩家。
+const HOSPITAL = { x: 40, z: 69, doorX: 40, doorZ: 64.5, spawn: { x: 40, z: 64, rot: Math.PI } };
+const FOUNTAIN_HEAL_PER_SEC = 6;    // 泉边回血速度
+
+const CLASSES = {
+  card:      { id: 'card',      hp: 100, speedMul: 1.10, cdMul: 0.8, dmgMul: 1.0, jumpV: 8.2 },
+  mentalist: { id: 'mentalist', hp: 100, speedMul: 1.0,  cdMul: 1.0, dmgMul: 1.0, jumpV: 8.2 },
+  stage:     { id: 'stage',     hp: 140, speedMul: 0.95, cdMul: 1.0, dmgMul: 1.1, jumpV: 10.6 },
+  escape:    { id: 'escape',    hp: 90,  speedMul: 1.05, cdMul: 1.0, dmgMul: 1.0, jumpV: 8.2 },
+};
+const WEAPONS = {
+  cards:  { id: 'cards',  price: 0,   dmg: 10, cd: 0.40, speed: 26, range: 30, color: '#ffffff' },
+  coin:   { id: 'coin',   price: 120, dmg: 16, cd: 0.50, speed: 30, range: 26, color: '#ffd76a', steal: 10 },
+  rings:  { id: 'rings',  price: 180, dmg: 12, cd: 0.45, speed: 28, range: 28, color: '#7ef0ff', slow: 0.3, slowDur: 2000 },
+  vanish: { id: 'vanish', price: 350, dmg: 28, cd: 1.00, speed: 48, range: 45, color: '#c99dff' },
+};
+// 魔术服饰店装备（奥莱街）：带属性 + 改变外观；死亡不掉，与武器同一规则。
+const GEAR = {
+  'wand-wood':    { id: 'wand-wood', slot: 'wand', name: '枫木魔术棒', price: 80, atk: 2, orb: '#c98a4b', glow: '#7a4a1f' },
+  'wand-silver':  { id: 'wand-silver', slot: 'wand', name: '银头魔术棒', price: 180, atk: 4, orb: '#dfe8f2', glow: '#9fb6cc' },
+  'wand-star':    { id: 'wand-star', slot: 'wand', name: '星芒法杖', price: 350, atk: 7, orb: '#ffd76a', glow: '#ffbf2e', orbScale: 1.35 },
+  'hat-apprentice': { id: 'hat-apprentice', slot: 'hat', name: '学徒尖顶帽', price: 100, def: 2, hatStyle: 'cone' },
+  'hat-wide':     { id: 'hat-wide', slot: 'hat', name: '宽檐礼帽', price: 220, def: 4, hatStyle: 'wide' },
+  'hat-star':     { id: 'hat-star', slot: 'hat', name: '星纹法帽', price: 450, def: 7, hatStyle: 'star' },
+  'robe-coarse':  { id: 'robe-coarse', slot: 'robe', name: '粗布长袍', price: 90, hp: 20, color: '#8a7a5f' },
+  'robe-tail':    { id: 'robe-tail', slot: 'robe', name: '燕尾长袍', price: 200, hp: 45, color: '#4a3566' },
+  'robe-star':    { id: 'robe-star', slot: 'robe', name: '星纹法袍', price: 420, hp: 80, color: '#26327a' },
+};
+const GEAR_LIST = Object.values(GEAR);
+// 特殊技能：每个角色可"拥有"多个独立技能，各自冷却；独立于职业 Q 技能。
+// taunt（嘲讽）：15 米内男性定身 5 秒，并掉 20% 最大生命；喊「没人管你叫老公」，CD 5 秒。
+// aforce（啊Force）：买过啊Force教学的人自动拥有；15 米内所有角色定身 5 秒、无伤害；被定住的人自动说「之前没这么多啊」，CD 20 秒。
+const SPECIAL_SKILLS = {
+  taunt:  { id: 'taunt',  name: '嘲讽',    cd: 5000,  range: 15, stunMs: 5000, pct: 0.2, shout: '没人管你叫老公' },
+  aforce: { id: 'aforce', name: '啊Force', cd: 20000, range: 15, stunMs: 5000, pct: 0,   shout: '之前没这么多啊', victimLine: '之前没这么多啊' },
+  muscle: { id: 'muscle', name: '穿肌肉装', cd: 1000, range: 0, stunMs: 0, pct: 0, shout: '' },
+};
+function parseSpecialSkills(v) {
+  if (typeof v === 'string') {
+    try { v = JSON.parse(v); } catch { v = v ? [v] : []; }
+  }
+  const arr = Array.isArray(v) ? v : [];
+  return [...new Set(arr.filter(id => own(SPECIAL_SKILLS, id)))];
+}
+// ===== 牌灵馆（宠物系统）：52 张牌灵，花色定阶、点数定品质；规则移植自贡献者 rules.js，随机由服务端产生 =====
+const PET_SUITS = [['D', '方块', '♦', '四', '折纸犬', 3], ['C', '梅花', '♣', '三', '四叶猫', 5], ['H', '红心', '♥', '二', '绒尾狐', 8], ['S', '黑桃', '♠', '一', '礼帽兔', 10]];
+const PET_RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+const PET_IDS = PET_SUITS.flatMap(s => PET_RANKS.map(r => s[0] + r));
+const PET_STEPS = [0, 10, 25, 45, 70];
+const PET_DROP_RATE = { rabbit: .15, dove: .2, box: .3, usher: .5 };
+function freshPets() { return { pets: {}, active: '', food: 0, boxes: 0, shards: 0, low: 0, red: 0, dry: 0, first: false, boss: false, assisted: false, revision: 0 }; }
+function normalizePets(v) {
+  let raw = v;
+  if (typeof raw === 'string') { try { raw = JSON.parse(raw || '{}'); } catch { raw = {}; } }
+  const st = { ...freshPets(), ...(raw && typeof raw === 'object' ? raw : {}) };
+  st.pets = {};
+  for (const id of PET_IDS) {
+    const e = raw?.pets?.[id];
+    if (e && e.n > 0) st.pets[id] = { n: Math.floor(e.n) || 0, xp: Math.min(70, Math.max(0, Math.floor(e.xp || 0))), lock: !!e.lock, pet: !!e.pet };
+  }
+  if (!st.pets[st.active]?.n) st.active = '';
+  for (const k of ['food', 'boxes', 'shards', 'low', 'red', 'dry', 'revision']) st[k] = Math.max(0, Math.floor(st[k] || 0));
+  for (const k of ['first', 'boss', 'assisted']) st[k] = !!st[k];
+  return st;
+}
+function petInfo(id, xp = 0) {
+  const i = PET_IDS.indexOf(id);
+  if (i < 0) return null;
+  const t = (i / 13) | 0, suit = PET_SUITS[t];
+  const level = PET_STEPS.filter(v => xp >= v).length;
+  return { id, i, t, suitKey: suit[0], suitName: suit[1], symbol: suit[2], tier: suit[3], animal: suit[4], value: suit[5], rank: id.slice(1), level, rate: 180 + 4 * i + 20 * (level - 1), next: PET_STEPS[level] ?? null, title: suit[1] + id.slice(1) };
+}
+function petRoll(st, exchange) {
+  const u = Math.random();
+  let t;
+  if (exchange) t = (st.red >= 3 || u < .25) ? 3 : 2;
+  else t = st.low >= 4 ? (u < .25 ? 3 : 2) : u < .05 ? 3 : u < .20 ? 2 : u < .50 ? 1 : 0;
+  let list = PET_IDS.slice(13 * t, 13 * t + 13);
+  if (exchange) { const missing = list.filter(k => !st.pets[k]?.n); if (missing.length) list = missing; }
+  return list[(Math.random() * list.length) | 0];
+}
+function petGive(st, id) {
+  const x = petInfo(id);
+  const p = st.pets[id] ?? { n: 0, xp: 0, lock: x.t === 3, pet: false };
+  if (!p.n && x.t === 3) p.lock = true;
+  p.n++; st.pets[id] = p;
+}
+function petDropApply(st, mob) {
+  if (mob === 'shadow') {
+    if (st.boss) return false;
+    st.boss = true; st.boxes++; st.food += 3; st.revision++;
+    return true;
+  }
+  if (!Object.hasOwn(PET_DROP_RATE, mob)) return false;
+  const ok = !st.first || st.dry >= 5 || Math.random() < PET_DROP_RATE[mob];
+  st.first = true; st.dry = ok ? 0 : st.dry + 1; st.food++;
+  if (ok) st.boxes++;
+  st.revision++;
+  return ok;
+}
+function petPanelAttack(p) {
+  const wand = GEAR[p.wandId]?.atk || 0;
+  const wb = { cards: 0, coin: 1, rings: 1, vanish: 3 }[p.weaponId] || 0;
+  return 10 + 2 * ((p.level || 1) - 1) + wand + wb;
+}
+// 肌肉装特殊技能：当前只有「大寿本寿小云朵朵」（胖虎本人）登录自动拥有，之后可给其他人授予同一技能。
+const MUSCLE_SUIT_OWNER = 'ad1ca52a-4fdc-44c6-b308-8b295bc63fc1';
+const CLOTH_FRONT = { x: -15, z: 63 };
+// 资深硬币玩家：用金币换银币（行走/摩根）。银币是背包资产，死亡只掉金币、不掉银币。
+const COIN_TRADER = { id: 'coin-player', name: '资深硬币玩家', x: 8.2, z: 60.5, range: 5.5 };
+const SILVER_COINS = {
+  walking: { id: 'walking', name: '行走', fullName: '行走自由女神半美元', basePrice: 400, img: '/walking-coin.jpg', desc: '自由女神全身走向旭日，1916–1947 年半美元。' },
+  morgan: { id: 'morgan', name: '摩根', fullName: '摩根银元', basePrice: 2000, img: '/morgan-coin.jpg', desc: '自由女神侧面头像，1878–1904 年一美元银币，分量更足。' },
+};
+const SILVER_FLOAT = 0.05; // 行情每分钟轻微浮动：基准价 ±5%
+function normalizeSilver(s) {
+  const n = v => { const x = Math.floor(Number(v || 0)); return Number.isFinite(x) && x > 0 ? x : 0; };
+  return { walking: n(s?.walking), morgan: n(s?.morgan) };
+}
+function silverPriceAt(id, at = now()) {
+  const coin = SILVER_COINS[id];
+  if (!coin) return 0;
+  const bucket = Math.floor(Number(at || now()) / 60000);
+  let h = 2166136261 >>> 0;
+  const key = id + ':' + bucket;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  const r = (h % 10001) / 10000;
+  return Math.max(1, Math.round(coin.basePrice * (1 - SILVER_FLOAT + r * 2 * SILVER_FLOAT)));
+}
+function silverQuote(at = now()) {
+  return {
+    walking: silverPriceAt('walking', at),
+    morgan: silverPriceAt('morgan', at),
+    expiresAt: (Math.floor(at / 60000) + 1) * 60000,
+    serverTime: at,
+  };
+}
+// ===== 胖虎四十岁整合庆典：双主线任务 =====
+// 寿星正式 ID 已确认：「大寿本寿小云朵朵」（胖虎本人）。主持人玩家名单待定，先留空（NPC 主持人世安不算玩家权限）。
+const BIRTHDAY_EVENT_ID = 'panghu40-20261218';
+const BIRTHDAY_PLAYER_ID = 'ad1ca52a-4fdc-44c6-b308-8b295bc63fc1';
+const BIRTHDAY_HOST_IDS = [];
+const QUEST_LINES = {
+  card40: {
+    id: 'card40', name: '第40张牌', giver: { name: '守泉人·露娜', place: '喷泉边', target: [-7, 2] }, steps: [
+      { id: 'invite', name: '替我拿好', need: 1, xp: 20, gold: 20, desc: '找守泉人·露娜收下第40张盖牌', target: [-7, 2] },
+      { id: 'cards', name: '找回第一叠牌', need: 4, xp: 40, gold: 40, desc: '击败城堡小径的捡牌人，找回第一叠牌', target: [0, -50] },
+      { id: 'rehearsal', name: '找回第二叠牌', need: 3, xp: 50, gold: 50, desc: '继续击败捡牌人，找回第二叠牌', target: [0, -50] },
+      { id: 'letters', name: '出发的邀请', need: 1, xp: 40, gold: 40, desc: '集齐两封推荐信，找陆伯兑换邀请函', target: [2, -60] },
+      { id: 'shadow', name: '首领夜幕公爵', need: 1, xp: 80, gold: 80, desc: '参加首领战并获胜，拾起最后一叠牌', target: [0, -58] },
+      { id: 'reveal', name: '庆典揭晓', need: 1, xp: 60, gold: 60, desc: '参加派对开场，见证第40张牌', target: [-64, 0] },
+    ],
+  },
+  party: {
+    id: 'party', name: '给胖虎办场大的', giver: { name: '驻场魔术师·小樱', place: '胖虎庆典舞台旁', target: [-50, -8] }, steps: [
+      { id: 'accept', name: '派对筹备单', need: 1, xp: 15, gold: 10, desc: '找驻场魔术师·小樱领取筹备单', target: [-50, -8] },
+      { id: 'clean', name: '先打扫', need: 3, xp: 25, gold: 20, desc: '清理后场垃圾', target: [-60, 7] },
+      { id: 'mice', name: '抓老鼠', need: 3, xp: 25, gold: 20, desc: '封住鼠洞，把老鼠赶走', target: [-80, -1] },
+      { id: 'thief', name: '打走小偷', need: 3, xp: 35, gold: 30, desc: '打退偷食材的小贼', target: [-45, 0] },
+      { id: 'market', name: '菜市场采购', need: 3, xp: 35, gold: 30, desc: '去东南菜市场买齐蔬菜、肉和蛋糕坯', target: [128, 93] },
+      { id: 'deliver', name: '送回派对后场', need: 1, xp: 30, gold: 40, desc: '把食材送到后场供串桌', target: [-74.3, 3.6] },
+      { id: 'grill', name: '一起烤串', need: 2, xp: 35, gold: 30, desc: '帮胖虎烤串', target: [-76.5, 0] },
+      { id: 'open', name: '一起祝寿', need: 1, xp: 50, gold: 50, desc: '参加派对开场', target: [-64, 0] },
+    ],
+  },
+  sideDress: {
+    id: 'sideDress', name: '试衣间的秘密', giver: { name: '魔术服饰店', place: '奥莱街西段', target: [-15, 63] }, steps: [
+      { id: 'accept', name: '看看新衣服', need: 1, xp: 0, gold: 0, desc: '去魔术服饰店门口接下支线', target: [-15, 63] },
+      { id: 'tryOn', name: '试穿任意一件', need: 1, xp: 10, gold: 0, desc: '在服饰店或背包里试穿一件装备', target: [-15, 63] },
+      { id: 'bow', name: '谢幕鞠躬', need: 1, xp: 10, gold: 20, desc: '在服饰店门口谢幕鞠躬', target: [-15, 63] },
+    ],
+  },
+  sideBox: {
+    id: 'sideBox', name: '开错的箱子', giver: { name: '城堡岔路口', place: '城堡小径', target: [0, -50] }, steps: [
+      { id: 'accept', name: '错位的箱子', need: 1, xp: 0, gold: 0, desc: '去城堡岔路口接下支线', target: [0, -50] },
+      { id: 'boxes', name: '搬错的道具箱', need: 2, xp: 20, gold: 0, desc: '击败2个错位道具箱', target: [-16, -44] },
+      { id: 'usher', name: '迟到的领位员', need: 1, xp: 25, gold: 40, potions: 2, desc: '找到迟到的领位员并击败他', target: [10, -42] },
+    ],
+  },
+};
+const PARTY_CLEAN_SPOTS = [[-60,7],[-68,-9],[-78,8],[-72,-12],[-58,-6],[-80,10]];
+const PARTY_MICE_SPOTS = [[-80.5,-1.2],[-78.8,-7.6],[-77,-8],[-79,-5],[-74.3,6.5]];
+const MARKET_STALLS = {
+  veg: { id: 'veg', name: '蔬菜', cost: 20, x: 120, z: 86, npc: 'market-veg' },
+  meat: { id: 'meat', name: '串肉', cost: 40, x: 128, z: 93, npc: 'market-meat' },
+  cake: { id: 'cake', name: '蛋糕坯', cost: 50, x: 136, z: 99, npc: 'market-cake' },
+};
+const PARTY_DROP = { x: -74.3, z: 3.6 };
+const PARTY_GRILL_SPOT = { x: -76.5, z: 0 };
+const wandAtk = c => GEAR[c.wandId]?.atk || 0;
+const hatDef = c => GEAR[c.hatId]?.def || 0;
+const GCD_MS = 500;              // 魔兽式公共冷却：武器、横扫、技能共享 0.5 秒
+const CRIT_CHANCE = 10;          // 暴击率 %
+const CRIT_MUL = 1.5;
+// 等级系统（上限 10 级，后续抬上限只需延长 XP_FOR_LEVEL 并调 MAX_LEVEL）：
+// 满级约 +50% 血量、+30% 伤害；经验累计门槛，认真打约半小时满级。
+const MAX_LEVEL = 10;
+const XP_FOR_LEVEL = [0, 0, 15, 40, 80, 140, 225, 340, 490, 680, 910]; // index=等级，累计经验
+const levelHpMul = lv => 1 + 0.055 * (Math.min(Math.max(lv || 1, 1), MAX_LEVEL) - 1);
+const levelDmgMul = lv => 1 + 0.033 * (Math.min(Math.max(lv || 1, 1), MAX_LEVEL) - 1);
+const derivedMaxHp = c => Math.round((CLASSES[c.classId] || CLASSES.card).hp * levelHpMul(c.level || 1)) + (GEAR[c.robeId]?.hp || 0);
+const LANDMARKS = [
+  { id: 'castle', name: '魔术城堡', x: 0, z: -68, r: 12, xp: 10 },
+  { id: 'altar', name: '祭坛', x: 125, z: -125, r: 16, xp: 15 },
+  { id: 'shop', name: '培根魔术', x: 0, z: 63, r: 12, xp: 5 },
+  { id: 'party', name: '胖虎庆典', x: -64, z: 0, r: 14, xp: 5 },
+  { id: 'parking', name: '停车场', x: 40, z: -66, r: 10, xp: 5 },
+  { id: 'camp', name: 'MCE 营地', x: 44, z: -34, r: 11, xp: 10 },
+  { id: 'market', name: '魔术菜市场', x: 128, z: 92, r: 18, xp: 15 },
+  { id: 'farm', name: '南岛农场', x: -20, z: 150, r: 18, xp: 15 },
+  { id: 'westfield', name: '西边草甸', x: -150, z: 45, r: 18, xp: 15 },
+  { id: 'northhill', name: '城堡后山', x: -35, z: -150, r: 18, xp: 15 },
+];
+// 只把大型实体算作弹道遮挡；树木、灯柱等小物件不参与服务器视线判定。
+const SIGHT_BLOCKERS = [
+  { x: 0, z: 0, r: 5 },                                   // 中央喷泉
+  { x: -6, z: -68, r: 5 }, { x: 0, z: -68, r: 5 }, { x: 6, z: -68, r: 5 }, // 魔术城堡主体
+  { x: -5, z: -63.8, r: 3.3 }, { x: 8.3, z: -64.6, r: 2.2 },              // 城堡门楼与侧塔
+  { x: 0, z: 68, r: 3.1 },                                // 培根魔术商店
+  { x: -64, z: 4.7, r: 2.2 }, { x: -64, z: -4.7, r: 1.5 },// 庆典舞台两侧
+  ...[ -6, -3, 0, 3, 6 ].map(z => ({ x: -70, z, r: 1.45 })), // 庆典背板
+];
+function sightBlocked(ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
+  if (len2 < 1e-6) return false;
+  for (const b of SIGHT_BLOCKERS) {
+    // 站在障碍边上射击不算被挡住；只有线段真的穿过障碍才拦截。
+    if (Math.hypot(ax - b.x, az - b.z) <= b.r + 0.2) continue;
+    if (Math.hypot(bx - b.x, bz - b.z) <= b.r + 0.2) continue;
+    const t = Math.max(0, Math.min(1, ((b.x - ax) * dx + (b.z - az) * dz) / len2));
+    if (Math.hypot(ax + dx * t - b.x, az + dz * t - b.z) < b.r) return true;
+  }
+  return false;
+}
+const WEAPON_ORDER = ['cards', 'coin', 'rings', 'vanish'];
+const ROBE_COLORS = [0x6d4fa3, 0x2f6fd0, 0xc23b6e, 0x2f9e6e, 0xd0742f];
+const AMBIENT_SPOTS = [[12,20],[-14,32],[24,-4],[-24,-12],[8,-32],[-10,-44],[48,18],[-36,8],[20,44],[-28,48],[44,-24],[-44,-28],[0,-50],[52,36],[-52,20]];
+
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+const db = new Database(DB_PATH);
+db.pragma('journal_mode = WAL');
+db.pragma('synchronous = NORMAL');
+db.pragma('foreign_keys = ON');
+db.exec(`
+CREATE TABLE IF NOT EXISTS identities (
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  recovery_hash TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS characters (
+  identity_id TEXT PRIMARY KEY REFERENCES identities(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL DEFAULT 1,
+  name TEXT NOT NULL,
+  color INTEGER NOT NULL,
+  class_id TEXT NOT NULL,
+  hp REAL NOT NULL,
+  max_hp INTEGER NOT NULL,
+  gold INTEGER NOT NULL,
+  kills INTEGER NOT NULL,
+  weapon TEXT NOT NULL,
+  owned_json TEXT NOT NULL,
+  potions INTEGER NOT NULL,
+  x REAL NOT NULL,
+  y REAL NOT NULL,
+  z REAL NOT NULL,
+  rot REAL NOT NULL,
+  state TEXT NOT NULL,
+  dead_until INTEGER NOT NULL DEFAULT 0,
+  death_seq INTEGER NOT NULL DEFAULT 0,
+  vulnerable_until INTEGER NOT NULL DEFAULT 0,
+  slow_until INTEGER NOT NULL DEFAULT 0,
+  shield_until INTEGER NOT NULL DEFAULT 0,
+  level INTEGER NOT NULL DEFAULT 1,
+  xp INTEGER NOT NULL DEFAULT 0,
+  discovered_json TEXT NOT NULL DEFAULT '[]',
+  gear_json TEXT NOT NULL DEFAULT '{}',
+  room TEXT NOT NULL DEFAULT 'world',
+  letters_json TEXT NOT NULL DEFAULT '[]',
+  invite INTEGER NOT NULL DEFAULT 0,
+  gender TEXT NOT NULL DEFAULT 'male',
+  stun_until INTEGER NOT NULL DEFAULT 0,
+  special_skill TEXT NOT NULL DEFAULT '',
+  silver_json TEXT NOT NULL DEFAULT '{"walking":0,"morgan":0}',
+  quest_json TEXT NOT NULL DEFAULT '{}',
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pickups (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  weapon_id TEXT,
+  value INTEGER NOT NULL DEFAULT 0,
+  x REAL NOT NULL,
+  z REAL NOT NULL,
+  ambient INTEGER NOT NULL DEFAULT 0,
+  taken INTEGER NOT NULL DEFAULT 0,
+  respawn_at INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_characters_state ON characters(state);
+CREATE INDEX IF NOT EXISTS idx_pickups_expires ON pickups(expires_at);
+CREATE INDEX IF NOT EXISTS idx_pickups_respawn ON pickups(respawn_at);
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id INTEGER PRIMARY KEY,
+  sent_at INTEGER NOT NULL,
+  identity_id TEXT NOT NULL,
+  character_version INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  area TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  body TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_chat_time ON chat_messages(sent_at);
+`);
+
+if (!db.pragma('table_info(characters)').some(c=>c.name==='hall')) {
+  db.exec('ALTER TABLE characters ADD COLUMN hall INTEGER NOT NULL DEFAULT 0');
+}
+let addedInviteColumn = false;
+for (const [col, def] of [['level', 'INTEGER NOT NULL DEFAULT 1'], ['xp', 'INTEGER NOT NULL DEFAULT 0'], ['discovered_json', "TEXT NOT NULL DEFAULT '[]'"], ['gear_json', "TEXT NOT NULL DEFAULT '{}'"], ['room', "TEXT NOT NULL DEFAULT 'world'"], ['letters_json', "TEXT NOT NULL DEFAULT '[]'"], ['invite', 'INTEGER NOT NULL DEFAULT 0'], ['gender', "TEXT NOT NULL DEFAULT 'male'"], ['stun_until', 'INTEGER NOT NULL DEFAULT 0'], ['special_skill', "TEXT NOT NULL DEFAULT ''"], ['silver_json', "TEXT NOT NULL DEFAULT '{\"walking\":0,\"morgan\":0}'"], ['quest_json', "TEXT NOT NULL DEFAULT '{}'"], ['pets_json', "TEXT NOT NULL DEFAULT '{}'"]]) {
+  if (!db.pragma('table_info(characters)').some(c => c.name === col)) {
+    db.exec(`ALTER TABLE characters ADD COLUMN ${col} ${def}`);
+    if (col === 'invite') addedInviteColumn = true;
+  }
+}
+// 旧存档里 hall=1 的玩家原本都在城堡研讨厅
+db.exec("UPDATE characters SET room='hall' WHERE hall=1 AND room='world'");
+// 邀请函系统上线那一次：存量角色默认已有邀请函，不让老玩家被挡在门外；之后新建角色从零开始
+if (addedInviteColumn) db.exec("UPDATE characters SET invite=1");
+db.exec(`CREATE TABLE IF NOT EXISTS birthday_gifts(
+  player TEXT PRIMARY KEY,version INTEGER NOT NULL,available INTEGER NOT NULL,received INTEGER NOT NULL)`);
+db.exec(`CREATE TABLE IF NOT EXISTS snack_stock(
+  singleton INTEGER PRIMARY KEY CHECK(singleton=1),count INTEGER NOT NULL,updated_at INTEGER NOT NULL)`);
+db.exec(`CREATE TABLE IF NOT EXISTS event_state(
+  id INTEGER PRIMARY KEY CHECK(id=1),state_json TEXT NOT NULL,updated_at INTEGER NOT NULL)`);
+db.exec(`CREATE TABLE IF NOT EXISTS death_records(
+  id INTEGER PRIMARY KEY, at INTEGER NOT NULL, victim_id TEXT, victim_name TEXT NOT NULL,
+  attacker_id TEXT, attacker_name TEXT NOT NULL DEFAULT '', weapon_id TEXT NOT NULL DEFAULT '',
+  cause TEXT NOT NULL DEFAULT '', x REAL NOT NULL DEFAULT 0, z REAL NOT NULL DEFAULT 0)`);
+db.exec(`CREATE TABLE IF NOT EXISTS dream_lessons(
+  identity_id TEXT PRIMARY KEY,granted_at INTEGER NOT NULL)`);
+db.exec(`CREATE TABLE IF NOT EXISTS private_lessons(
+  identity_id TEXT NOT NULL,video_id TEXT NOT NULL,granted_at INTEGER NOT NULL,
+  PRIMARY KEY(identity_id,video_id))`);
+db.exec(`CREATE TABLE IF NOT EXISTS dream_payouts(
+  identity_id TEXT PRIMARY KEY,pending INTEGER NOT NULL DEFAULT 0)`);
+db.exec(`CREATE TABLE IF NOT EXISTS accounts(
+  identity_id TEXT PRIMARY KEY REFERENCES identities(id) ON DELETE CASCADE,
+  username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  password_hash TEXT NOT NULL,
+  session_hash TEXT,
+  created_at INTEGER NOT NULL,
+  last_login_at INTEGER NOT NULL DEFAULT 0)`);
+// 岛屿直径由 108 米扩到 216 米时，旧存档的室外坐标只迁移一次。
+if(db.pragma('user_version',{simple:true})<1){
+  db.transaction(()=>{
+    db.prepare('UPDATE characters SET x=x*2,z=z*2 WHERE hall=0').run();
+    db.prepare('UPDATE pickups SET x=x*2,z=z*2').run();
+  })();
+  db.pragma('user_version=1');
+}
+const stmt = {
+  snack:db.prepare('SELECT available,received FROM birthday_gifts WHERE player=? AND version=?'),
+  give:db.prepare('INSERT OR REPLACE INTO birthday_gifts VALUES(?,?,1,?)'),
+  eat:db.prepare('UPDATE birthday_gifts SET available=0 WHERE player=? AND version=? AND available=1'),
+  getSnackStock:db.prepare('SELECT count,updated_at FROM snack_stock WHERE singleton=1'),
+  saveSnackStock:db.prepare('INSERT OR REPLACE INTO snack_stock VALUES(1,?,?)'),
+  getEventState:db.prepare('SELECT state_json,updated_at FROM event_state WHERE id=1'),
+  saveEventState:db.prepare('INSERT OR REPLACE INTO event_state VALUES(1,?,?)'),
+  getDream:db.prepare('SELECT granted_at FROM dream_lessons WHERE identity_id=?'),
+  grantDream:db.prepare('INSERT OR IGNORE INTO dream_lessons VALUES(?,?)'),
+  ownedPrivate:db.prepare('SELECT video_id FROM private_lessons WHERE identity_id=?'),
+  grantPrivate:db.prepare('INSERT OR IGNORE INTO private_lessons VALUES(?,?,?)'),
+  dreamSeller:db.prepare("SELECT identity_id FROM characters WHERE name='造梦工厂' ORDER BY updated_at DESC LIMIT 1"),
+  getPayout:db.prepare('SELECT pending FROM dream_payouts WHERE identity_id=?'),
+  incPayout:db.prepare('INSERT INTO dream_payouts VALUES(?,1) ON CONFLICT(identity_id) DO UPDATE SET pending=pending+1'),
+  clearPayout:db.prepare('UPDATE dream_payouts SET pending=0 WHERE identity_id=?'),
+  creditGold:db.prepare('UPDATE characters SET gold=gold+5000 WHERE identity_id=?'),
+  identityById:db.prepare('SELECT * FROM identities WHERE id=?'),
+  accountByName:db.prepare('SELECT * FROM accounts WHERE username=?'),
+  accountByIdentity:db.prepare('SELECT * FROM accounts WHERE identity_id=?'),
+  accountBySession:db.prepare('SELECT * FROM accounts WHERE session_hash=?'),
+  insertAccount:db.prepare('INSERT INTO accounts(identity_id,username,password_hash,session_hash,created_at,last_login_at) VALUES(?,?,?,?,?,?)'),
+  updateAccountSession:db.prepare('UPDATE accounts SET session_hash=?,last_login_at=? WHERE identity_id=?'),
+  clearAccountSession:db.prepare('UPDATE accounts SET session_hash=NULL WHERE identity_id=?'),
+  updateAccountPassword:db.prepare('UPDATE accounts SET password_hash=?,session_hash=?,last_login_at=? WHERE identity_id=?'),
+  recordChat: db.prepare(`INSERT INTO chat_messages
+    (sent_at,identity_id,character_version,name,area,kind,body) VALUES (?,?,?,?,?,?,?)`),
+  identityByToken: db.prepare('SELECT * FROM identities WHERE token_hash = ?'),
+  identityByRecovery: db.prepare('SELECT * FROM identities WHERE recovery_hash = ?'),
+  insertIdentity: db.prepare('INSERT INTO identities(id, token_hash, recovery_hash, created_at, last_seen) VALUES (?, ?, ?, ?, ?)'),
+  touchIdentity: db.prepare('UPDATE identities SET last_seen = ? WHERE id = ?'),
+  bindIdentityToken: db.prepare('UPDATE identities SET token_hash = ?, last_seen = ? WHERE id = ?'),
+  deleteIdentity: db.prepare('DELETE FROM identities WHERE id = ?'),
+  updateRecovery: db.prepare('UPDATE identities SET recovery_hash = ?, last_seen = ? WHERE id = ?'),
+  getCharacter: db.prepare('SELECT * FROM characters WHERE identity_id = ?'),
+  upsertCharacter: db.prepare(`
+    INSERT INTO characters(identity_id, version, name, color, class_id, hp, max_hp, gold, kills, weapon, owned_json,
+      potions, x, y, z, rot, state, dead_until, death_seq, vulnerable_until, slow_until, shield_until, level, xp, discovered_json, gear_json, room, letters_json, invite, gender, stun_until, special_skill, silver_json, quest_json, pets_json, updated_at, hall)
+    VALUES (@identity_id, @version, @name, @color, @class_id, @hp, @max_hp, @gold, @kills, @weapon, @owned_json,
+      @potions, @x, @y, @z, @rot, @state, @dead_until, @death_seq, @vulnerable_until, @slow_until, @shield_until, @level, @xp, @discovered_json, @gear_json, @room, @letters_json, @invite, @gender, @stun_until, @special_skill, @silver_json, @quest_json, @pets_json, @updated_at, @hall)
+    ON CONFLICT(identity_id) DO UPDATE SET
+      version=excluded.version, name=excluded.name, color=excluded.color, class_id=excluded.class_id,
+      hp=excluded.hp, max_hp=excluded.max_hp, gold=excluded.gold, kills=excluded.kills, weapon=excluded.weapon,
+      owned_json=excluded.owned_json, potions=excluded.potions, x=excluded.x, y=excluded.y, z=excluded.z,
+      rot=excluded.rot, state=excluded.state, dead_until=excluded.dead_until, death_seq=excluded.death_seq,
+      vulnerable_until=excluded.vulnerable_until, slow_until=excluded.slow_until, shield_until=excluded.shield_until,
+      level=excluded.level, xp=excluded.xp, discovered_json=excluded.discovered_json, gear_json=excluded.gear_json,
+      updated_at=excluded.updated_at, room=excluded.room, letters_json=excluded.letters_json, invite=excluded.invite, gender=excluded.gender, stun_until=excluded.stun_until, special_skill=excluded.special_skill, silver_json=excluded.silver_json, quest_json=excluded.quest_json, pets_json=excluded.pets_json, hall=excluded.hall
+  `),
+  allPickups: db.prepare('SELECT * FROM pickups ORDER BY created_at ASC'),
+  ambientCount: db.prepare('SELECT COUNT(*) AS n FROM pickups WHERE ambient = 1'),
+  insertPickup: db.prepare(`
+    INSERT INTO pickups(id, type, weapon_id, value, x, z, ambient, taken, respawn_at, expires_at, created_at)
+    VALUES (@id, @type, @weapon_id, @value, @x, @z, @ambient, @taken, @respawn_at, @expires_at, @created_at)
+  `),
+  updatePickup: db.prepare(`
+    UPDATE pickups SET type=@type, weapon_id=@weapon_id, value=@value, x=@x, z=@z, ambient=@ambient,
+      taken=@taken, respawn_at=@respawn_at, expires_at=@expires_at WHERE id=@id
+  `),
+  deletePickup: db.prepare('DELETE FROM pickups WHERE id = ?'),
+};
+
+// 烤串限量：展示盘最多 5 串，每 10 分钟补烤 1 串（可用环境变量缩短，仅测试）。
+stmt.deathInsert = db.prepare('INSERT INTO death_records(at,victim_id,victim_name,attacker_id,attacker_name,weapon_id,cause,x,z) VALUES(?,?,?,?,?,?,?,?,?)');
+db.exec(`CREATE TABLE IF NOT EXISTS attendance(day TEXT,player TEXT,seconds INTEGER,PRIMARY KEY(day,player))`);
+db.exec(`CREATE TABLE IF NOT EXISTS pet_ops(request_id TEXT PRIMARY KEY, player TEXT NOT NULL, result_json TEXT NOT NULL, at INTEGER NOT NULL)`);
+stmt.petOpById = db.prepare('SELECT * FROM pet_ops WHERE request_id=?');
+stmt.petOpInsert = db.prepare('INSERT INTO pet_ops(request_id,player,result_json,at) VALUES(?,?,?,?)');
+stmt.boardGold = db.prepare('SELECT identity_id AS id,name,gold,level,class_id AS classId FROM characters ORDER BY gold DESC,name ASC LIMIT 20');
+stmt.boardTime = db.prepare(`SELECT c.identity_id AS id,c.name,SUM(COALESCE(a.seconds,0)) AS seconds FROM characters c
+  LEFT JOIN attendance a ON a.player=c.identity_id GROUP BY c.identity_id,c.version,c.name HAVING seconds>0 ORDER BY seconds DESC,c.name ASC LIMIT 20`);
+const SNACK_MAX = 5;
+const SNACK_INTERVAL_MS = Number(process.env.SNACK_INTERVAL_MS || 600000);
+let snackState = stmt.getSnackStock.get();
+if (!snackState) {
+  snackState = { count: SNACK_MAX, updated_at: Date.now() };
+  stmt.saveSnackStock.run(SNACK_MAX, snackState.updated_at);
+}
+function ensureSnack(at) {
+  const made = Math.min(SNACK_MAX - snackState.count,
+    Math.floor((at - snackState.updated_at) / SNACK_INTERVAL_MS));
+  if (made > 0) {
+    snackState.count += made;
+    snackState.updated_at += made * SNACK_INTERVAL_MS;
+    stmt.saveSnackStock.run(snackState.count, snackState.updated_at);
+  }
+  return snackState.count;
+}
+// 龙龙贩售的胖虎私密视频：文件陆续放入 media/ 后自动可播，50 金币/个买断。
+const PRIVATE_VIDEOS = [
+  { id: 'tiger-a', title: '攒劲视频A', file: 'tiger-video-a.mp4', price: 50 },
+  { id: 'tiger-b', title: '攒劲视频B', file: 'tiger-video-b.mp4', price: 50 },
+  { id: 'tiger-c', title: '攒劲视频C', file: 'tiger-video-c.mp4', price: 50 },
+  { id: 'tiger-d', title: '攒劲视频D', file: 'tiger-video-d.mp4', price: 50 },
+];
+function sendTigerVideos(p, boughtId = null) {
+  const owned = new Set(stmt.ownedPrivate.all(p.identityId).map(r => r.video_id));
+  send(p.ws, {
+    type: 'tigerVideos', boughtId,
+    items: PRIVATE_VIDEOS.map(v => ({
+      ...v, owned: owned.has(v.id),
+      ready: fs.existsSync(path.join(ROOT, 'media', v.file)),
+    })),
+  });
+}
+// 啊Force教学每卖出一个，给“造梦工厂”角色分 5000 金币；不在线则先记账，上线逐笔提醒。
+function deliverDreamPayouts(p) {
+  const row = stmt.getPayout.get(p.identityId);
+  const n = row ? row.pending : 0;
+  if (!n) return;
+  stmt.clearPayout.run(p.identityId);
+  for (let i = 0; i < n; i++)
+    send(p.ws, { type: 'notice', text: '造梦工厂：啊Force教学卖出一个，+5000 金币到账' });
+}
+function payDreamSeller(buyer) {
+  const row = stmt.dreamSeller.get();
+  if (!row || row.identity_id === buyer.identityId) return;
+  stmt.incPayout.run(row.identity_id);
+  const seller = players.get(row.identity_id);
+  if (seller) {
+    seller.gold += 5000;
+    saveCharacter(seller);
+    sendCombat(seller);
+    deliverDreamPayouts(seller);
+  } else {
+    stmt.creditGold.run(row.identity_id);
+  }
+}
+
+const players = new Map();       // identityId -> 在线玩家对象
+const sessionsByIdentity = new Map();
+const pickups = new Map();       // id -> 拾取物对象
+const pendingCasts = new Map();  // identityId:castId -> 施法记录
+let startedAt = Date.now();
+
+function now() { return Date.now(); }
+function isNum(v) { return typeof v === 'number' && Number.isFinite(v); }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+function clientIp(req) {
+  const remote = req.socket?.remoteAddress || '';
+  const loopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+  const cf = req.headers?.['cf-connecting-ip'];
+  if (loopback && typeof cf === 'string' && /^[0-9a-fA-F:.]{2,45}$/.test(cf)) return cf;
+  return remote || 'unknown';
+}
+function hashValue(v) { return crypto.createHash('sha256').update(String(v)).digest('hex'); }
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return salt + ':' + crypto.scryptSync(String(pw), salt, 64).toString('hex');
+}
+function verifyPassword(pw, stored) {
+  const parts = String(stored || '').split(':');
+  if (parts.length !== 2) return false;
+  const cand = crypto.scryptSync(String(pw), parts[0], 64);
+  const exp = Buffer.from(parts[1], 'hex');
+  return cand.length === exp.length && crypto.timingSafeEqual(cand, exp);
+}
+const accountAttempts = new Map();
+const loginFails = new Map();   // username(lower) -> {count, until}，按账号锁定而不是只看 IP
+function accountRateLimited(key) {
+  const at = now();
+  const arr = (accountAttempts.get(key) || []).filter(t => at - t < 60000);
+  if (arr.length >= 5) { accountAttempts.set(key, arr); return true; }
+  arr.push(at);
+  accountAttempts.set(key, arr);
+  if (accountAttempts.size > 10000) accountAttempts.clear();
+  return false;
+}
+const httpAttempts = new Map();
+function httpRateLimited(key, limit = 120, windowMs = 60000) {
+  const at = now();
+  const arr = (httpAttempts.get(key) || []).filter(t => at - t < windowMs);
+  if (arr.length >= limit) { httpAttempts.set(key, arr); return true; }
+  arr.push(at);
+  httpAttempts.set(key, arr);
+  if (httpAttempts.size > 10000) httpAttempts.clear();
+  return false;
+}
+function colorToCss(n) { return '#' + (Number(n) || 0).toString(16).padStart(6, '0'); }
+function sanitizeName(v) {
+  const s = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 12);
+  return s || '小巫师';
+}
+function makeRecoveryCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  const bytes = crypto.randomBytes(12);
+  for (let i = 0; i < 12; i++) {
+    if (i > 0 && i % 4 === 0) out += '-';
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
+function normalizeRecoveryCode(v) {
+  return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
+}
+// 视频播放许可：短时 HMAC 票据，避免把设备令牌/账号令牌放进视频 URL。
+const DREAM_TICKET_SECRET = process.env.DREAM_TICKET_SECRET || crypto.randomBytes(32);
+const DREAM_TICKET_TTL_MS = Math.max(60000, Number(process.env.DREAM_TICKET_TTL_MS || 30 * 60 * 1000));
+function signDreamTicket(identityId) {
+  const payload = Buffer.from(JSON.stringify({ i: identityId, exp: now() + DREAM_TICKET_TTL_MS, n: crypto.randomBytes(8).toString('hex') })).toString('base64url');
+  const sig = crypto.createHmac('sha256', DREAM_TICKET_SECRET).update(payload).digest('base64url');
+  return payload + '.' + sig;
+}
+function verifyDreamTicket(ticket) {
+  const t = String(ticket || '');
+  if (!t || t.length > 1024) return null;
+  const idx = t.lastIndexOf('.');
+  if (idx <= 0) return null;
+  const payload = t.slice(0, idx), sig = t.slice(idx + 1);
+  const expected = crypto.createHmac('sha256', DREAM_TICKET_SECRET).update(payload).digest();
+  let given;
+  try { given = Buffer.from(sig, 'base64url'); } catch { return null; }
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+  let data;
+  try { data = JSON.parse(Buffer.from(payload, 'base64url').toString()); } catch { return null; }
+  if (!data || typeof data.i !== 'string' || !isNum(data.exp) || data.exp < now()) return null;
+  return data.i;
+}
+function parseOwned(json) {
+  try {
+    const arr = JSON.parse(json || '["cards"]');
+    const owned = [...new Set(arr.filter(id => WEAPON_ORDER.includes(id)))];
+    return owned.includes('cards') ? owned : ['cards', ...owned];
+  } catch (_) { return ['cards']; }
+}
+function parseSilverJson(json) {
+  try { return normalizeSilver(JSON.parse(json || '{"walking":0,"morgan":0}')); }
+  catch { return { walking: 0, morgan: 0 }; }
+}
+function defaultQuestLine() { return { step: 0, count: 0, flags: {} }; }
+function normalizeQuestLine(lineId, raw) {
+  const def = QUEST_LINES[lineId];
+  const s = raw && typeof raw === 'object' ? raw : {};
+  const step = Math.min(Math.max(Math.floor(Number(s.step || 0)) || 0, 0), def ? def.steps.length : 0);
+  const count = Math.max(0, Math.floor(Number(s.count || 0)) || 0);
+  const flags = s.flags && typeof s.flags === 'object' && !Array.isArray(s.flags) ? s.flags : {};
+  return { step, count, flags };
+}
+function normalizeQuests(raw) {
+  const lines = (raw && typeof raw === 'object' && raw.lines && typeof raw.lines === 'object') ? raw.lines : (raw && typeof raw === 'object' ? raw : {});
+  const out = {};
+  for (const lineId of Object.keys(QUEST_LINES)) out[lineId] = normalizeQuestLine(lineId, lines[lineId]);
+  return out;
+}
+function parseQuestJson(json) {
+  try {
+    const data = JSON.parse(json || '{}');
+    const track = data && (data.track === 'card40' || data.track === 'party') ? data.track : 'party';
+    return { track, lines: normalizeQuests(data) };
+  } catch { return { track: 'party', lines: normalizeQuests({}) }; }
+}
+function ensureQuests(c) {
+  if (!c) return { card40: defaultQuestLine(), party: defaultQuestLine() };
+  c.quests = normalizeQuests({ lines: c.quests || {} });
+  if (c.trackQuestLine !== 'card40' && c.trackQuestLine !== 'party') c.trackQuestLine = 'party';
+  return c.quests;
+}
+function questLineOf(c, lineId) { ensureQuests(c); return c.quests[lineId] || (c.quests[lineId] = defaultQuestLine()); }
+function questStepDef(lineId, line) {
+  const def = QUEST_LINES[lineId];
+  return def && line && line.step < def.steps.length ? def.steps[line.step] : null;
+}
+const PARTY_ROOM_DEFAULT = () => ({ clean: [], mice: [], thiefKills: 0, food: { veg: 0, meat: 0, cake: 0 }, grill: 0, phase: 'prep', openedAt: 0, openedBy: '', revealedAt: 0, revealedBy: '' });
+let partyRoomState = PARTY_ROOM_DEFAULT();
+try {
+  const row = stmt.getEventState.get();
+  if (row?.state_json) {
+    const parsed = JSON.parse(row.state_json);
+    partyRoomState = { ...PARTY_ROOM_DEFAULT(), ...(parsed || {}), food: { veg: 0, meat: 0, cake: 0, ...((parsed && parsed.food) || {}) } };
+  }
+} catch (_) {}
+function partyReady() {
+  const r = partyRoomState;
+  return Array.isArray(r.clean) && r.clean.length >= PARTY_CLEAN_SPOTS.length &&
+    Array.isArray(r.mice) && r.mice.length >= PARTY_MICE_SPOTS.length &&
+    (r.thiefKills || 0) >= 3 && r.food.veg > 0 && r.food.meat > 0 && r.food.cake > 0 && (r.grill || 0) >= 3;
+}
+function partyRoomClient() {
+  const r = partyRoomState;
+  return {
+    eventId: BIRTHDAY_EVENT_ID,
+    clean: [...(r.clean || [])], cleanNeed: PARTY_CLEAN_SPOTS.length,
+    mice: [...(r.mice || [])], miceNeed: PARTY_MICE_SPOTS.length,
+    thiefKills: r.thiefKills || 0, thiefNeed: 3,
+    food: { ...(r.food || { veg: 0, meat: 0, cake: 0 }) },
+    grill: r.grill || 0, grillNeed: 3,
+    phase: r.phase || 'prep', openedAt: r.openedAt || 0, openedBy: r.openedBy || '',
+    revealedAt: r.revealedAt || 0, revealedBy: r.revealedBy || '',
+    ready: partyReady(),
+  };
+}
+function savePartyRoom() {
+  try { stmt.saveEventState.run(JSON.stringify(partyRoomState), now()); } catch (_) {}
+  const room = partyRoomClient();
+  for (const p of players.values()) if (!p.hall && p.ws) send(p.ws, { type: 'partyState', room });
+}
+function sendQuestState(p) {
+  if (!p?.ws) return;
+  ensureQuests(p);
+  const lines = {};
+  for (const [lineId, def] of Object.entries(QUEST_LINES)) {
+    const line = questLineOf(p, lineId);
+    const stepDef = questStepDef(lineId, line);
+    lines[lineId] = {
+      id: lineId, name: def.name, giver: def.giver, step: line.step, count: line.count, flags: line.flags,
+      done: line.step >= def.steps.length,
+      current: stepDef ? { id: stepDef.id, name: stepDef.name, desc: stepDef.desc, need: stepDef.need, xp: stepDef.xp, gold: stepDef.gold, target: stepDef.target || null } : null,
+      steps: def.steps.map(s => ({ id: s.id, name: s.name, desc: s.desc, need: s.need, xp: s.xp, gold: s.gold, target: s.target || null })),
+    };
+  }
+  send(p.ws, { type: 'questState', eventId: BIRTHDAY_EVENT_ID, track: p.trackQuestLine, lines, room: partyRoomClient(), serverTime: now() });
+}
+function finishQuestStep(p, lineId, noticeText) {
+  const line = questLineOf(p, lineId);
+  const def = QUEST_LINES[lineId];
+  const stepDef = questStepDef(lineId, line);
+  if (!def || !stepDef) return false;
+  const leveled = addXp(p, stepDef.xp || 0);
+  p.gold = Math.max(0, Math.floor((p.gold || 0) + (stepDef.gold || 0)));
+  if (stepDef.potions) p.potions = (p.potions || 0) + stepDef.potions;
+  line.step += 1;
+  line.count = 0;
+  saveCharacter(p);
+  sendCombat(p);
+  notifyLevelUp(p, leveled);
+  sendQuestState(p);
+  if (noticeText) send(p.ws, { type: 'notice', text: noticeText });
+  return true;
+}
+function bumpQuestCount(p, lineId, amount = 1, noticeText) {
+  const line = questLineOf(p, lineId);
+  const stepDef = questStepDef(lineId, line);
+  if (!stepDef) return false;
+  line.count = Math.max(0, Math.floor((line.count || 0) + amount));
+  const need = stepDef.need || 1;
+  if (line.count >= need) return finishQuestStep(p, lineId, noticeText);
+  saveCharacter(p);
+  sendQuestState(p);
+  return false;
+}
+function parseGearJson(json) {
+  try {
+    const g = JSON.parse(json || '{}');
+    const owned = Array.isArray(g.owned) ? g.owned.filter(id => typeof id === 'string' && own(GEAR, id)) : [];
+    const pick = (v, slot) => (own(GEAR, v) && GEAR[v].slot === slot && owned.includes(v)) ? v : '';
+    return { gearOwned: owned, robeId: pick(g.robeId, 'robe'), hatId: pick(g.hatId, 'hat'), wandId: pick(g.wandId, 'wand') };
+  } catch { return { gearOwned: [], robeId: '', hatId: '', wandId: '' }; }
+}
+function rowToCharacter(row) {
+  if (!row) return null;
+  const gear = parseGearJson(row.gear_json);
+  return {
+    identityId: row.identity_id,
+    version: row.version,
+    name: row.name,
+    color: row.color,
+    classId: row.class_id,
+    hp: row.hp,
+    maxHp: derivedMaxHp({ classId: row.class_id, level: row.level || 1, robeId: gear.robeId }),
+    level: Math.min(Math.max(row.level || 1, 1), MAX_LEVEL),
+    xp: Math.min(Math.max(row.xp || 0, 0), XP_FOR_LEVEL[MAX_LEVEL]),
+    discovered: (() => { try { const a = JSON.parse(row.discovered_json || '[]'); return Array.isArray(a) ? a.filter(id => LANDMARKS.some(l => l.id === id)) : []; } catch { return []; } })(),
+    gearOwned: gear.gearOwned,
+    robeId: gear.robeId,
+    hatId: gear.hatId,
+    wandId: gear.wandId,
+    gold: row.gold,
+    kills: row.kills,
+    weaponId: row.weapon,
+    owned: parseOwned(row.owned_json),
+    potions: row.potions,
+    x: row.x, y: row.y, z: row.z, rot: row.rot,
+    state: row.state,
+    room: row.room || (row.hall ? 'hall' : 'world'),
+    letterFrom: (() => { try { const a = JSON.parse(row.letters_json || '[]'); return Array.isArray(a) ? a.filter(id => ['cards','coin','fan','party-fan','party-mage','camp-fan','camp-f1','camp-f2','camp-healer'].includes(id)) : []; } catch { return []; } })(),
+    invite: !!row.invite,
+    gender: row.gender === 'female' ? 'female' : 'male',
+    stunUntil: row.stun_until || 0,
+    mySpecials: parseSpecialSkills(row.special_skill),
+    pets: normalizePets(row.pets_json),
+    silver: parseSilverJson(row.silver_json),
+    quests: parseQuestJson(row.quest_json).lines,
+    trackQuestLine: parseQuestJson(row.quest_json).track,
+    hall: (row.room ? row.room !== 'world' : !!row.hall),
+    deadUntil: row.dead_until,
+    deathSeq: row.death_seq,
+    vulnerableUntil: row.vulnerable_until,
+    slowUntil: row.slow_until,
+    shieldUntil: row.shield_until,
+    updatedAt: row.updated_at,
+  };
+}
+function characterRow(c) {
+  return {
+    identity_id: c.identityId,
+    version: c.version || 1,
+    name: c.name,
+    color: c.color,
+    class_id: c.classId,
+    hp: c.hp,
+    max_hp: c.maxHp,
+    gold: Math.floor(c.gold || 0),
+    kills: c.kills || 0,
+    weapon: c.weaponId || 'cards',
+    owned_json: JSON.stringify(c.owned || ['cards']),
+    potions: c.potions || 0,
+    x: c.x || 0, y: c.y || 0, z: c.z || 0, rot: c.rot || 0,
+    state: c.state || 'alive',
+    room: c.room || (c.hall ? 'hall' : 'world'),
+    letters_json: JSON.stringify(c.letterFrom || []),
+    invite: c.invite ? 1 : 0,
+    gender: c.gender === 'female' ? 'female' : 'male',
+    stun_until: c.stunUntil || 0,
+    special_skill: parseSpecialSkills(c.mySpecials).join(','),
+    silver_json: JSON.stringify(normalizeSilver(c.silver)),
+    quest_json: JSON.stringify({ track: c.trackQuestLine || 'party', lines: normalizeQuests({ lines: c.quests || {} }) }),
+    pets_json: JSON.stringify(normalizePets(c.pets)),
+    hall: (c.room ? c.room !== 'world' : !!c.hall) ? 1 : 0,
+    dead_until: c.deadUntil || 0,
+    death_seq: c.deathSeq || 0,
+    vulnerable_until: c.vulnerableUntil || 0,
+    slow_until: c.slowUntil || 0,
+    shield_until: c.shieldUntil || 0,
+    level: Math.min(Math.max(c.level || 1, 1), MAX_LEVEL),
+    xp: Math.min(Math.max(c.xp || 0, 0), XP_FOR_LEVEL[MAX_LEVEL]),
+    discovered_json: JSON.stringify(c.discovered || []),
+    gear_json: JSON.stringify({ owned: c.gearOwned || [], robeId: c.robeId || '', hatId: c.hatId || '', wandId: c.wandId || '' }),
+    updated_at: now(),
+  };
+}
+function saveCharacter(c) {
+  if (!c || !c.identityId) return;
+  stmt.upsertCharacter.run(characterRow(c));
+}
+function publicCharacter(c) {
+  return {
+    skewer:!!stmt.snack.get(c.identityId,c.version)?.available,
+    id: c.identityId,
+    version: c.version || 1,
+    name: c.name,
+    color: c.color,
+    classId: c.classId,
+    hp: Math.ceil(c.hp || 0),
+    maxHp: c.maxHp,
+    level: c.level || 1,
+    xp: c.xp || 0,
+    robeId: c.robeId || '',
+    hatId: c.hatId || '',
+    wandId: c.wandId || '',
+    gold: c.gold,
+    kills: c.kills || 0,
+    weaponId: c.weaponId,
+    owned: [...(c.owned || ['cards'])],
+    potions: c.potions || 0,
+    silver: normalizeSilver(c.silver),
+    quests: ensureQuests(c),
+    trackQuestLine: c.trackQuestLine || 'party',
+    roomParty: partyRoomClient(),
+    x: c.x || 0, y: c.y || 0, z: c.z || 0, rot: c.rot || 0,
+    dead: c.state === 'dead' || c.hp <= 0,
+    state: c.state,
+    room: c.room || 'world',
+    letters: (c.letterFrom || []).length,
+    letterFrom: [...(c.letterFrom || [])],
+    invite: !!c.invite,
+    gender: c.gender === 'female' ? 'female' : 'male',
+    stunUntil: c.stunUntil || 0,
+    mySpecials: parseSpecialSkills(c.mySpecials),
+    pets: c.pets ? normalizePets(c.pets) : freshPets(),
+    muscleSuit: !!c.muscleSuit,
+    hall: !!c.hall,
+    deadUntil: c.deadUntil || 0,
+    vulnerableUntil: c.vulnerableUntil || 0,
+    slowUntil: c.slowUntil || 0,
+    shieldUntil: c.shieldUntil || 0,
+    sleepUntil: c.sleepUntil || 0,
+    quizDebuff: !!c.quizDebuff,
+    forcedBoost: !!(c.forcedBoost && now() < (c.forcedBoostUntil || 0)),
+  };
+}
+function classOf(c) { return CLASSES[c.classId] || CLASSES.card; }
+function weaponOf(c) { return WEAPONS[c.weaponId] || WEAPONS.cards; }
+// 经验：只改数值不负责存档/发包，调用方保存后用 notifyLevelUp 通知。
+function addXp(ch, amount) {
+  if (!ch || !(amount > 0)) return false;
+  ch.level = Math.min(Math.max(ch.level || 1, 1), MAX_LEVEL);
+  ch.xp = Math.min(Math.max((ch.xp || 0) + amount, 0), XP_FOR_LEVEL[MAX_LEVEL]);
+  let leveled = false;
+  while (ch.level < MAX_LEVEL && ch.xp >= XP_FOR_LEVEL[ch.level + 1]) { ch.level++; leveled = true; }
+  if (leveled) { ch.maxHp = derivedMaxHp(ch); ch.hp = ch.maxHp; }
+  return leveled;
+}
+function notifyLevelUp(ch, leveled) {
+  if (!leveled || !ch || !ch.ws) return;
+  send(ch.ws, { type: 'levelUp', level: ch.level, xp: ch.xp, maxHp: ch.maxHp });
+  broadcast({ type: 'levelUpNotice', from: ch.identityId, name: ch.name, level: ch.level }, ch);
+}
+// 给在线或离线角色发经验并存档（玩家击杀、NPC 击杀、探索共用）。
+function awardXpTo(identityId, amount) {
+  if (!identityId || !(amount > 0)) return;
+  const online = players.get(identityId);
+  const ch = online || rowToCharacter(stmt.getCharacter.get(identityId));
+  if (!ch) return;
+  const leveled = addXp(ch, amount);
+  saveCharacter(ch);
+  if (online) { sendCombat(ch); notifyLevelUp(ch, leveled); }
+}
+const pvpXpAt = new Map(); // 防刷：同一对玩家 10 分钟内重复击杀不再给经验
+function send(ws, obj) {
+  if (ws && ws.readyState === ws.OPEN) {
+    try { ws.send(JSON.stringify(obj)); } catch (_) {}
+  }
+}
+function sendError(ws, message, code) {
+  send(ws, { type: 'error', code: code || 'error', message: String(message || '请求失败') });
+}
+function sendCombat(player) {
+  if (player && player.ws) send(player.ws, { type: 'combat', character: publicCharacter(player), serverTime: now() });
+}
+function broadcast(obj, exceptPlayer, room=null) {
+  for (const p of players.values()) {
+    if ((p.room || 'world') !== (room || 'world')) continue;
+    if (exceptPlayer && p.identityId === exceptPlayer.identityId) continue;
+    send(p.ws, obj);
+  }
+}
+function nearShop(p) {
+  return Math.hypot(p.x - SHOP_FRONT.x, p.z - SHOP_FRONT.z) < SHOP_RADIUS;
+}
+
+function rowToPickup(row) {
+  return {
+    id: row.id,
+    type: row.type,
+    weaponId: row.weapon_id || null,
+    value: row.value || 0,
+    x: row.x, z: row.z,
+    ambient: !!row.ambient,
+    taken: !!row.taken,
+    respawnAt: row.respawn_at || 0,
+    expiresAt: row.expires_at || 0,
+    createdAt: row.created_at || 0,
+  };
+}
+function pickupRow(it) {
+  return {
+    id: it.id, type: it.type, weapon_id: it.weaponId || null, value: Math.floor(it.value || 0),
+    x: it.x, z: it.z, ambient: it.ambient ? 1 : 0, taken: it.taken ? 1 : 0,
+    respawn_at: it.respawnAt || 0, expires_at: it.expiresAt || 0, created_at: it.createdAt || now(),
+  };
+}
+function savePickup(it) { stmt.updatePickup.run(pickupRow(it)); }
+function putPickup(it) {
+  pickups.set(it.id, it);
+  stmt.insertPickup.run(pickupRow(it));
+}
+function serializePickup(it) {
+  return { id: it.id, type: it.type, weaponId: it.weaponId, value: it.value, x: it.x, z: it.z, ambient: it.ambient, expiresAt: it.expiresAt };
+}
+function pickupVisible(it, at = now()) {
+  if (!it) return false;
+  if (it.expiresAt && at > it.expiresAt) return false;
+  if (it.taken && !(it.ambient && at >= it.respawnAt)) return false;
+  return true;
+}
+function broadcastPickupRemoved(id) { broadcast({ type: 'pickupRemoved', itemId: id }); }
+function removePickup(id, doBroadcast = true) {
+  if (!pickups.has(id)) return false;
+  pickups.delete(id);
+  stmt.deletePickup.run(id);
+  if (doBroadcast) broadcastPickupRemoved(id);
+  return true;
+}
+function refreshPickups(doBroadcast = true) {
+  const at = now();
+  for (const it of [...pickups.values()]) {
+    if (it.expiresAt && at > it.expiresAt) { removePickup(it.id, doBroadcast); continue; }
+    if (it.ambient && it.taken && at >= it.respawnAt) {
+      it.taken = false; it.respawnAt = 0; savePickup(it);
+      if (doBroadcast) broadcast({ type: 'pickupAdded', item: serializePickup(it) });
+    }
+  }
+}
+function loadPickups() {
+  for (const row of stmt.allPickups.all()) {
+    const it = rowToPickup(row);
+    pickups.set(it.id, it);
+  }
+  if (stmt.ambientCount.get().n === 0) {
+    AMBIENT_SPOTS.forEach(([x, z], i) => putPickup({
+      id: 'amb-' + i, type: 'coin', weaponId: null, value: 10, x, z,
+      ambient: true, taken: false, respawnAt: 0, expiresAt: 0, createdAt: now(),
+    }));
+  }
+  refreshPickups(false);
+}
+function sendPickups(ws) {
+  if(ws._mwSession.player?.hall) { send(ws,table); return; }
+  send(ws, {type:'npcList', items: activeNpcs()});
+  refreshPickups(false);
+  const items = [...pickups.values()].filter(it => pickupVisible(it)).map(serializePickup);
+  send(ws, { type: 'pickups', items });
+}
+
+function playerFromCharacter(ch, session) {
+  return {
+    ...ch,
+    ws: session.ws,
+    session,
+    moving: false,
+    lastCastAt: 0,
+    lastSaveAt: now(),
+  };
+}
+const cars=[
+  {id:'audi-tt',name:'奥迪 TTS',x:40,z:-66,rot:0,driver:null,speed:0,lastMoveAt:0,lastHit:new Map()},
+  {id:'bmw320',name:'宝马 320',x:47,z:-66,rot:0,driver:null,speed:0,lastMoveAt:0,lastHit:new Map()},
+  {id:'wagon',name:'红色旅行车',x:33,z:-66,rot:0,driver:null,speed:0,lastMoveAt:0,lastHit:new Map()},
+  // 奥莱停车场：同样可上车驾驶，停在车位里
+  {id:'audi-tt-outlet',name:'奥迪 TTS · 奥莱',x:54.5,z:51.3,rot:Math.PI,driver:null,speed:0,lastMoveAt:0,lastHit:new Map()},
+  {id:'bmw320-outlet',name:'宝马 320 · 奥莱',x:61.3,z:51.3,rot:Math.PI,driver:null,speed:0,lastMoveAt:0,lastHit:new Map()},
+  {id:'wagon-outlet',name:'旅行车 · 奥莱',x:71.5,z:66.9,rot:0,driver:null,speed:0,lastMoveAt:0,lastHit:new Map()},
+];
+const car=cars[0]; // 兼容旧快照字段 car（主车 = 奥迪 TTS）
+const carById=new Map(cars.map(c=>[c.id,c]));
+const drivenCar=p=>p?cars.find(c=>c.driver===p.identityId)||null:null;
+const publicCar=c=>({id:c.id,name:c.name,x:c.x,z:c.z,rot:c.rot,driver:c.driver});
+function broadcastCars(){ broadcast({type:'car',car:publicCar(car),cars:cars.map(publicCar)}); }
+function park(p,exit=false){
+  const veh=drivenCar(p);
+  if(!veh)return;
+  veh.driver=null; veh.speed=0; veh.lastMoveAt=0;
+  if(exit){
+    p.x=veh.x+2*Math.cos(veh.rot);p.z=veh.z-2*Math.sin(veh.rot);
+    if(Math.hypot(p.x,p.z)>WORLD_R-2){p.x=veh.x-2*Math.cos(veh.rot);p.z=veh.z+2*Math.sin(veh.rot);}
+    send(p.ws,{type:'relocate',x:p.x,z:p.z});
+  }
+  broadcastCars();
+}
+function ride(p,msg={}){
+  if(!p||p.hall||p.hp<=0)return;
+  if(drivenCar(p))return park(p,true);
+  if(p.muscleSuit)return send(p.ws,{type:'notice',text:'先脱下肌肉装再上车。'});
+  const veh=carById.get(String(msg.carId||''))||car;
+  if(veh.driver || Math.hypot(p.x-veh.x,p.z-veh.z)>4.8)
+    return send(p.ws,{type:'notice',text:veh.driver?'车里已有驾驶员':'请靠近 '+veh.name});
+  veh.driver=p.identityId; veh.speed=0; veh.lastMoveAt=0;
+  Object.assign(p,{x:veh.x,z:veh.z,rot:veh.rot,y:0});
+  broadcastCars();
+}
+// 开车撞人：按服务端从连续位置算出的车速结算，低速蹭碰不掉血。
+function carCollision(veh,driver,at){
+  const speed=veh.speed||0;
+  if(speed<5)return;
+  const fx=Math.sin(veh.rot), fz=Math.cos(veh.rot);
+  const rx=Math.cos(veh.rot), rz=-Math.sin(veh.rot);
+  const dmg=Math.max(8,Math.min(42,Math.round(6+(speed-5)*2.4)));
+  const consider=(target,isNpc)=>{
+    if(!target||target===driver||target.hp<=0||target.hall||at<(target.shieldUntil||0))return;
+    const key=veh.id+':'+(target.identityId||target.id);
+    if(at<(veh.lastHit.get(key)||0))return;
+    const relx=target.x-veh.x, relz=target.z-veh.z;
+    const fwd=relx*fx+relz*fz, side=relx*rx+relz*rz;
+    const halfWid=1.25+(isNpc?(target===boss?2.1:target===elite?1.2:1.0):0.6);
+    if(Math.abs(fwd)>3.1||Math.abs(side)>halfWid)return;
+    veh.lastHit.set(key,at+900);
+    const push=isNpc?1.3:1.0;
+    target.x=clamp(target.x+fx*push,-100,100);
+    target.z=clamp(target.z+fz*push,-100,100);
+    if(!isNpc)send(target.ws,{type:'relocate',x:target.x,z:target.z});
+    applyStrike(driver,target,isNpc?target:null,{weaponId:'car',dmg},at);
+  };
+  for(const t of players.values())consider(t,false);
+  for(const n of npcs)if(n.hostile)consider(n,true);
+}
+function deactivateSession(session) {
+  const p = session.player;
+  if (p && players.get(p.identityId) === p) {
+    park(p,true);
+    saveCharacter(p);
+    players.delete(p.identityId);
+  }
+  session.player = null;
+}
+function activateCharacter(ch, session) {
+  deactivateSession(session);
+  const p = playerFromCharacter(ch, session);
+  session.player = p;
+  players.set(p.identityId, p);
+  return p;
+}
+let newIdentityWindow = { start: 0, count: 0 };
+function resolveIdentity(msg) {
+  const token = String(msg.token || '').trim().slice(0, 512);
+  const recovery = normalizeRecoveryCode(msg.recoveryCode || '');
+  const at = now();
+  const accountToken = String(msg.accountToken || '').trim().slice(0, 256);
+  if (accountToken) {
+    const acc = stmt.accountBySession.get(hashValue(accountToken));
+    if (acc && at - (acc.last_login_at || 0) > 30 * 86400000) {
+      // 令牌超过 30 天未使用：作废，落回设备令牌/恢复码登录
+      stmt.clearAccountSession.run(acc.identity_id);
+    } else if (acc) {
+      const identity = stmt.identityById.get(acc.identity_id);
+      if (identity) {
+        stmt.touchIdentity.run(at, identity.id);
+        stmt.updateAccountSession.run(hashValue(accountToken), at, acc.identity_id);
+        return { identity, accountUsername: acc.username, accountAuthed: true };
+      }
+    }
+  }
+  if (recovery) {
+    const identity = stmt.identityByRecovery.get(hashValue(recovery));
+    if (!identity) return { error: '恢复码不正确，请重新检查后输入。' };
+    if (token) {
+      const conflict = stmt.identityByToken.get(hashValue(token));
+      if (conflict && conflict.id !== identity.id) {
+        // 首次自动登录会先创建空身份；允许恢复码将这个临时 token 迁移到原身份。
+        // 已有角色的身份不能被静默覆盖。
+        if (stmt.getCharacter.get(conflict.id)) {
+          return { error: '这个浏览器已经绑定一个角色。请在恢复前清除该站点的身份数据后重试。' };
+        }
+        stmt.deleteIdentity.run(conflict.id);
+      }
+      if (!conflict) stmt.bindIdentityToken.run(hashValue(token), at, identity.id);
+      else if (conflict.id !== identity.id) stmt.bindIdentityToken.run(hashValue(token), at, identity.id);
+    }
+    stmt.touchIdentity.run(at, identity.id);
+    return { identity: stmt.identityByToken.get(hashValue(token)) || identity, recoveryUsed: true };
+  }
+  if (!token) return { error: '缺少身份凭证，请刷新页面重试。' };
+  let identity = stmt.identityByToken.get(hashValue(token));
+  let isNew = false;
+  let recoveryCode = null;
+  if (!identity) {
+    if (at - newIdentityWindow.start > 60000) newIdentityWindow = { start: at, count: 0 };
+    if (newIdentityWindow.count >= 120) return { error: '服务器繁忙，请稍后再试。' };
+    newIdentityWindow.count++;
+    const id = crypto.randomUUID();
+    recoveryCode = makeRecoveryCode();
+    stmt.insertIdentity.run(id, hashValue(token), hashValue(normalizeRecoveryCode(recoveryCode)), at, at);
+    identity = stmt.identityByToken.get(hashValue(token));
+    isNew = true;
+  } else {
+    stmt.touchIdentity.run(at, identity.id);
+  }
+  return { identity, isNew, recoveryCode };
+}
+function handleHello(session, msg) {
+  const rawToken = String(msg.token || '').trim().slice(0, 512);
+  if (rawToken && !msg.accountToken && !msg.recoveryCode && !stmt.identityByToken.get(hashValue(rawToken))) {
+    if ((session.newIdentityCount || 0) >= 3) { sendError(session.ws, '请刷新页面后重试。', 'auth'); return; }
+    session.newIdentityCount = (session.newIdentityCount || 0) + 1;
+  }
+  const resolved = resolveIdentity(msg);
+  if (resolved.error) { sendError(session.ws, resolved.error, 'auth'); return; }
+  const identity = resolved.identity;
+  if (session.identityId && session.identityId !== identity.id) {
+    if (sessionsByIdentity.get(session.identityId) === session) sessionsByIdentity.delete(session.identityId);
+    deactivateSession(session);
+  }
+  const old = sessionsByIdentity.get(identity.id);
+  if (old && old !== session) {
+    const oldPlayer = old.player;
+    if (oldPlayer && players.get(identity.id) === oldPlayer) {
+      park(oldPlayer,true);
+      saveCharacter(oldPlayer);
+      players.delete(identity.id);
+    }
+    old.player = null;
+    send(old.ws, { type: 'sessionReplaced', message: '这个角色已在另一个窗口登录。' });
+    try { old.ws.close(4001, 'session replaced'); } catch (_) {}
+  }
+  session.identityId = identity.id;
+  session.authenticated = true;
+  session.quizProtocol = msg.quizProtocol;
+  sessionsByIdentity.set(identity.id, session);
+
+  let ch = rowToCharacter(stmt.getCharacter.get(identity.id));
+  const extra = {};
+  if (resolved.isNew && resolved.recoveryCode) extra.recoveryCode = resolved.recoveryCode;
+  if (ch) {
+    const ownedDream = stmt.getDream.get(identity.id);
+    const hasAforce = ownedDream && parseSpecialSkills(ch.mySpecials).includes('aforce');
+    if (ownedDream && !hasAforce && !resolved.recoveryUsed) {
+      ch.mySpecials = [...new Set([...parseSpecialSkills(ch.mySpecials), 'aforce'])];
+      ch.specialDirty = true;
+    }
+    if (identity.id === MUSCLE_SUIT_OWNER && !parseSpecialSkills(ch.mySpecials).includes('muscle')) {
+      ch.mySpecials = [...new Set([...parseSpecialSkills(ch.mySpecials), 'muscle'])];
+      ch.specialDirty = true;
+    }
+    if (ch.specialDirty) { saveCharacter(ch); delete ch.specialDirty; }
+  }
+  const boundAccount = stmt.accountByIdentity.get(identity.id);
+  // 只有本次连接凭账号令牌登录才算“已登录账号”；退出后靠设备令牌回来按游客对待，会再次提醒登录。
+  extra.accountBound = !!(resolved.accountAuthed && boundAccount);
+  if (extra.accountBound) extra.accountUsername = boundAccount.username;
+
+  if (!ch) {
+    send(session.ws, { type: 'session', status: 'need_create', identityId: identity.id, serverTime: now(), ...extra });
+    return;
+  }
+  if (ch.state === 'dead' || ch.state === 'needs_create') {
+    if (ch.state === 'dead' && now() < ch.deadUntil) {
+      const p = activateCharacter(ch, session);
+      send(session.ws, { type: 'session', status: 'dead', identityId: identity.id, character: publicCharacter(p), serverTime: now(), ...extra });
+      sendPickups(session.ws);
+      return;
+    }
+    // 旧版等待重建的存档也直接复活，保留原角色。
+    reviveCharacter(ch);
+    saveCharacter(ch);
+    const p = activateCharacter(ch, session);
+    send(session.ws, { type: 'session', status: 'alive', identityId: identity.id, character: publicCharacter(p), respawned: true, serverTime: now(), ...extra });
+    deliverDreamPayouts(p);
+    sendQuestState(p);
+    sendPickups(session.ws);
+    return;
+  }
+  const p = activateCharacter(ch, session);
+  send(session.ws, { type: 'session', status: 'alive', identityId: identity.id, character: publicCharacter(p), serverTime: now(), ...extra });
+  deliverDreamPayouts(p);
+  sendQuestState(p);
+  sendPickups(session.ws);
+}
+function handleCreateCharacter(session, msg) {
+  if (!session.authenticated || !session.identityId) { sendError(session.ws, '请先完成登录。', 'auth'); return; }
+  const existing = rowToCharacter(stmt.getCharacter.get(session.identityId));
+  if (existing) { sendError(session.ws, '已有角色，无需重新建立。', 'state'); return; }
+  const classId = own(CLASSES, msg.classId) ? msg.classId : 'card';
+  const color = ROBE_COLORS.includes(msg.color) ? msg.color : ROBE_COLORS[0];
+  const gender = msg.gender === 'female' ? 'female' : 'male';
+  const cls = CLASSES[classId];
+  const at = now();
+  const ch = {
+    identityId: session.identityId,
+    version: 1,
+    name: sanitizeName(msg.name),
+    color,
+    classId,
+    hp: cls.hp,
+    maxHp: cls.hp,
+    level: 1,
+    xp: 0,
+    discovered: [],
+    gearOwned: [],
+    robeId: '',
+    hatId: '',
+    wandId: '',
+    letterFrom: [],
+    invite: false,
+    gender,
+    stunUntil: 0,
+    mySpecials: [],
+    pets: freshPets(),
+    gold: 50,
+    kills: 0,
+    weaponId: 'cards',
+    owned: ['cards'],
+    potions: 0,
+    silver: { walking: 0, morgan: 0 },
+    quests: normalizeQuests({}),
+    trackQuestLine: 'party',
+    x: 0, y: 0, z: 28, rot: Math.PI,
+    state: 'alive',
+    deadUntil: 0,
+    deathSeq: 0,
+    vulnerableUntil: 0,
+    slowUntil: 0,
+    shieldUntil: at + 30000,
+    updatedAt: at,
+  };
+  saveCharacter(ch);
+  const p = activateCharacter(ch, session);
+  const createdAccount = stmt.accountByIdentity.get(session.identityId);
+  send(session.ws, { type: 'session', status: 'alive', identityId: session.identityId, character: publicCharacter(p), created: true, accountBound: !!createdAccount, ...(createdAccount ? { accountUsername: createdAccount.username } : {}), serverTime: now() });
+  sendQuestState(p);
+  sendPickups(session.ws);
+}
+function handleMove(session, msg) {
+  const p = session.player;
+  if (p && now() < (p.sleepUntil || 0)) return;
+  if (!p || p.state === 'dead') return;
+  if (!!msg.hall !== !!p.hall) return;
+  const veh=drivenCar(p);
+  if(!!msg.driving!==!!veh)return;
+  if (!isNum(msg.x) || !isNum(msg.z)) return;
+  let x = clamp(msg.x, -200, 200);
+  let z = clamp(msg.z, -200, 200);
+  const r = Math.hypot(x, z);
+  const maxR = p.hall ? 11 : WORLD_R - 0.5;
+  if (r > maxR && r > 0) { x *= maxR / r; z *= maxR / r; }
+  p.x = x;
+  p.z = z;
+  p.y = isNum(msg.y) ? clamp(msg.y, 0, 30) : 0;
+  p.rot = isNum(msg.rot) ? msg.rot : p.rot;
+  p.moving = !!msg.moving;
+  const at = now();
+  if(veh){
+    const dt=veh.lastMoveAt?(at-veh.lastMoveAt)/1000:0;
+    const dist=Math.hypot(x-veh.x,z-veh.z);
+    if(dt>=0.03&&dt<2){
+      const inst=Math.min(dist/dt,30);
+      veh.speed=veh.lastMoveAt?veh.speed*.55+inst*.45:inst;
+    }else veh.speed=0;
+    veh.lastMoveAt=at;
+    Object.assign(veh,{x:p.x,z:p.z,rot:p.rot});
+    carCollision(veh,p,at);
+  }
+  if (at - p.lastSaveAt > 5000) { saveCharacter(p); p.lastSaveAt = at; }
+  // 探索发现：首次踏入地标范围给经验（室内不算）。
+  if (!p.hall) {
+    p.discovered ||= [];
+    for (const lm of LANDMARKS) {
+      if (p.discovered.includes(lm.id)) continue;
+      if (Math.hypot(p.x - lm.x, p.z - lm.z) > lm.r) continue;
+      p.discovered.push(lm.id);
+      const leveled = addXp(p, lm.xp);
+      saveCharacter(p); p.lastSaveAt = at;
+      send(p.ws, { type: 'notice', text: `发现${lm.name}，+${lm.xp} 经验` });
+      sendCombat(p);
+      notifyLevelUp(p, leveled);
+    }
+  }
+}
+function prunePendingCasts(at = now()) {
+  for (const [key, rec] of pendingCasts) {
+    if (at - rec.castAt > 6000 || (rec.used && at - rec.castAt > 1500)) pendingCasts.delete(key);
+  }
+}
+function handleCast(session, msg) {
+  const p = session.player;
+  if (!p || p.state === 'dead') return;
+  const weaponId = own(WEAPONS, msg.weaponId) ? msg.weaponId : p.weaponId;
+  if (!p.owned.includes(weaponId)) return;
+  const cls = classOf(p);
+  const w = WEAPONS[weaponId];
+  const at = now();
+  if (at < (p.gcdUntil || 0)) return;
+  if (at - p.lastCastAt < w.cd * cls.cdMul * 0.75 * 1000) return;
+  p.lastCastAt = at;
+  p.gcdUntil = at + GCD_MS;
+  const castId = String(msg.castId || '').slice(0, 80);
+  const dmg = Math.max(1, Math.round(w.dmg * cls.dmgMul * levelDmgMul(p.level))) + wandAtk(p);
+  const start = {
+    x: isNum(msg.x) ? msg.x : p.x,
+    y: isNum(msg.y) ? msg.y : p.y + 2,
+    z: isNum(msg.z) ? msg.z : p.z,
+  };
+  const dir = {
+    x: isNum(msg.dx) ? msg.dx : Math.sin(p.rot),
+    y: isNum(msg.dy) ? msg.dy : 0.04,
+    z: isNum(msg.dz) ? msg.dz : Math.cos(p.rot),
+  };
+  const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
+  dir.x /= len; dir.y /= len; dir.z /= len;
+  if (castId) {
+    pendingCasts.set(p.identityId + ':' + castId, {
+      attackerId: p.identityId, weaponId, castAt: at, dmg, used: false,
+      x: start.x, y: start.y, z: start.z,
+      dx: dir.x, dy: dir.y, dz: dir.z, speed: w.speed,
+    });
+  }
+  broadcast({
+    type: 'cast', from: p.identityId, name: p.name, classId: p.classId,
+    weaponId, color: w.color, dmg, speed: w.speed,
+    x: start.x, y: start.y, z: start.z, dx: dir.x, dy: dir.y, dz: dir.z,
+  }, p);
+}
+function rewardKiller(killerId, amount = 100, victimId = null) {
+  const online = players.get(killerId);
+  const killer = online || rowToCharacter(stmt.getCharacter.get(killerId));
+  if (!killer) return;
+  killer.gold += amount;
+  killer.kills += 1;
+  let xpGain = 0;
+  if (victimId && victimId !== killerId) {
+    const at = now();
+    const key = killerId + ':' + victimId;
+    if (at - (pvpXpAt.get(key) || 0) >= 600000) { pvpXpAt.set(key, at); xpGain = 15; }
+    if (pvpXpAt.size > 5000) pvpXpAt.clear();
+  }
+  const leveled = xpGain ? addXp(killer, xpGain) : false;
+  saveCharacter(killer);
+  if (online) { sendCombat(killer); notifyLevelUp(killer, leveled); }
+}
+function killPlayer(target, attacker, weaponId = '') {
+  if (!target || target.state === 'dead' || target.hp > 0) return;
+  park(target);
+  const at = now();
+  target.state = 'dead';
+  target.hp = 0;
+  target.deathSeq = (target.deathSeq || 0) + 1;
+  target.deadUntil = at + (target.classId === 'escape' ? 5000 : 10000);
+  target.vulnerableUntil = 0;
+  target.slowUntil = 0;
+  target.stunUntil = 0;
+  target.sleepUntil = 0;
+  target.moving = false;
+  target.muscleSuit = false;
+
+  try {
+    stmt.deathInsert.run(at, target.identityId || null, target.name || '',
+      attacker?.identityId || attacker?.id || null, attacker?.name || '',
+      weaponId || '', weaponId || '', target.x || 0, target.z || 0);
+  } catch (_) {}
+  // 死亡只清空金币：金币全部掉在原地，武器、药水、击杀数都保留。
+  let remainingGold = target.gold;
+  target.gold = 0;
+  const deathId = 'death-' + target.deathSeq + '-' + crypto.randomUUID().slice(0, 8);
+  const coins = [];
+  for (let i = 0; i < 40 && remainingGold > 0; i++) {
+    const a = i * 2.399 + Math.random();
+    const r = 0.8 + (i % 3) * 0.8;
+    const value = i === 39 ? remainingGold : Math.min(10, remainingGold);
+    remainingGold -= value;
+    coins.push({
+      id: deathId + '-c' + i, type: 'coin', weaponId: null, value,
+      x: target.x + Math.cos(a) * r, z: target.z + Math.sin(a) * r,
+      ambient: false, taken: false, respawnAt: 0, expiresAt: at + 45000, createdAt: at,
+    });
+  }
+  const weaponDrop = null;
+
+  const insertAll = db.transaction(() => {
+    saveCharacter(target);
+    coins.forEach(putPickup);
+    if (weaponDrop) putPickup(weaponDrop);
+  });
+  insertAll();
+
+  if (attacker?.identityId && attacker.identityId !== target.identityId) rewardKiller(attacker.identityId, 100, target.identityId);
+
+  broadcast({
+    type: 'death',
+    deathId,
+    victimId: target.identityId,
+    victimName: target.name,
+    killerId: attacker ? attacker.identityId || attacker.id : null,
+    killerName: attacker ? attacker.name : '',
+    weaponId: weaponId || '',
+    deadUntil: target.deadUntil,
+    coins: coins.map(serializePickup),
+    weaponDrop: weaponDrop ? serializePickup(weaponDrop) : null,
+  });
+  coins.forEach(it => broadcast({ type: 'pickupAdded', item: serializePickup(it) }));
+  if (weaponDrop) broadcast({ type: 'pickupAdded', item: serializePickup(weaponDrop) });
+  sendCombat(target);
+}
+// 守泉剧团与盗晶团：从广场、出生走廊和城堡小径的空地随机选点。
+const npcs = [
+  ['守泉人·露娜', false, [[-7,6],[-8,2],[-7,-5]]],
+  ['巡演医师·诺亚', false, [[6,29],[-6,31],[7,33]]],
+  ...['阿迟','小焦','老莫'].map(name=>['未获邀·'+name,true,[]]),
+  ...['红桃','黑桃','方块'].map(name=>['盗晶团·'+name,true,[]]),
+].map(([name, hostile, spots], i) => ({
+  id:`npc-${i}`, name, hostile, spots, maxHp:60, radius:hostile ? 4 : 3,
+}));
+function spawnNpc(n,spot) {
+  [n.x,n.z] = spot;
+  Object.assign(n,{goal:null,target:null,aggroUntil:0,angle:0,moving:false,tx:n.x,tz:n.z,dmgBy:{},homeX:n.x,homeZ:n.z});
+  n.hp = n.maxHp;
+  n.windup = n.nextAction = n.vulnerableUntil = 0;
+  n.castMs = 0;
+}
+const raiders=npcs.filter(n=>n.hostile);
+for(const n of raiders.slice(0,3))n.gate=true;
+// 店铺与庆典是安全区：平时的反派不会主动靠近，附近的爱好者/魔术师会出手。
+const GUARD_ZONES = {
+  shop:  { id:'shop',  x:0,   z:68, r:16 },
+  party: { id:'party', x:-64, z:0,  r:18 },
+  camp:  { id:'camp',  x:44,  z:-34, r:15 },
+  theater: { id:'theater', x:-38, z:44, r:14 },
+};
+function sanctuaryAt(x,z){
+  return Object.values(GUARD_ZONES).find(s=>Math.hypot(x-s.x,z-s.z)<=s.r) || null;
+}
+for(const [id,name,x,z,guardZone] of [
+  ['cards','花切迷·小满',-5,62,'shop'],
+  ['coin','硬币迷·阿洛',5,62,'shop'],
+  ['fan','老观众·周叔',-6,68,'shop'],
+  ['party-fan','魔兽迷·大熊',-50,8,'party'],
+  ['party-mage','驻场魔术师·小樱',-50,-8,'party'],
+]){
+  npcs.push({id,name,hostile:false,fan:true,guardZone,spots:[[x,z]],maxHp:60,radius:3.5,
+    x,z,angle:0,moving:false,tx:x,tz:z,windup:0,castMs:0,nextGuardAt:0});
+}
+// 奥莱商场保安：玩家在商场里打架时，保安会赶过来制止并攻击先动手的人。
+// 商场范围：奥莱广场加两侧店铺的矩形，不含喷泉主战场。
+const MALL_ZONE={x0:-48,x1:48,z0:40,z1:76};
+const mallWanted=new Map();     // identityId -> 追捕截止时间
+const mallWarnAt=new Map();     // identityId -> 上次警告时间
+function inMall(x,z,pad=0){
+  return x>=MALL_ZONE.x0-pad && x<=MALL_ZONE.x1+pad && z>=MALL_ZONE.z0-pad && z<=MALL_ZONE.z1+pad;
+}
+for(const [id,name,x,z] of [['mall-guard-1','保安·大壮',-9,53],['mall-guard-2','保安·阿珍',9,53]]){
+  npcs.push({id,name,hostile:false,mallGuard:true,spots:[[x,z]],maxHp:400,radius:2.2,
+    x,z,angle:0,moving:false,tx:x,tz:z,windup:0,castMs:0,nextAction:0,homeX:x,homeZ:z});
+}
+// 奥莱医院护士：奥莱内有玩家受伤（<60%）就跑过去治疗，回满后回医院。
+for(const [id,name,x,z,modelKind] of [['nurse-1','Lily',38.5,64.8,'nurseLily'],['nurse-2','Lucy',41.5,64.8,'nurseLucy']]){
+  npcs.push({id,name,hostile:false,nurse:true,modelKind,spots:[[x,z]],maxHp:400,radius:3,
+    x,z,angle:Math.PI,moving:false,tx:x,tz:z,windup:0,castMs:0,nextAction:0,homeX:x,homeZ:z,targetId:null});
+}
+// MCE 营地：驻营魔术师（帮手）+ 疗伤师 + 闲聊驻营客
+const CAMP={x:44,z:-34};
+for(const [id,name,x,z] of [['camp-f1','营地·阿澈',40.5,-31],['camp-f2','营地·南枝',47.5,-37]]){
+  npcs.push({id,name,hostile:false,campHelper:true,spots:[[x,z]],maxHp:400,radius:2.2,
+    x,z,angle:0,moving:false,tx:x,tz:z,windup:0,castMs:0,nextAction:0,homeX:x,homeZ:z});
+}
+npcs.push({id:'gatekeeper',name:'守门人·陆伯',hostile:false,spots:[[2,-60]],maxHp:400,radius:2.4,
+  x:2,z:-60,angle:0,moving:false,tx:2,tz:-60,windup:0,castMs:0,nextAction:0});
+npcs.push({id:COIN_TRADER.id,name:COIN_TRADER.name,hostile:false,spots:[[COIN_TRADER.x,COIN_TRADER.z]],maxHp:400,radius:3,
+  x:COIN_TRADER.x,z:COIN_TRADER.z,angle:Math.PI,moving:false,tx:COIN_TRADER.x,tz:COIN_TRADER.z,windup:0,castMs:0,nextAction:0});
+// 菜市场摊主（奥莱街东段）：采购任务的交互点，头顶由客户端显示 🛒。
+for (const v of [
+  ['market-veg', '菜摊·梅姨', 121.3, 87.1],
+  ['market-meat', '肉摊·老炮', 129.3, 94.1],
+  ['market-cake', '蛋糕·小圆', 137.3, 100.1],
+]) {
+  const [id, name, x, z] = v;
+  npcs.push({ id, name, hostile: false, marketVendor: true, spots: [[x, z]], maxHp: 400, radius: 3,
+    x, z, angle: Math.PI, moving: false, tx: x, tz: z, windup: 0, castMs: 0, nextAction: 0 });
+}
+// 外圈新区常驻人物：先丰富场景与闲聊，后续任务挂到同一锚点上。
+for (const [id, name, x, z] of [
+  ['market-admin', '老街长·周伯', 128, 84],
+  ['market-farmer', '菜农·阿田', 118.3, 100.1],
+  ['market-flower', '花摊·小桃', 143.2, 101.2],
+  ['market-fish', '鱼摊·老姜', 144.4, 89.1],
+  ['farm-herb', '药草·青禾', -28, 148],
+  ['farm-keeper', '农场·石叔', -8, 157],
+  ['west-shepherd', '牧童·阿牧', -150, 40],
+  ['west-fisher', '钓翁·老篙', -134, 54],
+  ['north-hermit', '守山人·白翁', -35, -148],
+]) {
+  npcs.push({ id, name, hostile: false, fan: true, spots: [[x, z]], maxHp: 60, radius: 3.5,
+    x, z, angle: Math.atan2(-x, -z), moving: false, tx: x, tz: z, windup: 0, castMs: 0, nextGuardAt: 0 });
+}
+// 四十大寿后台化妆镜前：婚庆主持世安备场背词，靠近就把人挡回去（台词在客户端）
+npcs.push({id:'wedding-host',name:'婚庆主持世安',hostile:false,fan:true,weddingHost:true,modelKind:'weddingHost',spots:[[-75.9,-8]],maxHp:400,radius:3.5,
+  x:-75.9,z:-8,angle:-Math.PI/2,moving:false,tx:-75.9,tz:-8,windup:0,castMs:0,nextGuardAt:0});
+// 18号寿宴筹备组：六名工位NPC，靠近会说话（台词在客户端），只闲聊不打架
+for (const [id, name, x, z, angle] of [
+  ['prep-balloon', '气球师·阿满', -70, 11, Math.PI / 2],
+  ['prep-sound', '音响师·阿凯', -81, -9.5, Math.PI / 2],
+  ['prep-cake', '蛋糕师·甜甜', -68, -11, 0],
+  ['prep-carpet', '铺毯·豆豆', -52, 3, -Math.PI / 2],
+  ['prep-gifts', '礼物搬运·阿搬', -78.5, 8, -Math.PI / 2],
+  ['prep-clean', '清洁组·花姨', -57, -10, -Math.PI / 2],
+  ['qd-fan1', '老牌友·鲍叔', -81, -4.8, -Math.PI / 2],
+  ['qd-fan2', '青岛牌友·小岚', -79.2, -3.2, -Math.PI / 2],
+  ['qd-fan3', '赶海魔术迷·阿涛', -83.5, 1.8, Math.PI / 2],
+]) {
+  npcs.push({ id, name, hostile: false, fan: true, prepCrew: true, spots: [[x, z]], maxHp: 400, radius: 3.5,
+    x, z, angle, moving: false, tx: x, tz: z, windup: 0, castMs: 0, nextGuardAt: 0 });
+}
+for(const [id,name,x,z] of [['gate-guard-1','保安·猛子',-3.6,-60],['gate-guard-2','保安·小石',5.6,-59]]){
+  npcs.push({id,name,hostile:false,castleGuard:true,spots:[[x,z]],maxHp:400,radius:2.2,
+    x,z,angle:0,moving:false,tx:x,tz:z,windup:0,castMs:0,nextAction:0,homeX:x,homeZ:z});
+}
+const CASTLE_GATE={x:0,z:-58,leash:14};
+const castleWanted=new Map();
+const castleWarnAt=new Map();
+npcs.push({id:'camp-healer',name:'营地·苏晚',hostile:false,spots:[[46,-32]],maxHp:400,radius:3.5,
+  x:46,z:-32,angle:0,moving:false,tx:46,tz:-32,windup:0,castMs:0,nextAction:0});
+npcs.push({id:'camp-fan',name:'营地·老K',hostile:false,fan:true,guardZone:'camp',spots:[[42,-37]],maxHp:60,radius:3.5,
+  x:42,z:-37,angle:0,moving:false,tx:42,tz:-37,windup:0,castMs:0,nextGuardAt:0});
+function castleGuardTick(at){
+  for(const [id,until] of castleWanted) if(at>until) castleWanted.delete(id);
+  const wanted=[];
+  for(const id of castleWanted.keys()){
+    const p=players.get(id);
+    if(p&&p.hp>0&&!p.hall) wanted.push(p);
+  }
+  for(const g of npcs){
+    if(!g.castleGuard||!g.hp) continue;
+    let target=null,best=Infinity,targetIsNpc=false;
+    for(const p of wanted){
+      // 对方离开城堡门口区域后，保安不再追
+      if(Math.hypot(p.x-CASTLE_GATE.x,p.z-CASTLE_GATE.z)>CASTLE_GATE.leash) continue;
+      const d=Math.hypot(p.x-g.x,p.z-g.z);
+      if(d<best){best=d;target=p;targetIsNpc=false;}
+    }
+    // 玩家把反派引到门口区域：反派正在追区域内玩家时，保安一并出手
+    for(const n of npcs){
+      if(!n.hostile||!n.hp||!n.target) continue;
+      const tp=players.get(n.target);
+      if(!tp||tp.hp<=0||tp.hall) continue;
+      if(Math.hypot(tp.x-CASTLE_GATE.x,tp.z-CASTLE_GATE.z)>CASTLE_GATE.leash) continue;
+      if(Math.hypot(n.x-CASTLE_GATE.x,n.z-CASTLE_GATE.z)>CASTLE_GATE.leash+2) continue;
+      const d=Math.hypot(n.x-g.x,n.z-g.z);
+      if(d<best){best=d;target=n;targetIsNpc=true;}
+    }
+    if(g.windup){
+      if(at<g.windup) continue;
+      g.windup=0; g.nextAction=at+1100;
+      if(!target||Math.hypot(target.x-g.x,target.z-g.z)>3.2) continue;
+      if(at<(target.shieldUntil||0)) continue;
+      if(targetIsNpc){
+        applyStrike(g,target,target,{weaponId:'baton',dmg:14},at);
+        broadcast({type:'guardStrike',from:g.id,name:g.name,targetId:target.id,x:target.x,z:target.z,dmg:14});
+      }else{
+        applyStrike(g,target,null,{weaponId:'baton',dmg:14},at);
+        broadcast({type:'guardStrike',from:g.id,name:g.name,targetId:target.identityId,x:target.x,z:target.z,dmg:14});
+        if(target.hp>0) send(target.ws,{type:'notice',text:`${g.name}：城堡门口禁止斗殴，退下！`});
+      }
+      continue;
+    }
+    if(target){
+      const d=Math.hypot(target.x-g.x,target.z-g.z);
+      g.angle=Math.atan2(target.x-g.x,target.z-g.z);
+      g.tx=target.x; g.tz=target.z;
+      if(d>2.2){
+        const step=Math.min(d,1.35);
+        const nx=g.x+Math.sin(g.angle)*step, nz=g.z+Math.cos(g.angle)*step;
+        if(Math.hypot(nx-CASTLE_GATE.x,nz-CASTLE_GATE.z)<=CASTLE_GATE.leash){
+          g.x=nx; g.z=nz; g.moving=true;
+        }else g.moving=false;
+      }else{
+        g.moving=false;
+        if(at>=(g.nextAction||0)){ g.castMs=520; g.windup=at+520; }
+      }
+    }else{
+      const d=Math.hypot(g.homeX-g.x,g.homeZ-g.z);
+      if(d>0.4){
+        g.angle=Math.atan2(g.homeX-g.x,g.homeZ-g.z);
+        g.x+=Math.sin(g.angle)*Math.min(d,1.35); g.z+=Math.cos(g.angle)*Math.min(d,1.35);
+        g.moving=true; g.tx=g.homeX; g.tz=g.homeZ;
+      }else g.moving=false;
+    }
+  }
+}
+function campTick(at){
+  const zone=GUARD_ZONES.camp;
+  for(const g of npcs){
+    if(!g.campHelper||!g.hp) continue;
+    const target=npcs.find(n=>n.hostile&&n.hp>0&&(
+      sanctuaryAt(n.x,n.z)?.id==='camp' ||
+      (n.target&&players.get(n.target)&&inCamp(players.get(n.target).x,players.get(n.target).z,2))
+    ))||null;
+    if(g.windup){
+      if(at<g.windup) continue;
+      g.windup=0; g.nextAction=at+1100;
+      if(!target||Math.hypot(target.x-g.x,target.z-g.z)>3.4) continue;
+      applyStrike(g,target,target,{weaponId:'camp',dmg:12},at);
+      broadcast({type:'guardStrike',from:g.id,name:g.name,targetId:target.id,x:target.x,z:target.z,dmg:12});
+      continue;
+    }
+    if(target){
+      const d=Math.hypot(target.x-g.x,target.z-g.z);
+      g.angle=Math.atan2(target.x-g.x,target.z-g.z);
+      g.tx=target.x; g.tz=target.z;
+      if(d>2.2){
+        const step=Math.min(d,1.35);
+        g.x+=Math.sin(g.angle)*step; g.z+=Math.cos(g.angle)*step; g.moving=true;
+      }else{
+        g.moving=false;
+        if(at>=(g.nextAction||0)){ g.castMs=520; g.windup=at+520; }
+      }
+    }else{
+      const d=Math.hypot(g.homeX-g.x,g.homeZ-g.z);
+      if(d>0.4){
+        g.angle=Math.atan2(g.homeX-g.x,g.homeZ-g.z);
+        g.x+=Math.sin(g.angle)*Math.min(d,1.35); g.z+=Math.cos(g.angle)*Math.min(d,1.35);
+        g.moving=true; g.tx=g.homeX; g.tz=g.homeZ;
+      }else g.moving=false;
+    }
+  }
+}
+function inCamp(x,z,pad=0){ return Math.hypot(x-CAMP.x,z-CAMP.z)<=GUARD_ZONES.camp.r+pad; }
+const elite=raiders.at(-1);
+Object.assign(elite,{rank:'elite',name:'精英·方块',maxHp:95,radius:2.4});
+const boss={id:'boss',name:'首领·夜幕公爵',hostile:true,rank:'boss',maxHp:360,radius:5,dmgBy:{}};
+npcs.push(boss);
+// 派对小贼：盯上蛋糕和食材，守在庆典区东侧通路；死亡后由 npcTick 补刷。
+const questThieves = ['阿三', '阿四', '阿五'].map((sfx, i) => {
+  const n = { id: 'party-thief-' + i, name: '偷食材的小贼·' + sfx, hostile: true, questKind: 'thief', spots: [[-45,6],[-45,-6],[-42,0]], maxHp: 60, radius: 2.2, dmgBy: {}, respawnAt: 0 };
+  npcs.push(n);
+  return n;
+});
+// 支线小怪：错位道具箱与迟到的领位员（城堡岔路，先用现有敌人框架占位）
+const questSideMonsters = [
+  { id: 'side-box-0', name: '错位道具箱·甲', hostile: true, questKind: 'box', modelKind: 'crate', spots: [[-16,-44]], maxHp: 60, radius: 2.2, dmgBy: {}, respawnAt: 0 },
+  { id: 'side-box-1', name: '错位道具箱·乙', hostile: true, questKind: 'box', modelKind: 'crate', spots: [[16,-46]], maxHp: 60, radius: 2.2, dmgBy: {}, respawnAt: 0 },
+  { id: 'side-usher', name: '迟到的领位员', hostile: true, questKind: 'usher', modelKind: 'usher', rank: 'elite', spots: [[10,-42]], maxHp: 95, radius: 2.4, dmgBy: {}, respawnAt: 0 },
+];
+for (const n of questSideMonsters) npcs.push(n);
+// A线敌人专属刷新：礼帽兔（第一叠）、捣蛋鸽（第二叠）、谢幕人（首领步备选）
+const questRabbits = ['甲', '乙', '丙'].map((sfx, i) => {
+  const spots = [[-10, -44], [10, -45], [0, -42]];
+  const n = { id: 'rabbit-' + i, name: '礼帽兔·' + sfx, hostile: true, questKind: 'rabbit', modelKind: 'rabbit', spots: [spots[i]], maxHp: 55, radius: 1.6, dmgBy: {}, respawnAt: 0 };
+  npcs.push(n);
+  return n;
+});
+const questDoves = ['一号', '二号', '三号'].map((sfx, i) => {
+  const spots = [[-24, 34], [-52, 36], [-30, 58]];
+  const n = { id: 'dove-' + i, name: '捣蛋鸽·' + sfx, hostile: true, questKind: 'dove', modelKind: 'dove', spots: [spots[i]], maxHp: 50, radius: 1.8, dmgBy: {}, respawnAt: 0 };
+  npcs.push(n);
+  return n;
+});
+const questShadowBoss = { id: 'shadow-boss', name: '谢幕人', hostile: true, questKind: 'shadowBoss', modelKind: 'shadowBoss', rank: 'boss', spots: [[-18, -52]], maxHp: 240, radius: 2.6, dmgBy: {}, respawnAt: 0 };
+npcs.push(questShadowBoss);
+// 胖虎有时会到幕布后烤串：约七成时间在前台招呼，三成时间在炉边。
+const TIGER_GRILL={x:-76.5,z:0};
+const TIGER_GRILL_PATH=[[-63,11],[-71.5,12],[-77.5,6.8],[-77.5,3],[-74.8,0.6]];
+const TIGER_GRILL_MS=Number(process.env.TIGER_GRILL_MS||190000);
+const TIGER_HUNGRY_MS=Number(process.env.TIGER_HUNGRY_MS||0); // 仅测试用；正式随机 5–10 分钟
+const tigerHungryDelay=()=>TIGER_HUNGRY_MS||crypto.randomInt(300000,600001);
+const tiger={id:'fat-tiger',name:'胖虎',hostile:false,host:true,spots:[[-60,0]],maxHp:999,radius:1.5,
+  x:-60,z:0,angle:Math.PI/2,moving:false,targetId:null,protectedId:null,windup:0,nextAction:0,tx:-60,tz:0,
+  mode:'front',nextHungryAt:0,grillUntil:0,wp:0};
+npcs.push(tiger);
+tiger.nextHungryAt=now()+tigerHungryDelay();
+let bossAt=now()+180000;
+for(const n of npcs) {
+  if(n.hostile) n.hp=0;
+  else spawnNpc(n,n.spots[crypto.randomInt(n.spots.length)]);
+}
+// 小径两侧是地图生成时预留的空地。保留中间通往研讨厅的路线。
+const gateSpots=[[-5,-57],[5,-57],[-2,-53],[2,-53],[0,-55]];
+const raidSpots=[[-14,-24],[14,-22],[-24,-34],[12,-32],[-38,-30],[28,-40],[-46,-46],[36,-52]];
+let nextWave=0;
+function refreshRaid(at){
+  nextWave=at+30000;
+  const visitors=[...players.values()].filter(p=>!p.hall && p.state==='alive');
+  const occupied=(x,z)=>visitors.some(p=>Math.hypot(x-p.x,z-p.z)<6);
+  const keep=raiders.filter(n=>n.hp>0 && (n.target || n.windup || n.hp<n.maxHp || occupied(n.x,n.z)));
+  const wanted=crypto.randomInt(2,6);
+  const available=raiders.filter(n=>!keep.includes(n));
+  for(const n of available) n.hp=0;
+  while(keep.length<wanted && available.length){
+    const priority=available.filter(n=>!keep.some(k=>!!k.gate===!!n.gate));
+    const pool=priority.length?priority:available;
+    const n=pool[crypto.randomInt(pool.length)];
+    available.splice(available.indexOf(n),1);
+    const choices=(n.gate?gateSpots:raidSpots).filter(([x,z])=>!occupied(x,z) &&
+      keep.every(k=>Math.hypot(k.x-x,k.z-z)>3));
+    if(!choices.length)continue;
+    spawnNpc(n,choices[crypto.randomInt(choices.length)]);
+    keep.push(n);
+  }
+  syncNpcs();
+}
+refreshRaid(now());
+function activeNpcs() {
+  const at=now();
+  return npcs.filter(n=>n.hp>0).map(({id,name,hostile,x,y,z,hp,maxHp,radius,windup,castMs,tx,tz,angle,moving,rank,gate,fan,host,targetId,vulnerableUntil,mode,modelKind,questKind}) => {
+    const castLeft=Math.max(0,(windup||0)-at);
+    return {id,name,hostile,x,y:host?(y||0):undefined,z,hp,maxHp,radius,windup,castLeft,castMs:castLeft>0?(castMs||0):0,
+      tx,tz,angle,moving,rank,gate,fan,host,targetId,marked:vulnerableUntil>at,mode:mode||null,modelKind:modelKind||null,questKind:questKind||null,snackStock:host?ensureSnack(at):undefined};
+  });
+}
+function syncNpcs() { broadcast({type:'npcList', items:activeNpcs()}); }
+function hunt(n,at,visitors){
+  if (at < (n.sleepUntil || 0)) { n.windup = 0; n.moving = false; return; }
+  const distance=p=>Math.hypot(p.x-n.x,p.z-n.z);
+  const aggro=p=>p.identityId===n.target&&at<(n.aggroUntil||0);
+  const questLocal = p => !!n.questKind && !sanctuaryAt(p.x,p.z) && distance(p)<40;
+  const valid=p=>p.hp>0 && !p.hall && !inSafeZone(p.x,p.z) && !(at<p.shieldUntil) && !(at<p.hiddenUntil) && (
+    aggro(p) || questLocal(p) || (!sanctuaryAt(p.x,p.z) && (n.gate ? (Math.abs(p.x)<10&&p.z<-45) : p.z<=12) &&
+      Math.hypot(p.x,p.z+58)>3.4 &&
+      p.x>=-84&&p.x<=54&&p.z>=-60&&p.z<=12)
+  );
+  n.moving=false;
+  if(n.windup){
+    if(at<n.windup) return;
+    n.windup=0;
+    n.nextAction=at+2200;
+    for(const p of visitors){
+      if(!valid(p) || at<p.npcGrace || Math.hypot(p.x-n.tx,p.z-n.tz)>n.radius) continue;
+      if(!n.rank && (p.x-n.x)*Math.sin(n.angle)+(p.z-n.z)*Math.cos(n.angle)<distance(p)*.5) continue;
+      const dmg=n===boss?20:n===elite?12:8;
+      p.npcGrace=at+650;
+      p.hp=Math.max(0,p.hp-dmg);
+      send(p.ws,{type:'hit',from:n.id,name:n.name,dmg,hp:p.hp,
+        slowUntil:p.slowUntil,vulnerableUntil:p.vulnerableUntil});
+      if(!p.hp) killPlayer(p, n, n.rank === 'boss' ? 'boss' : 'npc');
+      else {saveCharacter(p);sendCombat(p);}
+    }
+    return;
+  }
+  const candidates=visitors.filter(valid);
+  const target=candidates.find(p=>p.identityId===n.target && (distance(p)<34||at<(n.aggroUntil||0))) ||
+    candidates.filter(p=>distance(p)<10).sort((a,b)=>distance(a)-distance(b))[0];
+  // 一旦被玩家吸引，至少追 8 秒；这样把人引到商店/庆典附近时反派仍会跟进来。
+  if(target && target.identityId!==n.target) n.aggroUntil=at+8000;
+  n.target=target?.identityId;
+  if(!n.goal || distance(n.goal)<.6 || at>n.turnAt){
+    const roamR=n.gate?7:n.rank==='boss'?24:15;
+    const a=crypto.randomInt(0,628)/100;
+    const rr=Math.sqrt(crypto.randomInt(0,1001)/1000)*roamR;
+    n.goal={x:clamp((n.homeX??n.x)+Math.cos(a)*rr,-100,100), z:clamp((n.homeZ??n.z)+Math.sin(a)*rr,-100,100)};
+    n.turnAt=at+9000;
+  }
+  const goal=target||n.goal;
+  n.angle=Math.atan2(goal.x-n.x,goal.z-n.z);
+  const range=n===elite?8:n.radius-.7;
+  if(target && distance(target)<=range){
+    if(at>=n.nextAction){
+      n.tx=n===elite?target.x:n.x;
+      n.tz=n===elite?target.z:n.z;
+      n.castMs=n===boss?1750:n===elite?1350:1100;
+      n.windup=at+n.castMs;
+    }
+    return;
+  }
+  const step=Math.min(distance(goal),((n.questKind==='dove'?7:(target?(at<(n.aggroUntil||0)?5.2:3.6):1.65)))*.25);
+  let x=n.x+Math.sin(n.angle)*step,z=n.z+Math.cos(n.angle)*step;
+  for(const k of npcs){
+    if(k===n||!k.hp||(!k.hostile&&!k.host))continue;
+    const min=k.host?2.3:1.7,d=Math.hypot(x-k.x,z-k.z);
+    if(d>0&&d<min){x+=(x-k.x)/d*(min-d);z+=(z-k.z)/d*(min-d);}
+  }
+  const aggroChase=!!target&&at<(n.aggroUntil||0);
+  const qClamp=!!n.questKind;
+  x=clamp(x,qClamp?-210:aggroChase?-100:n.gate?-7:target?-84:-48,qClamp?210:aggroChase?100:n.gate?7:target?54:48);
+  z=clamp(z,qClamp?-210:aggroChase?-100:n.gate?-58:-52,qClamp?210:aggroChase?100:n.gate?-51:target?12:-20);
+  if(!target){
+    const roamR=n.gate?7:n.rank==='boss'?24:15;
+    const hx=n.homeX??n.x, hz=n.homeZ??n.z;
+    const hd=Math.hypot(x-hx,z-hz);
+    if(hd>roamR){ x=hx+(x-hx)/hd*roamR; z=hz+(z-hz)/hd*roamR; }
+    if(sanctuaryAt(x,z) && !sanctuaryAt(n.x,n.z)){ n.goal=null; n.moving=false; return; }
+  }
+  if(inSafeZone(x,z) && !inSafeZone(n.x,n.z)){ n.moving=false; n.goal=null; return; }
+  // 防穿模：敌人不进魔术城堡主体/露台范围（前门台阶可走，楼里不行）；此前 clamp 对追击中的敌人会放宽到全图，必须在这里兜底。
+  if(x>=-14 && x<=14 && z>=-73 && z<=-59){
+    if(n.z>=-59){ z=-59; }
+    else { x=n.x; z=n.z; }
+  }
+  if(Math.hypot(x,z+58)<3.65){
+    n.z+=.42;n.goal=null;
+  }else{
+    n.moving=Math.hypot(x-n.x,z-n.z)>.01;
+    n.x=x;n.z=z;
+  }
+}
+function tigerNotice(text,radius){
+  for(const p of players.values()){
+    if(p.ws && !p.hall && Math.hypot(p.x-tiger.x,p.z-tiger.z)<radius) send(p.ws,{type:'notice',text});
+  }
+}
+function tigerStepTowards(x,z,step){
+  const dx=x-tiger.x,dz=z-tiger.z,d=Math.hypot(dx,dz);
+  if(d<.02){tiger.moving=false;return 0;}
+  const s=Math.min(d,step);
+  tiger.angle=Math.atan2(dx,dz);
+  tiger.x+=Math.sin(tiger.angle)*s;
+  tiger.z+=Math.cos(tiger.angle)*s;
+  tiger.moving=true;
+  return d;
+}
+function tigerTick(at,visitors){
+  const suitedOne=visitors.find(q=>q.muscleSuit);
+  if(suitedOne){
+    tiger.x=suitedOne.x; tiger.z=suitedOne.z; tiger.y=suitedOne.y||0;
+    tiger.angle=suitedOne.rot; tiger.moving=!!suitedOne.moving;
+    tiger.targetId=tiger.protectedId=null; tiger.windup=0; tiger.mode='suited';
+    return;
+  }
+  const homeX=-60,homeZ=0;
+  tiger.moving=false;
+  const protectedPlayers=visitors.filter(p=>Math.hypot(p.x-tiger.x,p.z-tiger.z)<=8.5);
+  const candidates=npcs.filter(n=>n.hostile&&n.hp>0&&(
+    Math.hypot(n.x-tiger.x,n.z-tiger.z)<=11 ||
+    protectedPlayers.some(p=>n.target===p.identityId&&Math.hypot(n.x-p.x,n.z-p.z)<=22)
+  ));
+  let target=npcs.find(n=>n.id===tiger.targetId&&candidates.includes(n));
+  if(!target){
+    const score=n=>{
+      const threatened=protectedPlayers.some(p=>n.target===p.identityId)?0:1000;
+      return threatened+(n.windup?0:100)+Math.hypot(n.x-tiger.x,n.z-tiger.z);
+    };
+    target=candidates.sort((a,b)=>score(a)-score(b))[0];
+  }
+  // 烧烤事件：约每 5–10 分钟说一声“饿了”，绕到幕布后吃三分钟再回来。
+  if(tiger.mode==='grill'){
+    if(target){
+      tiger.mode='return'; tiger.wp=Math.min(tiger.wp-1,TIGER_GRILL_PATH.length-2); tiger.grillUntil=0;
+      tigerNotice('胖虎：等会儿再吃，先收拾你！',28);
+    }else{
+      if(tiger.wp<TIGER_GRILL_PATH.length){
+        const spot=TIGER_GRILL_PATH[tiger.wp];
+        if(tigerStepTowards(spot[0],spot[1],.55)<=.6) tiger.wp++;
+      }else{
+        tiger.moving=false;
+        tiger.angle=Math.atan2(TIGER_GRILL.x-tiger.x,TIGER_GRILL.z-tiger.z);
+        if(!tiger.grillUntil)tiger.grillUntil=at+TIGER_GRILL_MS;
+        if(at>=tiger.grillUntil){
+          tiger.mode='return'; tiger.wp=TIGER_GRILL_PATH.length-2;
+        }
+      }
+      return;
+    }
+  }else if(tiger.mode==='front' && !target && at>=tiger.nextHungryAt && Math.hypot(tiger.x+60,tiger.z)<2.5){
+    tiger.mode='grill'; tiger.wp=0; tiger.grillUntil=0;
+    tigerNotice('胖虎：哎呀，饿了，我去后头烤两串。',32);
+    return;
+  }
+  if(!target){
+    tiger.targetId=tiger.protectedId=null;
+    tiger.windup=0;
+    if(tiger.mode==='return' && tiger.wp>=0){
+      const [x,z]=TIGER_GRILL_PATH[tiger.wp];
+      if(tigerStepTowards(x,z,.55)<=.6)tiger.wp--;
+      return;
+    }
+    const distHome=Math.hypot(homeX-tiger.x,homeZ-tiger.z);
+    if(distHome>.15){
+      const step=Math.min(distHome,1.15);
+      tiger.angle=Math.atan2(homeX-tiger.x,homeZ-tiger.z);
+      tiger.x+=Math.sin(tiger.angle)*step;
+      tiger.z+=Math.cos(tiger.angle)*step;
+      tiger.moving=true;
+    }else{
+      tiger.angle=Math.PI/2;
+      if(tiger.mode==='return'){
+        tiger.mode='front';
+        tiger.nextHungryAt=at+tigerHungryDelay();
+        if(tiger.grillUntil)tigerNotice('胖虎：串烤好了，谁要来一串？',28);
+        tiger.grillUntil=0;
+      }
+    }
+    return;
+  }
+  const protectedPlayer=protectedPlayers.find(p=>target.target===p.identityId) ||
+    protectedPlayers.sort((a,b)=>Math.hypot(a.x-target.x,a.z-target.z)-Math.hypot(b.x-target.x,b.z-target.z))[0];
+  const newlyEngaged=tiger.targetId!==target.id;
+  tiger.targetId=target.id;
+  tiger.protectedId=protectedPlayer?.identityId||null;
+  if(newlyEngaged&&protectedPlayer)
+    send(protectedPlayer.ws,{type:'notice',text:'胖虎挡在你面前，正在帮你打退 '+target.name+'！'});
+  const dist=Math.hypot(target.x-tiger.x,target.z-tiger.z);
+  tiger.angle=Math.atan2(target.x-tiger.x,target.z-tiger.z);
+  if(tiger.windup){
+    if(at<tiger.windup)return;
+    tiger.windup=0;
+    tiger.tx=target.x;tiger.tz=target.z;
+    tiger.nextAction=at+1050;
+    if(target.hp<=0||dist>4.8)return;
+    const dmg=target===boss?60:target===elite?45:34;
+    target.hp=Math.max(0,target.hp-dmg);
+    target.windup=0;
+    target.nextAction=Math.max(target.nextAction||0,at+1800);
+    target.goal=null;
+    const dx=target.x-tiger.x,dz=target.z-tiger.z,len=Math.hypot(dx,dz)||1,push=target===boss?.8:1.5;
+    target.x=clamp(target.x+dx/len*push,target.gate?-7:-72,target.gate?7:48);
+    target.z=clamp(target.z+dz/len*push,target.gate?-58:-48,target.gate?-51:10);
+    if(!target.hp){
+      dropNpcLoot(target,at);
+      for(const p of visitors){
+        if(p===protectedPlayer||Math.hypot(p.x-tiger.x,p.z-tiger.z)<20)
+          send(p.ws,{type:'notice',text:'胖虎帮你击败了 '+target.name+'！'});
+      }
+      tiger.targetId=tiger.protectedId=null;
+    }
+    return;
+  }
+  if(dist>3.1){
+    const step=Math.min(dist-2.7,1.2);
+    tiger.x=clamp(tiger.x+Math.sin(tiger.angle)*step,-77,-52);
+    tiger.z=clamp(tiger.z+Math.cos(tiger.angle)*step,-12,12);
+    tiger.moving=true;
+    return;
+  }
+  if(at>=tiger.nextAction){
+    tiger.windup=at+380;
+    tiger.tx=target.x;tiger.tz=target.z;
+  }
+}
+function guardTick(at){
+  for(const fan of npcs){
+    if(!fan.fan || !fan.hp) continue;
+    const zone=GUARD_ZONES[fan.guardZone];
+    if(!zone) continue;
+    const hostileInZone=()=>npcs.find(n=>n.hostile&&n.hp>0&&
+      sanctuaryAt(n.x,n.z)?.id===fan.guardZone &&
+      Math.hypot(n.x-fan.x,n.z-fan.z)<=11) || null;
+    if(fan.windup){
+      if(at<fan.windup) continue;
+      fan.windup=0;
+      fan.nextGuardAt=at+1200;
+      const target=hostileInZone();
+      if(!target) continue;
+      const dmg=fan.guardDmg||12;
+      target.hp=Math.max(0,target.hp-dmg);
+      target.windup=0;
+      target.nextAction=Math.max(target.nextAction||0,at+1100);
+      broadcast({type:'guardStrike',from:fan.id,name:fan.name,targetId:target.id,
+        x:target.x,z:target.z,dmg});
+      if(!target.hp){
+        dropNpcLoot(target,at);
+        for(const p of players.values()){
+          if(p.ws&&!p.hall&&Math.hypot(p.x-zone.x,p.z-zone.z)<30)
+            send(p.ws,{type:'notice',text:`${fan.name} 打退了 ${target.name}！`});
+        }
+      }
+      continue;
+    }
+    if(at<(fan.nextGuardAt||0)) continue;
+    const target=hostileInZone();
+    if(!target) continue;
+    fan.angle=Math.atan2(target.x-fan.x,target.z-fan.z);
+    fan.tx=target.x; fan.tz=target.z;
+    fan.castMs=420; fan.windup=at+420;
+  }
+}
+function mallGuardTick(at, visitors){
+  for(const [id,until] of mallWanted) if(at>until) mallWanted.delete(id);
+  const wanted=[];
+  for(const id of mallWanted.keys()){
+    const p=players.get(id);
+    if(p&&p.hp>0&&!p.hall) wanted.push(p);
+  }
+  for(const g of npcs){
+    if(!g.mallGuard||!g.hp) continue;
+    let target=null,best=Infinity,targetIsNpc=false;
+    for(const p of wanted){
+      if(!inMall(p.x,p.z,8)) continue;
+      const d=Math.hypot(p.x-g.x,p.z-g.z);
+      if(d<best){best=d;target=p;targetIsNpc=false;}
+    }
+    // 反派被引到奥莱：保安一并出手赶走（仍只在奥莱范围内）
+    for(const n of npcs){
+      if(!n.hostile||!n.hp) continue;
+      if(!inMall(n.x,n.z,2)) continue;
+      const d=Math.hypot(n.x-g.x,n.z-g.z);
+      if(d<best){best=d;target=n;targetIsNpc=true;}
+    }
+    if(g.windup){
+      if(at<g.windup) continue;
+      g.windup=0; g.nextAction=at+1100;
+      if(!target||Math.hypot(target.x-g.x,target.z-g.z)>3.2) continue;
+      if(at<(target.shieldUntil||0)) continue;
+      if(targetIsNpc){
+        applyStrike(g,target,target,{weaponId:'baton',dmg:14},at);
+        broadcast({type:'guardStrike',from:g.id,name:g.name,targetId:target.id,x:target.x,z:target.z,dmg:14});
+      }else{
+        applyStrike(g,target,null,{weaponId:'baton',dmg:14},at);
+        broadcast({type:'guardStrike',from:g.id,name:g.name,targetId:target.identityId,x:target.x,z:target.z,dmg:14});
+        if(target.hp>0) send(target.ws,{type:'notice',text:`${g.name}：奥莱内别打架，有事去练武场！`});
+      }
+      continue;
+    }
+    if(target){
+      const d=Math.hypot(target.x-g.x,target.z-g.z);
+      g.angle=Math.atan2(target.x-g.x,target.z-g.z);
+      g.tx=target.x; g.tz=target.z;
+      if(d>2.2){
+        const step=Math.min(d,1.35);
+        g.x+=Math.sin(g.angle)*step;
+        g.z+=Math.cos(g.angle)*step;
+        g.moving=true;
+      }else{
+        g.moving=false;
+        if(at>=(g.nextAction||0)){ g.castMs=520; g.windup=at+520; }
+      }
+    }else{
+      const d=Math.hypot(g.homeX-g.x,g.homeZ-g.z);
+      if(d>0.4){
+        g.angle=Math.atan2(g.homeX-g.x,g.homeZ-g.z);
+        g.x+=Math.sin(g.angle)*Math.min(d,1.05);
+        g.z+=Math.cos(g.angle)*Math.min(d,1.05);
+        g.moving=true; g.tx=g.homeX; g.tz=g.homeZ;
+      }else g.moving=false;
+    }
+  }
+}
+function nurseTick(at){
+  for(const n of npcs){
+    if(!n.nurse||!n.hp) continue;
+    let target=null,best=Infinity;
+    for(const p of players.values()){
+      if(p.hall||p.state!=='alive'||p.hp<=0||p.hp>=p.maxHp*0.6) continue;
+      if(!inMall(p.x,p.z,4)) continue;
+      const d=Math.hypot(p.x-n.x,p.z-n.z);
+      if(d<best){best=d;target=p;}
+    }
+    // 两名护士不抢同一人
+    if(target){
+      for(const o of npcs){
+        if(o!==n&&o.nurse&&o.targetId===target.identityId){ target=null; break; }
+      }
+    }
+    if(!target){
+      n.targetId=null;
+      const dh=Math.hypot(n.homeX-n.x,n.homeZ-n.z);
+      if(dh>0.4){
+        n.angle=Math.atan2(n.homeX-n.x,n.homeZ-n.z);
+        n.x+=Math.sin(n.angle)*Math.min(dh,1.1); n.z+=Math.cos(n.angle)*Math.min(dh,1.1);
+        n.moving=true; n.tx=n.homeX; n.tz=n.homeZ;
+      }else n.moving=false;
+      continue;
+    }
+    n.targetId=target.identityId;
+    const d=Math.hypot(target.x-n.x,target.z-n.z);
+    n.angle=Math.atan2(target.x-n.x,target.z-n.z); n.tx=target.x; n.tz=target.z;
+    if(d>2.4){
+      const step=Math.min(d,1.45);
+      n.x+=Math.sin(n.angle)*step; n.z+=Math.cos(n.angle)*step; n.moving=true;
+    }else{
+      n.moving=false;
+      if(at>=(n.nextAction||0)){
+        n.nextAction=at+250;
+        target.hp=Math.min(target.maxHp,target.hp+3);
+        saveCharacter(target); sendCombat(target);
+        send(target.ws,{type:'npcHeal'});
+        broadcast({type:'nurseHeal',from:n.id,name:n.name,targetId:target.identityId,x:target.x,z:target.z});
+      }
+    }
+  }
+}
+function npcTick() {
+  const at = now();
+  if(at>=nextWave) refreshRaid(at);
+  const visitors=[...players.values()].filter(p=>!p.hall && p.state==='alive');
+  if(!visitors.length)return;
+  if(!boss.hp && at>=bossAt){
+    const spots=raidSpots.filter(([x,z])=>visitors.every(p=>Math.hypot(x-p.x,z-p.z)>7));
+    if(spots.length){
+      spawnNpc(boss,spots[crypto.randomInt(spots.length)]);
+      broadcast({type:'notice',text:'首领夜幕公爵出现在城堡外围！'});
+    }
+  }
+  for (const n of [...questThieves, ...questSideMonsters, ...questRabbits, ...questDoves, questShadowBoss]) {
+    if (!n.hp && at >= (n.respawnAt || 0)) {
+      const spots = n.spots.filter(([x, z]) => visitors.every(p => Math.hypot(x - p.x, z - p.z) > 3));
+      if (spots.length) spawnNpc(n, spots[crypto.randomInt(spots.length)]);
+    }
+  }
+  // 有人等首领步时，下一只首领提前刷，不让任务干等三分钟
+  if (!boss.hp && bossAt - at > 30000 && visitors.some(p => questStepDef('card40', questLineOf(p, 'card40'))?.id === 'shadow')) bossAt = at + 30000;
+  tigerTick(at,visitors);
+  guardTick(at);
+  mallGuardTick(at,visitors);
+  castleGuardTick(at);
+  campTick(at);
+  bonfireTick(at);
+  spiritTick(at);
+  petTick(at, visitors);
+  nurseTick(at);
+  for (const n of npcs) {
+    if (!n.hp || n.fan || n.host || n.mallGuard || n.campHelper || n.castleGuard || n.nurse) continue;
+    if(n.hostile){hunt(n,at,visitors);continue;}
+    if (at < n.nextAction) continue;
+      for (const p of visitors) {
+        if(Math.hypot(p.x-n.x,p.z-n.z)>n.radius) continue;
+        if (p.hp>=p.maxHp) continue;
+        p.hp = Math.min(p.maxHp,p.hp+10);
+        saveCharacter(p);
+        sendCombat(p);
+        send(p.ws,{type:'npcHeal'});
+      }
+      n.nextAction = at+3000;
+  }
+  syncNpcs();
+}
+function handleHitClaim(session, msg) {
+  const attacker = session.player;
+  if (!attacker || attacker.state === 'dead') return;
+  const npc = npcs.find(n=>n.hostile && n.id===msg.targetId);
+  const target = npc || players.get(String(msg.targetId || ''));
+  if (!target || target.hall || target.state === 'dead' || target.hp <= 0) return;
+  const castId = String(msg.castId || '').slice(0, 80);
+  const rec = castId ? pendingCasts.get(attacker.identityId + ':' + castId) : null;
+  if (!castId || !rec || rec.used || rec.attackerId !== attacker.identityId) {
+    sendError(attacker.ws, '这次攻击已失效。', 'hit'); return;
+  }
+  const at = now();
+  if (at - rec.castAt > 3500) { rec.used = true; sendError(attacker.ws, '攻击距离太远了。', 'hit'); return; }
+  const weapon = own(WEAPONS, rec.weaponId) ? WEAPONS[rec.weaponId] : null;
+  if (!weapon || !attacker.owned.includes(rec.weaponId)) { rec.used = true; return; }
+  if (at < target.shieldUntil) { rec.used = true; return; }
+
+  // 起点以服务器保存的玩家位置为准，客户端坐标只用于弹道表现。
+  const originX = attacker.x;
+  const originZ = attacker.z;
+  const dist = Math.hypot(originX - target.x, originZ - target.z);
+  const range = weapon.range || 30;
+  const reject = text => { rec.used = true; sendError(attacker.ws, text, 'hit'); };
+
+  if (dist > range + 0.8) return reject('距离太远，打不到。');
+
+  // 朝向：施法方向与“起点→目标”方向的水平夹角不超过 35 度。
+  const hx = rec.dx || 0, hz = rec.dz || 0, hlen = Math.hypot(hx, hz);
+  const tx = target.x - originX, tz = target.z - originZ, tlen = Math.hypot(tx, tz);
+  if (hlen > 0.01 && tlen > 0.01) {
+    const facing = (tx / tlen) * (hx / hlen) + (tz / tlen) * (hz / hlen);
+    if (facing < Math.cos(35 * Math.PI / 180)) return reject('没有对准目标。');
+  }
+
+  // 视线：大型建筑和喷泉会挡住弹道。
+  if (sightBlocked(originX, originZ, target.x, target.z)) return reject('目标被建筑挡住了。');
+
+  // 飞行时间：太早的命中声明视为无效。
+  const flight = dist / (rec.speed || weapon.speed || 26) * 1000;
+  if (at - rec.castAt < flight * 0.45) { rec.used = true; return; }
+
+  rec.used = true;
+  applyStrike(attacker,target,npc,rec,at);
+}
+// 职业技能（每职业 4 格 + 特殊独立槽）：
+// card（战士/近景）：doubleFlip 双翻被动 20%双倍、fan 开扇 180° 3s CD、pull 拉牌 拉至面前2米、forced 强选 下次攻击300%
+// stage（法师/舞台）：shootCard 射牌单体锁定、dove 出鸽 砸锁定目标头顶、bonfire 火盆 准星半径2持续灼烧、snowfall 雪花纸 目标头顶半径3
+// mentalist（道士/心灵）：psychic 读心(普攻标记易伤)、foretell 预言被动20%闪避、summon 通灵 灵体三形态、hypnosis 催眠 3s睡
+// escape（逃脱术后）：smoke 闪现/隐身（保留 Q 兼容）
+const CLASS_SKILLS = {
+  card: [
+    { id: 'doubleFlip', name: '双翻', key: 'passive', cd: 0 },
+    { id: 'fan', name: '开扇', key: 'fan', cd: 3000 },
+    { id: 'pull', name: '拉牌', key: 'pull', cd: 8000 },
+    { id: 'forced', name: '强选', key: 'forced', cd: 12000 },
+  ],
+  stage: [
+    { id: 'shootCard', name: '射牌', key: 'shootCard', cd: 5000 },
+    { id: 'dove', name: '出鸽', key: 'dove', cd: 12000 },
+    { id: 'bonfire', name: '火盆', key: 'bonfire', cd: 15000 },
+    { id: 'snowfall', name: '雪花纸', key: 'snowfall', cd: 20000 },
+  ],
+  mentalist: [
+    { id: 'psychic', name: '读心', key: 'passive', cd: 0 },
+    { id: 'foretell', name: '预言', key: 'passive', cd: 0 },
+    { id: 'summon', name: '通灵', key: 'summon', cd: 0 },
+    { id: 'hypnosis', name: '催眠', key: 'hypnosis', cd: 10000 },
+  ],
+  escape: [
+    { id: 'smoke', name: '烟幕', key: 'smoke', cd: 10000 },
+  ],
+};
+const classSkillDef = (classId, skillId) => (CLASS_SKILLS[classId] || []).find(x => x.id === skillId) || null;
+function baseWeaponDmg(p) {
+  const w = WEAPONS[p.weaponId] || WEAPONS.cards;
+  return Math.max(1, Math.round(w.dmg * classOf(p).dmgMul * levelDmgMul(p.level))) + wandAtk(p);
+}
+function pickSkillTarget(p, msg) {
+  const at = now();
+  let best = null, bestScore = Infinity;
+  const consider = (t, isNpc) => {
+    if (!t || t === p || t.hall || (t.room || 'world') !== (p.room || 'world') || t.hp <= 0) return;
+    if (!isNpc && inSafeZone(t.x, t.z)) return;
+    if (!isNpc && !t.identityId) return;
+    if (isNpc && !t.hostile) return;
+    if (at < (t.shieldUntil || 0)) return;
+    const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
+    if (d < 0.5) return;
+    const range = (WEAPONS[p.weaponId]?.range) || 30;
+    if (d > range) return;
+    const faceAngle = isNum(msg?.angle) ? msg.angle : p.rot;
+    const fx = Math.sin(faceAngle), fz = Math.cos(faceAngle);
+    const dot = (dx * fx + dz * fz) / d;
+    const ang = Math.acos(Math.max(-1, Math.min(1, dot))) * 180 / Math.PI;
+    if (ang > 60) return;
+    const score = d + ang * 0.4 + (isNpc ? 0 : 6);
+    if (score < bestScore) { bestScore = score; best = { target: t, npc: isNpc ? t : null, d, ang }; }
+  };
+  for (const n of npcs) if (n.hp > 0) consider(n, true);
+  for (const q of players.values()) consider(q, false);
+  // 客户端准星点优先（近似）：msg.aimX/aimZ 存在时选离准星点最近的合格目标（仍受 60° 锥度与射程约束）
+  if (best && isNum(msg?.aimX) && isNum(msg?.aimZ)) {
+    const ax = msg.aimX, az = msg.aimZ;
+    let nb = null, nbScore = Infinity;
+    const consider2 = (t, isNpc) => {
+      if (!t || t === p || t.hall || (t.room || 'world') !== (p.room || 'world') || t.hp <= 0) return;
+      if (!isNpc && inSafeZone(t.x, t.z)) return;
+      if (!isNpc && !t.identityId) return;
+      if (isNpc && !t.hostile) return;
+      if (at < (t.shieldUntil || 0)) return;
+      const d = Math.hypot(t.x - p.x, t.z - p.z);
+      if (d < 0.5 || d > ((WEAPONS[p.weaponId]?.range) || 30)) return;
+      const sc = Math.hypot(t.x - ax, t.z - az);
+      if (sc < nbScore) { nbScore = sc; nb = { target: t, npc: isNpc ? t : null, d, ang: 0 }; }
+    };
+    for (const n of npcs) if (n.hp > 0) consider2(n, true);
+    for (const q of players.values()) consider2(q, false);
+    if (nb) best = nb;
+  }
+  return best;
+}
+const bonfires = [];
+function bonfireTick(at) {
+  for (let i = bonfires.length - 1; i >= 0; i--) {
+    const b = bonfires[i];
+    if (at >= b.until) { bonfires.splice(i, 1); broadcast({ type: 'bonfireEnd', id: b.id }); continue; }
+    if (at < b.nextTick) continue;
+    b.nextTick = at + 1000;
+    const owner = players.get(b.ownerId);
+    if (!owner) continue;
+    for (const t of [...players.values(), ...npcs]) {
+      if (t === owner || t.hall || t.hp <= 0 || at < (t.shieldUntil || 0)) continue;
+      if (!t.identityId && !t.hostile) continue;
+      if (Math.hypot(t.x - b.x, t.z - b.z) > b.radius) continue;
+      applyStrike(owner, t, t.hostile ? t : null, { weaponId: 'bonfire', dmg: b.dps }, at);
+    }
+  }
+}
+const spirits = new Map(); // ownerId -> {ownerId,x,z,tx,tz,mode:'attack'|'follow'|'stop',targetId,nextAt}
+function spiritTick(at) {
+  for (const [ownerId, sp] of [...spirits]) {
+    const owner = players.get(ownerId);
+    if (!owner || owner.hall || owner.state === 'dead' || owner.hp <= 0) { spirits.delete(ownerId); continue; }
+    if (sp.mode === 'stop') { sp.tx = sp.x; sp.tz = sp.z; continue; }
+    // 跟随在主人右后方 1.2 米
+    const hx = owner.x - Math.sin(owner.rot) * 1.2 + Math.cos(owner.rot) * 0.9;
+    const hz = owner.z - Math.cos(owner.rot) * 1.2 - Math.sin(owner.rot) * 0.9;
+    let gx = hx, gz = hz;
+    if (sp.mode === 'attack') {
+      const tgt = sp.targetId ? (players.get(sp.targetId) || npcs.find(n => n.id === sp.targetId)) : null;
+      if (tgt && tgt.hp > 0) { gx = tgt.x; gz = tgt.z; }
+    }
+    const d = Math.hypot(gx - sp.x, gz - sp.z);
+    if (d > 0.3) {
+      const step = Math.min(d, 0.55);
+      sp.x += (gx - sp.x) / d * step; sp.z += (gz - sp.z) / d * step;
+      sp.angle = Math.atan2(gx - sp.x, gz - sp.z);
+    }
+    if (sp.mode === 'attack' && at >= sp.nextAt) {
+      const tgt = sp.targetId ? (players.get(sp.targetId) || npcs.find(n => n.id === sp.targetId)) : null;
+      if (tgt && tgt.hp > 0 && Math.hypot(tgt.x - sp.x, tgt.z - sp.z) <= 2.2 && at >= (tgt.shieldUntil || 0)) {
+        sp.nextAt = at + 1100;
+        applyStrike(owner, tgt, tgt.hostile ? tgt : null, { weaponId: 'spirit', dmg: 12 }, at);
+      }
+    }
+  }
+  broadcast({ type: 'spirits', spirits: [...spirits.values()].map(s => ({ ownerId: s.ownerId, x: +s.x.toFixed(2), z: +s.z.toFixed(2), angle: s.angle || 0, mode: s.mode })) });
+}
+// 法考小测（仅旺仔秋秋糖一人有）：出门在外每分钟随机一题（错峰）；弹窗必须答完，限时 15 秒，超时算错。
+// 答错 →「伤心」debuff 每秒 -1% 最大生命，一直持续到答对一题为止；答错后 30 秒出下一题，答对后 60 秒出下一题；无奖励。
+// 伤心扣死记「愧对于人民，羞愧自杀」。题库答案只存服务器，客户端只拿题干和选项。
+const QUIZ_TARGET_ID = 'e7f91303-f860-4f3d-9a72-6ce80455e847';
+const QUIZ_TIME_MS = Math.max(3000, Number(process.env.QUIZ_TIME_MS || 15000));
+const QUIZ_FIRST_MS = Math.max(500, Number(process.env.QUIZ_FIRST_MS || 60000));
+const QUIZ_WRONG_GAP_MS = Math.max(500, Number(process.env.QUIZ_WRONG_MS || 30000));
+const QUIZ_RIGHT_GAP_MS = Math.max(500, Number(process.env.QUIZ_RIGHT_MS || 60000));
+const QUIZ_BANK = [
+  { id: 'q1', subject: '刑法', stem: '法定最高刑为无期徒刑、死刑的，追诉期限为20年；20年后认为必须追诉的，须报请哪个机关核准？', options: ['最高人民检察院', '最高人民法院', '全国人大常委会', '公安部'], answer: 0 },
+  { id: 'q2', subject: '刑法', stem: '对正在进行的行凶、杀人、抢劫、强奸、绑架等严重危及人身安全的暴力犯罪采取防卫，造成不法侵害人伤亡的：', options: ['属于防卫过当，应负刑责', '属于正当防卫，不负刑事责任', '属于紧急避险', '构成故意伤害罪'], answer: 1 },
+  { id: 'q3', subject: '刑法', stem: '二人以上共同过失犯罪的，应如何处理？', options: ['按共同犯罪处罚', '不以共同犯罪论处，分别处罚', '区分主从犯处罚', '只处罚首要分子'], answer: 1 },
+  { id: 'q4', subject: '刑法', stem: '对于累犯和犯罪集团的首要分子，是否适用缓刑？', options: ['可以适用', '应当适用', '不适用缓刑', '由法院视情节决定'], answer: 2 },
+  { id: 'q5', subject: '刑诉', stem: '采用刑讯逼供等非法方法收集的犯罪嫌疑人、被告人供述，应当如何处理？', options: ['依法予以排除', '补正后可以使用', '作出说明后可以使用', '由法院自由裁量'], answer: 0 },
+  { id: 'q6', subject: '刑诉', stem: '人民法院、人民检察院和公安机关对犯罪嫌疑人取保候审最长不得超过多长时间？', options: ['3个月', '6个月', '12个月', '24个月'], answer: 2 },
+  { id: 'q7', subject: '刑诉', stem: '不服地方各级人民法院第一审判决的上诉、抗诉期限是判决书送达之日起多少日？', options: ['5日', '10日', '15日', '30日'], answer: 1 },
+  { id: 'q8', subject: '民法', stem: '无处分权人将不动产转让给受让人，受让人善意、以合理价格受让并已办理登记，该不动产所有权归：', options: ['原所有人', '受让人', '双方共有', '转让合同当然无效'], answer: 1 },
+  { id: 'q9', subject: '民法', stem: '保证合同对保证方式没有约定或者约定不明确的，保证人按照哪种方式承担保证责任？', options: ['连带责任保证', '一般保证', '合同无效，不承担', '由债权人任意选择'], answer: 1 },
+  { id: 'q10', subject: '民法', stem: '自权利受到损害之日起超过多少年，人民法院对民事权利不予保护（有特殊情况的，法院可依申请延长）？', options: ['10年', '15年', '20年', '30年'], answer: 2 },
+  { id: 'q11', subject: '民法', stem: '夫妻一方个人财产在婚后产生的孳息和自然增值，除另有约定外，属于：', options: ['夫妻共同财产', '个人财产', '按份共有财产', '共同共有财产'], answer: 1 },
+  { id: 'q12', subject: '行政法', stem: '公民、法人或者其他组织认为行政行为侵犯其合法权益，申请行政复议的一般期限是自知道该行政行为之日起多少日？', options: ['15日', '30日', '60日', '90日'], answer: 2 },
+  { id: 'q13', subject: '行政法', stem: '经复议的案件，复议机关决定维持原行政行为的，提起行政诉讼的被告是：', options: ['作出原行政行为的行政机关', '复议机关', '原行政机关和复议机关为共同被告', '由原告在两者中选择'], answer: 2 },
+  { id: 'q14', subject: '民诉', stem: '因港口作业中发生纠纷提起的诉讼，由哪个人民法院管辖？', options: ['被告住所地法院', '港口所在地法院', '原告住所地法院', '合同履行地法院'], answer: 1 },
+  { id: 'q15', subject: '民诉', stem: '当事人不服地方人民法院第一审判决的，上诉期限是判决书送达之日起多少日？', options: ['10日', '15日', '20日', '30日'], answer: 1 },
+  { id: 'q16', subject: '商法', stem: '有限责任公司股东会作出修改公司章程、增加或者减少注册资本的决议，必须经代表多少表决权的股东通过？', options: ['过半数', '三分之二以上', '四分之三以上', '全体股东一致'], answer: 1 },
+  { id: 'q17', subject: '商法', stem: '人民法院受理破产申请后，债务人对个别债权人的债务清偿，其效力如何？', options: ['有效', '无效', '可撤销', '效力待定'], answer: 1 },
+  { id: 'q18', subject: '经济法', stem: '经营者提供商品或者服务有欺诈行为的，增加赔偿的金额为消费者购买商品价款或者接受服务费用的多少倍？', options: ['一倍', '两倍', '三倍', '五倍'], answer: 2 },
+  { id: 'q19', subject: '宪法', stem: '根据宪法规定，宪法的修改由谁提议？', options: ['全国人大常委会或者五分之一以上的全国人大代表', '国务院', '全国政协', '国家主席'], answer: 0 },
+  { id: 'q20', subject: '法律职业道德', stem: '法官从人民法院离任后多少年内，不得以律师身份担任诉讼代理人或者辩护人？', options: ['1年', '2年', '3年', '5年'], answer: 1 },
+];
+const isQuizTarget = p => p?.identityId === QUIZ_TARGET_ID;
+function finishQuiz(p, at, choice) {
+  const { q, attemptId, deadline } = p.quizPending;
+  const timeout = at >= deadline;
+  const correct = !timeout && choice === q.answer;
+  const wasDebuff = !!p.quizDebuff;
+  p.quizPending = null;
+  p.quizDebuff = !correct;
+  p.quizNextAt = at + (correct ? QUIZ_RIGHT_GAP_MS : QUIZ_WRONG_GAP_MS);
+  const text = correct
+    ? (wasDebuff ? '🎉 恭喜答对！伤心消散。' : '🎉 恭喜答对！')
+    : `${timeout ? '⏰ 超时未答' : '😢 答错了'}，伤心了…每秒 -1% 生命，直到答对为止。`;
+  p.quizReceipt = { type: 'quizResult', attemptId, correct, timeout, answer: q.answer, debuff: !correct, text };
+  console.info('[quiz] settled', attemptId, timeout ? 'timeout' : 'submitted');
+  send(p.ws, p.quizReceipt);
+}
+function quizTick() {
+  const at = now();
+  const p = players.get(QUIZ_TARGET_ID);
+  if (!p) return;
+  if (p.session.quizProtocol !== 1) {
+    if (!p.quizUpgradeNotified) {
+      p.quizUpgradeNotified = true;
+      console.info('[quiz] old client, quiz withheld');
+      send(p.ws, { type: 'notice', text: '当前页面版本过旧，请重新打开游戏链接更新法考。' });
+    }
+    return;
+  }
+  const activeCtx = p.state === 'alive' && p.hp > 0 && !p.hall && !drivenCar(p);
+  // 伤心 debuff：每秒 -1% 最大生命（系统伤害，不被安全区/护盾挡），停在室外才继续跳字
+  if (p.quizDebuff && activeCtx) {
+    p.hp = Math.max(0, p.hp - (p.maxHp || 100) * 0.01 * 0.25);
+    if (p.hp <= 0) {
+      p.quizDebuff = false;
+      p.quizPending = null;
+      p.quizNextAt = at + QUIZ_FIRST_MS;
+      saveCharacter(p);
+      killPlayer(p, { id: 'quiz', name: '愧对于人民，羞愧自杀' }, 'quiz');
+      return;
+    }
+    if (at - (p.lastQuizDamageAt || 0) >= 1000) {
+      p.lastQuizDamageAt = at;
+      saveCharacter(p);
+      sendCombat(p);
+      send(p.ws, { type: 'hit', from: 'quiz', name: '法考伤心', weaponId: 'quiz',
+        dmg: Math.round((p.maxHp || 100) * 0.01), hp: Math.ceil(p.hp), maxHp: p.maxHp,
+        text: '伤心发作，生命 -1%' });
+    }
+  }
+  if (!activeCtx) {
+    if (p.quizPending) {
+      const { attemptId } = p.quizPending;
+      p.quizPending = null;
+      p.quizNextAt = at + (p.quizDebuff ? QUIZ_WRONG_GAP_MS : QUIZ_RIGHT_GAP_MS);
+      p.quizReceipt = { type: 'quizResult', attemptId, stale: true, debuff: !!p.quizDebuff,
+        text: '这道题已结束，稍等下一题。' };
+      send(p.ws, p.quizReceipt);
+    }
+    return;
+  }
+  if (p.quizPending) {
+    if (at >= p.quizPending.deadline) finishQuiz(p, at);
+    return;
+  }
+  if (!p.quizNextAt) p.quizNextAt = at + QUIZ_FIRST_MS;
+  if (at >= p.quizNextAt) {
+    let q;
+    do { q = QUIZ_BANK[crypto.randomInt(QUIZ_BANK.length)]; } while (QUIZ_BANK.length > 1 && q.id === p.quizLastQ);
+    p.quizLastQ = q.id;
+    const attemptId = crypto.randomUUID();
+    p.quizPending = { q, attemptId, deadline: at + QUIZ_TIME_MS };
+    console.info('[quiz] issued', attemptId);
+    send(p.ws, { type: 'quizQuestion', attemptId, id: q.id, subject: q.subject, stem: q.stem,
+      options: q.options, deadlineMs: QUIZ_TIME_MS, debuff: !!p.quizDebuff });
+  }
+}
+function handleQuizAnswer(session, msg) {
+  const p = session.player, at = now();
+  if (!p || !isQuizTarget(p)) return;
+  const { attemptId, choice } = msg;
+  if (attemptId === undefined) {
+    console.info('[quiz] legacy client submitted without attempt ID');
+    return send(p.ws, { type: 'notice', text: '当前页面版本过旧，请重新打开游戏链接。' });
+  }
+  if (typeof attemptId !== 'string' || attemptId.length !== 36) return;
+  if (attemptId === p.quizReceipt?.attemptId) return send(p.ws, p.quizReceipt);
+  if (attemptId !== p.quizPending?.attemptId) {
+    return send(p.ws, { type: 'quizResult', attemptId, stale: true, debuff: !!p.quizDebuff,
+      text: '这道题已失效，稍等下一题。' });
+  }
+  if (!Number.isInteger(choice) || choice < 0 || choice >= p.quizPending.q.options.length) return;
+  console.info('[quiz] answer received', attemptId);
+  finishQuiz(p, at, choice);
+}
+function handleLeaderboard(session) {
+  const p = session.player, at = now();
+  if (!p || at < (session.nextLeaderboardAt || 0)) return;
+  session.nextLeaderboardAt = at + 3000;
+  const online = new Set(players.keys());
+  const gold = stmt.boardGold.all().map(r => ({ ...r, online: online.has(r.id) }));
+  const time = stmt.boardTime.all().map(r => ({ ...r, seconds: Math.round(r.seconds || 0), online: online.has(r.id) }));
+  const myGold = Math.round(p.gold || 0);
+  const mySeconds = Math.round(db.prepare('SELECT COALESCE(SUM(seconds),0) AS s FROM attendance WHERE player=?').get(p.identityId).s || 0);
+  const goldRank = 1 + db.prepare('SELECT COUNT(*) AS n FROM characters WHERE gold>?').get(myGold).n;
+  const timeRank = 1 + db.prepare('SELECT COUNT(*) AS n FROM (SELECT player FROM attendance GROUP BY player HAVING SUM(seconds)>?)').get(mySeconds).n;
+  send(p.ws, { type: 'leaderboard', gold, time, me: { gold: myGold, seconds: mySeconds, goldRank, timeRank } });
+}
+function publicPets(p) { return JSON.parse(JSON.stringify(p.pets || freshPets())); }
+function sendPetsState(p, extra = {}) { if (p?.ws) send(p.ws, { type: 'petsState', state: publicPets(p), ...extra }); }
+function handlePetAction(session, msg) {
+  const p = session.player, at = now();
+  const resId = String(msg?.requestId || '').slice(0, 80);
+  if (!p || !resId) return;
+  const prior = stmt.petOpById.get(resId);
+  if (prior && prior.player === p.identityId) { try { send(p.ws, JSON.parse(prior.result_json)); } catch (_) {} return; }
+  const st = p.pets || (p.pets = freshPets());
+  const fail = message => {
+    const out = { type: 'petsResult', requestId: resId, ok: false, message, state: publicPets(p) };
+    try { stmt.petOpInsert.run(resId, p.identityId, JSON.stringify(out), at); } catch (_) {}
+    send(p.ws, out);
+  };
+  if (p.state !== 'alive' || p.hp <= 0) return fail('倒地时不能照顾牌灵。');
+  if (Number(msg.expectedRevision || 0) !== (st.revision || 0)) return fail('牌灵状态已更新，刷新后再试。');
+  const action = String(msg.action || '');
+  let drawn = null;
+  try {
+    if (action === 'open') {
+      if (st.boxes < 1) return fail('还没有红牌盒，打怪有机会掉。');
+      drawn = petRoll(st, false);
+      st.boxes--;
+      st.low = petInfo(drawn).t >= 2 ? 0 : st.low + 1;
+      petGive(st, drawn);
+    } else if (action === 'redeem') {
+      if (st.shards < 12) return fail('需要 12 枚碎片才能换高级牌灵。');
+      drawn = petRoll(st, true);
+      st.shards -= 12;
+      st.red = petInfo(drawn).t === 3 ? 0 : st.red + 1;
+      petGive(st, drawn);
+    } else if (['feed', 'pat', 'lock', 'equip', 'split'].includes(action)) {
+      const cardId = String(msg.cardId || '');
+      const entry = st.pets[cardId];
+      if (!entry?.n) return fail('还未拥有这只牌灵。');
+      const x = petInfo(cardId, entry.xp);
+      if (action === 'equip') {
+        if (at - (p.lastCombatAt || 0) < 5000) return fail('脱战后才能召唤或收回牌灵。');
+        if (at < (p.petEquipAt || 0)) return fail('稍等一下再换牌灵。');
+      }
+      if (action === 'feed') {
+        if (entry.xp >= 70) return fail('已满级，不扣星糖。');
+        if (!st.food) return fail('星糖不足，打怪可得。');
+        st.food--; entry.xp = Math.min(70, entry.xp + 10);
+      } else if (action === 'pat') {
+        if (!entry.pet) { entry.pet = true; entry.xp = Math.min(70, entry.xp + 5); }
+      } else if (action === 'lock') {
+        entry.lock = !entry.lock;
+      } else if (action === 'equip') {
+        st.active = st.active === cardId ? '' : cardId;
+        p.petEquipAt = at + 1000;
+      } else if (action === 'split') {
+        if (entry.lock) return fail('这张牌已锁定，请先解锁。');
+        if (entry.n === 1 && st.active === cardId) return fail('请先收回正在出战的牌灵。');
+        if (Object.values(st.pets).reduce((a, e) => a + (e.n || 0), 0) <= 1) return fail('请至少保留一只伙伴。');
+        entry.n--; st.shards += x.value;
+      }
+    } else return fail('动作无效。');
+  } catch (_) { return fail('操作失败，请重试。'); }
+  st.revision++;
+  saveCharacter(p); p.lastSaveAt = at;
+  const out = { type: 'petsResult', requestId: resId, ok: true, action, drawnId: drawn || undefined, state: publicPets(p) };
+  try { stmt.petOpInsert.run(resId, p.identityId, JSON.stringify(out), at); } catch (_) {}
+  send(p.ws, out);
+  sendCombat(p);
+}
+function petDropForKill(npc, at) {
+  const mob = { rabbit: 'rabbit', dove: 'dove', box: 'box', usher: 'usher', shadowBoss: 'shadow' }[npc.questKind];
+  if (!mob) return;
+  for (const id of Object.keys(npc.dmgBy || {})) {
+    const p = players.get(id);
+    if (!p || p.state !== 'alive' || p.hall || (p.hp || 0) <= 0) continue;
+    if (Math.hypot(p.x - npc.x, p.z - npc.z) > 26) continue;
+    p.pets = normalizePets(p.pets);
+    const granted = petDropApply(p.pets, mob);
+    saveCharacter(p); p.lastSaveAt = at;
+    sendPetsState(p);
+    if (granted) {
+      send(p.ws, { type: 'notice', text: '🃏 红牌盒 +1！点右上角爪印进牌灵馆开盒。' });
+      broadcast({ type: 'petBoxFx', ownerId: p.identityId, x: npc.x, z: npc.z }, null, p.room || 'world');
+    }
+  }
+}
+function petTick(at, visitors) {
+  for (const q of visitors) {
+    const st = q.pets;
+    if (!st?.active || !st.pets[st.active]?.n) continue;
+    if (q.muscleSuit || drivenCar(q) || inSafeZone(q.x, q.z)) continue;
+    const tid = q.lastOwnerTargetId;
+    if (!tid || at > (q.lastOwnerTargetAt || 0) + 4000) continue;
+    if (at < (q.petNextAt || 0)) continue;
+    const target = npcs.find(n => n.id === tid);
+    if (!target || !target.hostile || target.hp <= 0) continue;
+    if (at < (target.sleepUntil || 0) || inSafeZone(target.x, target.z)) continue;
+    if (Math.hypot(target.x - q.x, target.z - q.z) > 16) continue;
+    if (Math.abs(q.y || 0) > 3) continue;
+    const entry = st.pets[st.active];
+    const info = petInfo(st.active, entry.xp);
+    const def = target.def ?? (target.rank === 'boss' ? 15 : target.rank === 'elite' ? 8 : 0);
+    const marked = at < (target.vulnerableUntil || 0);
+    const dmg = Math.max(1, Math.round(petPanelAttack(q) * (info.rate / 1000) * 50 / (50 + Math.max(0, def)) * (marked ? 1.10 : 1)));
+    q.petNextAt = at + 2000;
+    const hpBefore = target.hp;
+    applyStrike(q, target, target, { weaponId: 'pet', dmg, pet: true }, at);
+    broadcast({ type: 'petHit', from: q.identityId, cardId: st.active, x: target.x, z: target.z }, null, q.room || 'world');
+    if (target.hp < hpBefore && !st.assisted) {
+      st.assisted = true; st.shards += 9; st.revision++;
+      saveCharacter(q); q.lastSaveAt = at;
+      sendPetsState(q);
+      send(q.ws, { type: 'notice', text: '🐾 牌灵首次助战！+9 枚碎片，再分解一张方块就够换高级牌灵了。' });
+    }
+  }
+}
+function handleSpecial(session, msg) {
+  const p = session.player, at = now();
+  if (!p || p.hall || p.hp <= 0 || p.state === 'dead' || drivenCar(p)) return;
+  const wanted = String(msg?.skillId || '');
+  const sk = wanted && own(SPECIAL_SKILLS, wanted) && parseSpecialSkills(p.mySpecials).includes(wanted)
+    ? SPECIAL_SKILLS[wanted] : null;
+  if (!sk) return sendError(p.ws, '这项特殊技能没有解锁。', 'special');
+  if (sk.id === 'muscle') {
+    p.specialCdMs ||= {};
+    if (at < (p.specialCdMs.muscle || 0) || at < (p.gcdUntil || 0)) return;
+    const room = p.room || 'world';
+    if (p.muscleSuit) {
+      p.muscleSuit = false;
+      tiger.mode = 'front'; tiger.targetId = tiger.protectedId = null; tiger.windup = 0;
+      tiger.nextHungryAt = at + tigerHungryDelay();
+    } else {
+      if ([...players.values()].some(q=>q!==p && q.muscleSuit)) return sendError(p.ws, '大胖虎正被别人驾驶着。', 'special');
+      if (Math.hypot(p.x-tiger.x, p.z-tiger.z) > 6) return sendError(p.ws, '请靠近大胖虎再穿肌肉装。', 'special');
+      p.muscleSuit = true;
+    }
+    p.specialCdMs.muscle = at + sk.cd;
+    p.gcdUntil = at + 500;
+    broadcast({ type: 'specialSkill', id: 'muscle', name: sk.name, from: p.identityId, casterName: p.name,
+      text: p.muscleSuit ? '穿上肌肉装，驾驶大胖虎！' : '脱下肌肉装。', x: p.x, z: p.z, radius: 0, cd: sk.cd, stunMs: 0 }, null, room);
+    sendCombat(p);
+    syncNpcs();
+    return;
+  }
+  if (p.muscleSuit) return sendError(p.ws, '穿着肌肉装时只能赶路和打招呼，先脱下来再用特殊技能。', 'special');
+  p.specialCdMs ||= {};
+  if (at < (p.specialCdMs[sk.id] || 0) || at < (p.gcdUntil || 0)) return;
+  p.specialCdMs[sk.id] = at + sk.cd;
+  p.gcdUntil = at + GCD_MS;
+  if ((p.shieldUntil || 0) > at) { p.shieldUntil = 0; sendCombat(p); }
+  const next = parseSpecialSkills(p.mySpecials);
+  if (!next.includes(sk.id)) next.push(sk.id);
+  p.mySpecials = next;
+  const room = p.room || 'world';
+  broadcast({
+    type: 'specialSkill', id: sk.id, name: sk.name, from: p.identityId, casterName: p.name,
+    text: sk.shout, x: p.x, z: p.z, radius: sk.range, cd: sk.cd, stunMs: sk.stunMs,
+  }, null, room);
+  for (const t of [...players.values()]) {
+    if (t === p || t.hall || (t.room || 'world') !== room) continue;
+    if (t.state === 'dead' || t.hp <= 0) continue;
+    if (inSafeZone(t.x, t.z)) continue;
+    if (sk.id === 'taunt' && t.gender !== 'male') continue;
+    if (Math.hypot(t.x - p.x, t.z - p.z) > sk.range) continue;
+    if (at < (t.shieldUntil || 0)) continue;
+    t.stunUntil = Math.max(t.stunUntil || 0, at + sk.stunMs);
+    t.moving = false;
+    if (sk.victimLine) {
+      send(t.ws, { type: 'victimShout', from: t.identityId, text: sk.victimLine, kind: 'special' });
+      broadcast({ type: 'chat', from: t.identityId, name: t.name, text: sk.victimLine, kind: 'special' }, t, room);
+    }
+    if (sk.pct > 0) {
+      const dmg = Math.max(1, Math.round((t.maxHp || 100) * sk.pct));
+      t.hp = Math.max(0, t.hp - dmg);
+      if (t.hp <= 0) {
+        saveCharacter(t);
+        killPlayer(t, p, sk.id);
+      } else {
+        saveCharacter(t);
+        sendCombat(t);
+        send(t.ws, {
+          type: 'hit', from: p.identityId, name: p.name, weaponId: 'taunt', dmg,
+          hp: Math.ceil(t.hp), maxHp: t.maxHp, stunnedUntil: t.stunUntil,
+          text: '你被嘲讽定住了！',
+        });
+      }
+    } else {
+      send(t.ws, { type: 'hit', from: p.identityId, name: p.name, weaponId: sk.id, dmg: 0,
+        hp: Math.ceil(t.hp), maxHp: t.maxHp, stunnedUntil: t.stunUntil,
+        text: '你被啊Force定住了！' });
+      if (t.hp > 0) sendCombat(t);
+    }
+  }
+}
+function classSkill(p, msg) {
+  const at = now();
+  if (!p || p.hall || p.hp <= 0 || at < (p.gcdUntil || 0)) return;
+  const defs = CLASS_SKILLS[p.classId] || [];
+  if (!defs.length) return;
+  let def = null;
+  const requested = String(msg.skillId || '');
+  if (requested && defs.some(d => d.id === requested)) def = defs.find(d => d.id === requested);
+  else if (requested && requested === 'passive') return;
+  else {
+    // Q 兼容：选第一个有 CD 的主动技能（escape=smoke, card=fan, stage=shootCard, mentalist=hypnosis）
+    def = (p.classId === 'mentalist' ? defs.find(d => d.id === 'hypnosis') : defs.find(d => d.cd > 0)) || defs[0];
+  }
+  if (!def) return;
+  p.skillCdMs ||= {};
+  if (def.cd > 0 && at < (p.skillCdMs[def.id] || 0)) return sendError(p.ws, `${def.name}冷却中。`, 'skill');
+  const angle = isNum(msg.angle) ? msg.angle : p.rot;
+  const fx = Math.sin(angle), fz = Math.cos(angle);
+  const event = { type: 'classSkill', id: def.id, from: p.identityId, name: p.name, x: p.x, z: p.z, angle };
+  const room = p.room || 'world';
+  const base = baseWeaponDmg(p);
+  const lvl = p.level || 1;
+  const finish = (cd) => {
+    if (def.cd > 0) p.skillCdMs[def.id] = at + (cd ?? def.cd);
+    p.gcdUntil = at + GCD_MS;
+    event.cd = def.cd > 0 ? (cd ?? def.cd) : 500;
+    broadcast(event, null, room);
+  };
+  // 舞台镜像（stage 旧 Q）：保留为镜像的二次触发
+  if (p.classId === 'stage' && p.mirror && p.mirror.until > at && (requested === '' || requested === 'mirror')) {
+    const { x, z } = p.mirror;
+    p.mirror = null;
+    const until = p.mirrorCooldown || 0;
+    Object.assign(p, { x, z, y: 0, shieldUntil: at + 900 });
+    p.skillCdMs = p.skillCdMs || {};
+    p.skillCdMs.mirror = Math.max(until, at + 10000);
+    send(p.ws, { type: 'relocate', x, z });
+    event.mirror = true; event.id = 'mirror';
+    delete p.skillCdMs[def.id];
+    p.gcdUntil = at + GCD_MS;
+    broadcast(event, null, room);
+    return;
+  }
+  switch (def.id) {
+    case 'doubleFlip': case 'psychic': case 'foretell':
+      return; // 纯被动：双翻/读心易伤/预言闪避在 applyStrike 与 handleCast 内处理，无主动释放
+    case 'fan': {
+      const fanDmg = (lvl >= 6 ? 42 : lvl >= 3 ? 36 : 30) * levelDmgMul(lvl);
+      const fanRange = lvl >= 6 ? 12 : lvl >= 3 ? 11 : 10;
+      let hits = 0;
+      for (const t of [...players.values(), ...npcs]) {
+        if (t === p || t.hall || (t.room || 'world') !== room || t.hp <= 0 || at < (t.shieldUntil || 0)) continue;
+        if (!t.identityId && !t.hostile) continue;
+        const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
+        if (d > fanRange || d < 0.5) continue;
+        if (dx * fx + dz * fz < 0) continue; // 正面 180°
+        applyStrike(p, t, t.hostile ? t : null, { weaponId: 'fan', dmg: Math.round(fanDmg) + wandAtk(p) }, at);
+        hits++;
+      }
+      event.hits = hits;
+      finish();
+      return;
+    }
+    case 'pull': {
+      const range = (WEAPONS[p.weaponId]?.range) || 30;
+      const pick = pickSkillTarget(p, msg);
+      if (!pick || pick.d > range) return sendError(p.ws, '拉牌：没有够得到的敌人。', 'skill');
+      const t = pick.target;
+      // 拉到战士面前 2 米（玩家方向在自己正前方）
+      const tx = clamp(p.x + fx * 2, -100, 100), tz = clamp(p.z + fz * 2, -100, 100);
+      if (sightBlocked(p.x, p.z, t.x, t.z)) return sendError(p.ws, '拉牌：目标被挡住了。', 'skill');
+      if (t.identityId) {
+        if (drivenCar(t) || at < (t.shieldUntil || 0)) return sendError(p.ws, '拉牌：目标拉不动。', 'skill');
+        if ((p.shieldUntil || 0) > at) { p.shieldUntil = 0; sendCombat(p); }
+        Object.assign(t, { x: tx, z: tz, y: 0, moving: false });
+        send(t.ws, { type: 'relocate', x: tx, z: tz });
+      } else {
+        Object.assign(t, { x: tx, z: tz, moving: false, goal: null });
+        if (t.hostile) { t.target = p.identityId; t.aggroUntil = at + 40000; }
+      }
+      event.tx = tx; event.tz = tz;
+      finish();
+      return;
+    }
+    case 'forced': {
+      p.forcedBoostUntil = at + 10000;
+      p.forcedBoost = true;
+      send(p.ws, { type: 'notice', text: '🃏 强选就绪：下次攻击造成 300% 伤害（10 秒内有效）。' });
+      finish();
+      return;
+    }
+    case 'shootCard': {
+      const pick = pickSkillTarget(p, msg);
+      if (!pick) return sendError(p.ws, '射牌：没有锁定的目标。', 'skill');
+      const dmg = Math.round(base * 1.8);
+      applyStrike(p, pick.target, pick.npc, { weaponId: 'shootCard', dmg }, at);
+      event.tx = pick.target.x; event.tz = pick.target.z;
+      finish();
+      return;
+    }
+    case 'dove': {
+      const pick = pickSkillTarget(p, msg);
+      if (!pick) return sendError(p.ws, '出鸽：没有锁定的目标。', 'skill');
+      const t = pick.target;
+      event.tx = t.x; event.tz = t.z;
+      const dmg = Math.round(base * 3);
+      applyStrike(p, t, pick.npc, { weaponId: 'dove', dmg }, at);
+      finish();
+      return;
+    }
+    case 'bonfire': {
+      const bx = isNum(msg.aimX) ? clamp(msg.aimX, -100, 100) : clamp(p.x + fx * 8, -100, 100);
+      const bz = isNum(msg.aimZ) ? clamp(msg.aimZ, -100, 100) : clamp(p.z + fz * 8, -100, 100);
+      const dur = lvl >= 6 ? 8000 : lvl >= 3 ? 6000 : 4000;
+      const dps = Math.round(base * 0.7);
+      const id = p.identityId + ':' + at;
+      bonfires.push({ id, ownerId: p.identityId, x: bx, z: bz, radius: 2, until: at + dur, nextTick: at + 1000, dps });
+      event.x = bx; event.z = bz; event.radius = 2; event.dur = dur;
+      finish();
+      return;
+    }
+    case 'snowfall': {
+      const pick = pickSkillTarget(p, msg);
+      if (!pick) return sendError(p.ws, '雪花纸：没有锁定的目标。', 'skill');
+      const cx = pick.target.x, cz = pick.target.z;
+      const dmg = Math.round(base * 2.5);
+      event.x = cx; event.z = cz; event.radius = 3;
+      for (const t of [...players.values(), ...npcs]) {
+        if (t === p || t.hall || (t.room || 'world') !== room || t.hp <= 0 || at < (t.shieldUntil || 0)) continue;
+        if (!t.identityId && !t.hostile) continue;
+        if (Math.hypot(t.x - cx, t.z - cz) > 3) continue;
+        applyStrike(p, t, t.hostile ? t : null, { weaponId: 'snowfall', dmg }, at);
+      }
+      finish();
+      return;
+    }
+    case 'summon': {
+      const mode = ['attack', 'follow', 'stop'].includes(msg.mode) ? msg.mode : 'follow';
+      if (!spirits.has(p.identityId)) {
+        spirits.set(p.identityId, { ownerId: p.identityId, x: p.x + 1, z: p.z + 1, tx: p.x, tz: p.z, angle: p.rot, mode, targetId: null, nextAt: at + 800 });
+      } else {
+        spirits.get(p.identityId).mode = mode;
+        if (mode === 'stop') { const sp = spirits.get(p.identityId); sp.tx = sp.x; sp.tz = sp.z; }
+      }
+      event.mode = mode;
+      finish(500);
+      return;
+    }
+    case 'hypnosis': {
+      const pick = pickSkillTarget(p, msg);
+      if (!pick) return sendError(p.ws, '催眠：没有锁定的目标。', 'skill');
+      const t = pick.target;
+      const chance = 40;
+      const asleep = crypto.randomInt(100) < chance;
+      event.tx = t.x; event.tz = t.z; event.asleep = asleep;
+      if (asleep) {
+        t.sleepUntil = at + 3000;
+        t.moving = false;
+        if (t.identityId) {
+          send(t.ws, { type: 'hit', from: p.identityId, name: p.name, weaponId: 'hypnosis', dmg: 0, hp: Math.ceil(t.hp), maxHp: t.maxHp, sleepUntil: t.sleepUntil, text: '你被催眠了！' });
+          sendCombat(t);
+        }
+      } else {
+        send(p.ws, { type: 'notice', text: '催眠失败，目标没有入睡。' });
+      }
+      finish();
+      return;
+    }
+    case 'smoke': {
+      p.hiddenUntil = at + (lvl >= 6 ? 2800 : 2300);
+      p.shieldUntil = p.hiddenUntil;
+      p.slowUntil = 0;
+      const dash = lvl >= 6 ? 7 : lvl >= 3 ? 6 : 5;
+      const xx = p.x + fx * dash, zz = p.z + fz * dash;
+      if (Math.hypot(xx, zz) < 104 && Math.hypot(xx, zz) > 6 && Math.hypot(xx, zz - 68) > 4 && (Math.abs(xx) > 12 || zz > -52)) {
+        Object.assign(p, { x: xx, z: zz, y: 0 });
+        send(p.ws, { type: 'relocate', x: xx, z: zz });
+      }
+      finish();
+      return;
+    }
+    case 'mirror': {
+      // 舞台镜像放置（旧 Q 的第一段；第二次按 Q 换位，兼容）
+      p.mirror = { x: p.x, z: p.z, until: at + (lvl >= 6 ? 7000 : lvl >= 3 ? 6000 : 5000) };
+      p.skillCdMs.mirror = at + 10000;
+      event.mirror = true;
+      finish(500);
+      return;
+    }
+    default:
+      return;
+  }
+}
+function skill(p, msg) {
+  // 兼容旧路径：无 skillId 时按职业第一个主动技能走（card=fan / stage=shootCard / mentalist=hypnosis / escape=smoke）
+  return classSkill(p, msg || {});
+}
+function handleSweep(session) {
+  const p = session.player, at = now();
+  if (!p || p.state !== 'alive' || at < (p.nextSweep || 0) || at < (p.gcdUntil || 0)) return;
+  p.nextSweep = at + 1200;
+  p.gcdUntil = at + GCD_MS;
+  const radius = 3.2;
+  const strike = {weaponId:'sweep', dmg:Math.round(24 * classOf(p).dmgMul * levelDmgMul(p.level)) + wandAtk(p)};
+  broadcast({type:'sweep',from:p.identityId,x:p.x,y:p.y,z:p.z,radius});
+  for (const target of [...players.values(), ...npcs]) {
+    if (target.hall || target===p || target.hp<=0 || at<target.shieldUntil) continue;
+    if (!target.identityId && !target.hostile) continue;
+    if (Math.hypot(p.x-target.x,p.y-(target.y||0),p.z-target.z)>radius) continue;
+    applyStrike(p,target,target.hostile ? target : null,strike,at);
+  }
+}
+function questKillCredit(npc, at) {
+  const participants = new Set(Object.keys(npc.dmgBy || {}));
+  for (const id of participants) {
+    const p = players.get(id);
+    if (!p || p.state !== 'alive' || p.hall || (p.hp || 0) <= 0) continue;
+    if (Math.hypot(p.x - npc.x, p.z - npc.z) > 26) continue;
+    ensureQuests(p);
+    const card = questLineOf(p, 'card40');
+    const cardStep = questStepDef('card40', card);
+    const party = questLineOf(p, 'party');
+    const partyStep = questStepDef('party', party);
+    if ((npc === boss || npc.questKind === 'shadowBoss') && cardStep?.id === 'shadow') {
+      card.flags.bossWin = true;
+      finishQuestStep(p, 'card40', '打倒首领了！最后一叠牌到手，去参加派对开场吧。');
+    } else if (npc.questKind === 'rabbit' && cardStep?.id === 'cards') {
+      bumpQuestCount(p, 'card40', 1, '找回一张牌的线索了。');
+    } else if (npc.questKind === 'dove' && cardStep?.id === 'rehearsal') {
+      bumpQuestCount(p, 'card40', 1, '又找回一些牌了。');
+    } else if (npc.questKind === 'thief' && partyStep?.id === 'thief') {
+      bumpQuestCount(p, 'party', 1, '打退小贼了！食材保住了。');
+    } else if (npc.questKind === 'box' && questStepDef('sideBox', questLineOf(p, 'sideBox'))?.id === 'boxes') {
+      bumpQuestCount(p, 'sideBox', 1, '搬开一个错位道具箱。');
+    } else if (npc.questKind === 'usher' && questStepDef('sideBox', questLineOf(p, 'sideBox'))?.id === 'usher') {
+      bumpQuestCount(p, 'sideBox', 1, '找到迟到的领位员了！');
+    } else if (npc.questKind === 'cardRaider' && cardStep && (cardStep.id === 'cards' || cardStep.id === 'rehearsal')) {
+      bumpQuestCount(p, 'card40', 1, cardStep.id === 'cards' ? '找回一张牌的线索了。' : '又找回一些牌了。');
+    } else if (!npc.questKind && npc !== boss && cardStep && (cardStep.id === 'cards' || cardStep.id === 'rehearsal')) {
+      bumpQuestCount(p, 'card40', 1, cardStep.id === 'cards' ? '找回一张牌的线索了。' : '又找回一些牌了。');
+    }
+  }
+  if (npc.questKind === 'thief') {
+    partyRoomState.thiefKills = (partyRoomState.thiefKills || 0) + 1;
+    npc.respawnAt = at + 10000;
+    savePartyRoom();
+  } else if (npc.questKind === 'box' || npc.questKind === 'usher' || npc.questKind === 'cardRaider' || npc.questKind === 'rabbit' || npc.questKind === 'dove' || npc.questKind === 'shadowBoss') {
+    npc.respawnAt = at + (npc.questKind === 'shadowBoss' ? 30000 : 12000);
+  }
+}
+function dropNpcLoot(n,at) {
+  const types = ['coin','coin'];
+  if(n===boss){bossAt=at+180000;types.push('weapon','potion','coin','coin');}
+  if (crypto.randomInt(100)<35) types.push('potion');
+  const offset = Math.random()*Math.PI*2;
+  const items = types.map((type,i)=>{
+    const angle = offset + i*2*Math.PI/types.length;
+    return {id:crypto.randomUUID(),type,weaponId:type==='weapon'?'vanish':null,value:type==='coin'?10:1,
+      x:n.x+Math.cos(angle)*1.4,z:n.z+Math.sin(angle)*1.4,
+      createdAt:at,expiresAt:at+45000,ambient:false,taken:false};
+  });
+  db.transaction(()=>items.forEach(putPickup))();
+  for (const it of items) broadcast({type:'pickupAdded',item:serializePickup(it)});
+}
+function applyStrike(attacker,target,npc,rec,at) {
+  // 安全区：区内玩家不受任何伤害（玩家/保安/反派的攻击都不生效）
+  if (target.identityId && inSafeZone(target.x, target.z)) return;
+  // 主动打人取消自身新人保护：玩家对玩家造成伤害时清掉自己的护盾
+  if (attacker.identityId && target.identityId && attacker.identityId !== target.identityId && (attacker.shieldUntil || 0) > at) {
+    attacker.shieldUntil = 0;
+    sendCombat(attacker);
+  }
+  if (attacker.identityId) {
+    const sp = spirits.get(attacker.identityId);
+    if (sp && sp.mode === 'attack' && !rec.pet) sp.targetId = target.identityId || target.id || null;
+  }
+  // 预言（道士被动）：20% 概率完全闪避
+  if (target.identityId && target.classId === 'mentalist' && crypto.randomInt(100) < 20) {
+    send(target.ws, { type: 'hit', from: attacker.identityId || attacker.id || '', name: attacker.name || '', weaponId: rec.weaponId, dmg: 0, dodged: true,
+      hp: Math.ceil(target.hp), maxHp: target.maxHp,
+      vulnerableUntil: target.vulnerableUntil, slowUntil: target.slowUntil, sleepUntil: target.sleepUntil || 0 });
+    send(attacker.ws, { type: 'strike', targetId: target.identityId || (npc && npc.id), weaponId: rec.weaponId, dmg: 0, dodged: true, hp: Math.ceil(target.hp), maxHp: target.maxHp });
+    return;
+  }
+  // 被打醒：催眠睡眠被任何伤害打破
+  if (at < (target.sleepUntil || 0) && rec.weaponId !== 'hypnosis') target.sleepUntil = 0;
+  const weapon = own(WEAPONS, rec.weaponId) ? WEAPONS[rec.weaponId] : null;
+  const crit = !rec.pet && crypto.randomInt(100) < CRIT_CHANCE;
+  let dmg = rec.pet ? rec.dmg : Math.round(rec.dmg * (crit ? CRIT_MUL : 1));
+  // 双翻（战士被动）：20% 概率双倍（与暴击独立判定，至多叠成 3 倍）
+  let doubleFlip = false;
+  if (!rec.pet && attacker.identityId && attacker.classId === 'card' && crypto.randomInt(100) < 20) { dmg *= 2; doubleFlip = true; }
+  // 强选（战士）：下一次攻击 300%，命中后消耗（10 秒内到期自动失效见 handleCast 注入）
+  let forced = false;
+  if (!rec.pet && attacker.identityId) {
+    if (!attacker.forcedBoost) { /* no-op */ }
+    else if (at < (attacker.forcedBoostUntil || 0)) { dmg *= 3; forced = true; attacker.forcedBoost = false; attacker.forcedBoostUntil = 0; }
+    else { attacker.forcedBoost = false; attacker.forcedBoostUntil = 0; }
+  }
+  const wasVuln = at < (target.vulnerableUntil || 0);
+  if (wasVuln && !rec.pet) dmg = Math.round(dmg * 1.2);
+  if (target.identityId) dmg = Math.max(1, dmg - hatDef(target));
+  target.hp = Math.max(0, target.hp - dmg);
+  if (attacker.identityId) attacker.lastCombatAt = at;
+  if (target.identityId) target.lastCombatAt = at;
+  if (npc?.hostile && attacker.identityId && own(WEAPONS, rec.weaponId)) { attacker.lastOwnerTargetId = npc.id; attacker.lastOwnerTargetAt = at; }
+
+  if (attacker.classId === 'mentalist') target.vulnerableUntil = at + 3000;
+  if (npc) {
+    if (npc.hostile && attacker.identityId) npc.dmgBy[attacker.identityId]=(npc.dmgBy[attacker.identityId]||0)+dmg;
+    send(attacker.ws, {
+      type:'strike', targetId:npc.id, weaponId:rec.weaponId, dmg, crit, doubleFlip, forced,
+      vulnerable:wasVuln, hp:Math.ceil(target.hp), maxHp:target.maxHp,
+    });
+    if (npc.hp && attacker.identityId) {
+      npc.target=attacker.identityId;
+      npc.aggroUntil=at+40000;
+      npc.goal=null;
+      npc.turnAt=at+9000;
+      npc.windup=0;
+      npc.nextAction=at+250;
+    }
+    if (!npc.hp) {
+      npc.windup = 0;
+      dropNpcLoot(npc,at);
+      questKillCredit(npc, at);
+      petDropForKill(npc, at);
+      send(attacker.ws,{type:'npcLoot'});
+      if (attacker.identityId) {
+        if (npc===boss) {
+          const total=Object.values(npc.dmgBy||{}).reduce((s,v)=>s+v,0);
+          if (total>0) for (const [id,dealt] of Object.entries(npc.dmgBy)) awardXpTo(id, Math.max(1, Math.round(100*dealt/total)));
+        } else if (attacker.identityId) {
+          awardXpTo(attacker.identityId, npc.rank==='elite'?25:10);
+        } else if (npc.target && players.get(npc.target)) {
+          // 帮手/守卫补刀时，经验归被引仇恨的玩家
+          awardXpTo(npc.target, npc.rank==='elite'?25:10);
+        }
+      }
+    }
+    syncNpcs();
+    return;
+  }
+  // 商场斗殴：先动手的人会被保安盯上 12 秒（每次冲突只提醒一次）。
+  if (target.identityId && attacker.identityId && attacker.identityId !== target.identityId &&
+      (inMall(attacker.x, attacker.z) || inMall(target.x, target.z))) {
+    mallWanted.set(attacker.identityId, at + 12000);
+    if (at - (mallWarnAt.get(attacker.identityId) || 0) > 8000) {
+      mallWarnAt.set(attacker.identityId, at);
+      send(attacker.ws, { type: 'notice', text: '保安：奥莱商场内禁止斗殴！' });
+    }
+  }
+  // 城堡门口斗殴：不管有没有邀请函，在门口先动手就会被保安制止
+  if (target.identityId && attacker.identityId && attacker.identityId !== target.identityId &&
+      (Math.hypot(attacker.x-CASTLE_GATE.x,attacker.z-CASTLE_GATE.z)<=13 || Math.hypot(target.x-CASTLE_GATE.x,target.z-CASTLE_GATE.z)<=13)) {
+    castleWanted.set(attacker.identityId, at + 12000);
+    if (at - (castleWarnAt.get(attacker.identityId) || 0) > 8000) {
+      castleWarnAt.set(attacker.identityId, at);
+      send(attacker.ws, { type: 'notice', text: '保安：城堡门口禁止斗殴！' });
+    }
+  }
+  if (target.classId === 'escape') target.slowUntil = 0;
+  else if (rec.weaponId === 'rings') target.slowUntil = at + (weapon.slowDur || 2000);
+
+  let stolen = 0;
+  if (rec.weaponId === 'coin' && weapon.steal) {
+    stolen = Math.min(weapon.steal, target.gold || 0);
+    target.gold -= stolen;
+    attacker.gold += stolen;
+  }
+  target.lastAttackerId = attacker.identityId;
+  target.lastAttackerName = attacker.name;
+
+  send(target.ws, {
+    type: 'hit', from: attacker.identityId, name: attacker.name,
+    weaponId: rec.weaponId, classId: attacker.classId, dmg, crit, doubleFlip, forced,
+    hp: Math.ceil(target.hp), maxHp: target.maxHp,
+    vulnerableUntil: target.vulnerableUntil, slowUntil: target.slowUntil, sleepUntil: target.sleepUntil || 0,
+  });
+  send(attacker.ws, {
+    type: 'strike', targetId: target.identityId, weaponId: rec.weaponId,
+    dmg, crit, doubleFlip, forced, vulnerable: wasVuln, hp: Math.ceil(target.hp), maxHp: target.maxHp,
+  });
+  if (stolen) saveCharacter(attacker);
+
+  if (target.hp <= 0) {
+    saveCharacter(target);
+    killPlayer(target, attacker, rec.weaponId);
+  } else {
+    saveCharacter(target);
+    sendCombat(target);
+    if (stolen) sendCombat(attacker);
+  }
+}
+function handleBuy(session, msg) {
+  const p = session.player;
+  if (!p || p.state === 'dead') { sendError(session.ws, '当前状态不能购物。', 'shop'); return; }
+  if (!nearShop(p)) { sendError(session.ws, '请沿南侧小径走到培根魔术门口的金圈。', 'shop'); return; }
+  const act = String(msg.act || '');
+  if (act === 'potion') {
+    if (p.gold < 40) { sendError(session.ws, '金币不够，治疗药水需要 40 金。', 'shop'); return; }
+    p.gold -= 40;
+    p.potions += 1;
+    saveCharacter(p);
+    sendCombat(p);
+    send(p.ws, { type: 'shopResult', ok: true, act });
+    return;
+  }
+  const w = own(WEAPONS, act) ? WEAPONS[act] : null;
+  if (!w) { sendError(session.ws, '没有这件商品。', 'shop'); return; }
+  if (p.owned.includes(act)) {
+    p.weaponId = act;
+    saveCharacter(p);
+    sendCombat(p);
+    send(p.ws, { type: 'shopResult', ok: true, act, equipped: true });
+    return;
+  }
+  if (p.gold < w.price) { sendError(session.ws, `金币不够，这件道具需要 ${w.price} 金。`, 'shop'); return; }
+  p.gold -= w.price;
+  p.owned.push(act);
+  p.weaponId = act;
+  saveCharacter(p);
+  sendCombat(p);
+  send(p.ws, { type: 'shopResult', ok: true, act });
+}
+function handleEquip(session, msg) {
+  const p = session.player;
+  if (!p || p.state === 'dead') return;
+  const id = String(msg.weaponId || '');
+  if (!own(WEAPONS, id) || !p.owned.includes(id)) { sendError(session.ws, '还没有这件武器。', 'equip'); return; }
+  p.weaponId = id;
+  saveCharacter(p);
+  sendCombat(p);
+}
+const GEAR_SLOT_FIELD = { robe: 'robeId', hat: 'hatId', wand: 'wandId' };
+function sendGearState(p) {
+  send(p.ws, {
+    type: 'gearState',
+    items: GEAR_LIST.map(it => ({
+      ...it,
+      owned: (p.gearOwned || []).includes(it.id),
+      equipped: p[GEAR_SLOT_FIELD[it.slot]] === it.id,
+    })),
+  });
+}
+function applyRobeHp(p) {
+  p.maxHp = derivedMaxHp(p);
+  if (p.hp > p.maxHp) p.hp = p.maxHp;
+}
+function handleGearBuy(session, msg) {
+  const p = session.player;
+  if (!p || p.state === 'dead') return sendError(session.ws, '当前状态不能购物。', 'gear');
+  if (Math.hypot(p.x - CLOTH_FRONT.x, p.z - CLOTH_FRONT.z) > 7.5) return sendError(session.ws, '请走到奥莱街魔术服饰店门口的彩圈再买。', 'gear');
+  const itemId = String(msg.itemId || '');
+  const it = own(GEAR, itemId) ? GEAR[itemId] : null;
+  if (!it) return sendError(session.ws, '没有这件装备。', 'gear');
+  p.gearOwned ||= [];
+  if (!p.gearOwned.includes(it.id)) {
+    if (p.gold < it.price) return sendError(session.ws, `金币不够，${it.name}需要 ${it.price} 金。`, 'gear');
+    p.gold -= it.price;
+    p.gearOwned.push(it.id);
+  }
+  p[GEAR_SLOT_FIELD[it.slot]] = it.id;
+  if (it.slot === 'robe') applyRobeHp(p);
+  saveCharacter(p);
+  sendCombat(p);
+  sendGearState(p);
+}
+function handleGearEquip(session, msg) {
+  const p = session.player;
+  if (!p || p.state === 'dead') return;
+  const slot = String(msg.slot || '');
+  const field = own(GEAR_SLOT_FIELD, slot) ? GEAR_SLOT_FIELD[slot] : '';
+  if (!field) return;
+  const itemId = String(msg.itemId || '');
+  if (itemId === 'none') {
+    p[field] = '';
+  } else {
+    const it = own(GEAR, itemId) ? GEAR[itemId] : null;
+    if (!it || it.slot !== slot || !(p.gearOwned || []).includes(itemId)) return sendError(session.ws, '还没有这件装备。', 'gear');
+    p[field] = itemId;
+  }
+  if (slot === 'robe') applyRobeHp(p);
+  saveCharacter(p);
+  sendCombat(p);
+  sendGearState(p);
+}
+function handlePickup(session, msg) {
+  const p = session.player;
+  if (!p || p.state === 'dead') return;
+  refreshPickups(true);
+  const it = pickups.get(String(msg.itemId || ''));
+  if (!it || !pickupVisible(it)) { sendError(session.ws, '这个物品已经被捡走了。', 'pickup'); return; }
+  const dist = Math.hypot(p.x - it.x, p.z - it.z);
+  if (dist > 2.1) { sendError(session.ws, '离物品太远了。', 'pickup'); return; }
+  if (it.type === 'weapon' && (!own(WEAPONS, it.weaponId) || p.owned.includes(it.weaponId))) { sendError(session.ws, '已经拥有这件武器。', 'pickup'); return; }
+
+  const tx = db.transaction(() => {
+    if (it.type === 'coin') {
+      p.gold += it.value || 10;
+    } else if (it.type === 'potion') {
+      p.potions++;
+    } else if (it.type === 'weapon') {
+      p.owned.push(it.weaponId);
+      p.weaponId = it.weaponId;
+    }
+    saveCharacter(p);
+    if (it.ambient) {
+      it.taken = true;
+      it.respawnAt = now() + 15000;
+      savePickup(it);
+    } else {
+      pickups.delete(it.id);
+      stmt.deletePickup.run(it.id);
+    }
+  });
+  tx();
+
+  sendCombat(p);
+  send(p.ws, { type: 'pickupResult', itemId: it.id, pickupType: it.type, weaponId: it.weaponId, value: it.value });
+  if (it.ambient) broadcast({ type: 'pickupAmbient', itemId: it.id, taken: true, respawnAt: it.respawnAt });
+  else broadcastPickupRemoved(it.id);
+}
+function handlePotion(session) {
+  const p = session.player;
+  if (!p || p.state === 'dead') return;
+  if (!p.potions || p.potions <= 0) { sendError(session.ws, '没有治疗药水了。', 'potion'); return; }
+  if (p.hp >= p.maxHp) { sendError(session.ws, '血量已满。', 'potion'); return; }
+  p.potions -= 1;
+  p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.4));
+  saveCharacter(p);
+  sendCombat(p);
+  send(p.ws, { type: 'potionUsed', playerId: p.identityId });
+}
+function handleAwaken(session) {
+  const p = session.player;
+  if (!p || p.state === 'dead') return;
+  if (Math.hypot(p.x, p.z) > 10) { sendError(session.ws, '靠近喷泉中央的悬浮水晶，再试试。', 'awaken'); return; }
+  broadcast({ type: 'awaken', from: p.identityId }, p);
+}
+function handleRecoveryCode(session) {
+  if (!session.identityId) return;
+  const code = makeRecoveryCode();
+  stmt.updateRecovery.run(hashValue(normalizeRecoveryCode(code)), now(), session.identityId);
+  send(session.ws, { type: 'recoveryCode', code });
+}
+const table={type:'table',card:'✦',name:''};
+let nextCard=0;
+// 两个室内空间：城堡研讨厅和旮旯剧场。door 是广场上的门口坐标。
+const ROOMS = {
+  hall:    { name:'魔术城堡 · 研讨厅', door:{x:0,z:-58,r:3.6},  spawn:{x:0,z:7,rot:Math.PI},  exit:{x:0,z:-58,rot:0} },
+  theater: { name:'旮旯剧场',        door:{x:-36.6,z:42.5,r:4.2}, spawn:{x:0,z:14.2,rot:Math.PI}, exit:{x:-36.6,z:42.5,rot:1.23} },
+};
+function handleBarDrink(session){
+  const p = session.player, at = now();
+  if (!p || p.state !== 'alive' || !p.hall || p.room !== 'hall') return;
+  if (Math.hypot(p.x + 9.3, p.z) > 4.5) return sendError(p.ws, '请站到吧台前再点酒。', 'bar');
+  if (at < (p.barDrinkAt || 0)) return send(p.ws, { type: 'notice', text: '🍺 老麦：慢点喝，下一杯再等一会儿。' });
+  if (p.hp >= p.maxHp) return send(p.ws, { type: 'notice', text: '🍺 老麦：你已经满血了，这杯先记账上！' });
+  const heal = Math.min(25, Math.ceil(p.maxHp) - Math.ceil(p.hp));
+  p.hp = Math.min(p.maxHp, p.hp + heal);
+  p.barDrinkAt = at + 60000;
+  saveCharacter(p);
+  sendCombat(p);
+  send(p.ws, { type: 'notice', text: `🍺 冰镇青岛啤酒下肚，恢复 ${heal} 点生命！` });
+}
+function handleDoor(session,msg){
+  const p=session.player;
+  if(!p || p.state!=='alive') return;
+  const enter=!!msg.enter;
+  const internalSwitch = enter && p.hall && p.room === 'hall' && msg.room === 'theater';
+  if(enter===!!p.hall && !internalSwitch) return;
+  if(enter){
+    const room = msg.room==='theater' ? 'theater' : 'hall';
+    const def = ROOMS[room];
+    if(room==='hall' && !p.invite)
+      return sendError(p.ws,'没有邀请函进不去——先找两位魔术师各要一封推荐信，再去城堡门口找守门人陆伯兑换。','door');
+    if(internalSwitch){
+      if(Math.hypot(p.x-4.5,p.z+9.5)>4.5)
+        return sendError(p.ws,'请先走到厅内剧场门前。','door');
+    }else if(Math.hypot(p.x-def.door.x,p.z-def.door.z)>def.door.r)
+      return sendError(p.ws, room==='theater'?'请先走到旮旯剧场门口。':'请先走到城堡正门。','door');
+    p.room=room;
+    Object.assign(p,{x:def.spawn.x,y:0,z:def.spawn.z,rot:def.spawn.rot,moving:false});
+  }else{
+    const def = ROOMS[p.room] || ROOMS.hall;
+    Object.assign(p,{x:def.exit.x,y:0,z:def.exit.z,rot:def.exit.rot,moving:false});
+    p.room='world';
+  }
+  p.hall = p.room!=='world';
+  for(const [id,c] of pendingCasts) if(c.attackerId===p.identityId) pendingCasts.delete(id);
+  p.mirror=null;p.voice=false;p.hiddenUntil=0;
+  saveCharacter(p);
+  send(p.ws,{type:'session',status:'alive',identityId:p.identityId,character:publicCharacter(p),serverTime:now()});
+  sendPickups(p.ws);
+}
+const letterAskAt=new Map();   // 玩家:魔术师 -> 下次可再问的时间（被拒后冷却）
+function handleAskLetter(session,msg){
+  const p=session.player;
+  if(!p||p.state!=='alive'||p.hall) return;
+  const npcId=String(msg.npcId||'');
+  const reply=(ok,text)=>send(p.ws,{type:'letterResult',npcId,ok,text});
+  const RECOMMENDERS=new Set(['cards','coin','fan','party-fan','party-mage','camp-fan','camp-f1','camp-f2','camp-healer']);
+  const npc=RECOMMENDERS.has(npcId)?npcs.find(n=>n.id===npcId):null;
+  if(!npc) return reply(false,'你找的人不在这儿。');
+  if(Math.hypot(p.x-npc.x,p.z-npc.z)>5) return reply(false,`请站到${npc.name}跟前再问。`);
+  p.letterFrom ||= [];
+  if(p.letterFrom.includes(npcId)) return reply(false,`${npc.name}：推荐信我已经给过你啦，去找另一位魔术师吧。`);
+  if((p.letterFrom||[]).length>=2) return reply(false,`${npc.name}：你已经有两封推荐信了，快去城堡门口找陆伯换邀请函。`);
+  const at=now(), key=p.identityId+':'+npcId;
+  if(at<(letterAskAt.get(key)||0)) return reply(false,`${npc.name}：先让我想想……过一会儿再来问我。`);
+  if(crypto.randomInt(100)<55){
+    p.letterFrom.push(npcId);
+    saveCharacter(p); sendCombat(p);
+    return reply(true,`${npc.name}：好吧，这封推荐信给你！集齐两封，去城堡正门找守门人陆伯换邀请函。`);
+  }
+  letterAskAt.set(key, at+8000);
+  return reply(false,`${npc.name}：推荐信可不能随便给……你再表现表现。`);
+}
+function handleExchangeInvite(session){
+  const p=session.player;
+  if(!p||p.state!=='alive'||p.hall) return;
+  if(Math.hypot(p.x-2,p.z+60)>5) return send(p.ws,{type:'notice',text:'请走到城堡正门，找守门人陆伯兑换邀请函。'});
+  if(p.invite){
+    ensureQuests(p);
+    const cardLine = questLineOf(p, 'card40');
+    if (questStepDef('card40', cardLine)?.id === 'letters') { cardLine.count = 1; finishQuestStep(p, 'card40', '邀请函对上了，去参加首领战吧。'); }
+    return send(p.ws,{type:'notice',text:'你已经有邀请函了，直接进门吧。'});
+  }
+  const n=(p.letterFrom||[]).length;
+  if(n<2) return send(p.ws,{type:'notice',text:`推荐信还不够（${n}/2），先去找两位魔术师各要一封。`});
+  p.letterFrom=[]; p.invite=true;
+  saveCharacter(p); sendCombat(p);
+  ensureQuests(p);
+  const cardLine = questLineOf(p, 'card40');
+  if (questStepDef('card40', cardLine)?.id === 'letters') { cardLine.count = 1; finishQuestStep(p, 'card40', '邀请函对上了，去参加首领战吧。'); }
+  return send(p.ws,{type:'notice',text:'守门人·陆伯：两封推荐信齐了，邀请函给你，进门看演出吧！'});
+}
+function nearCoinTrader(p) {
+  return !!p && Math.hypot(p.x - COIN_TRADER.x, p.z - COIN_TRADER.z) <= COIN_TRADER.range;
+}
+function sendCoinTraderState(p) {
+  if (!p?.ws) return;
+  const at = now();
+  const quote = silverQuote(at);
+  p.silver = normalizeSilver(p.silver);
+  send(p.ws, {
+    type: 'coinState',
+    trader: { id: COIN_TRADER.id, name: COIN_TRADER.name, x: COIN_TRADER.x, z: COIN_TRADER.z },
+    coins: Object.values(SILVER_COINS).map(c => ({
+      id: c.id, name: c.name, fullName: c.fullName, desc: c.desc, img: c.img,
+      basePrice: c.basePrice, price: quote[c.id], count: p.silver[c.id] || 0,
+    })),
+    gold: p.gold || 0,
+    silver: p.silver,
+    expiresAt: quote.expiresAt,
+    serverTime: at,
+  });
+}
+function handleGetCoinTrader(session) {
+  const p = session.player;
+  if (!p || p.state !== 'alive' || p.hall) return;
+  if (!nearCoinTrader(p)) return sendError(p.ws, '请走到培根魔术东侧的资深硬币玩家跟前。', 'coin');
+  sendCoinTraderState(p);
+}
+function handleCoinTrade(session, msg) {
+  const p = session.player;
+  if (!p || p.state !== 'alive' || p.hall || drivenCar(p)) return sendError(session.ws, '当前状态不能换银币。', 'coin');
+  if (!nearCoinTrader(p)) return sendError(p.ws, '请站到资深硬币玩家跟前再换。', 'coin');
+  const coinId = String(msg.coinId || '');
+  const coin = own(SILVER_COINS, coinId) ? SILVER_COINS[coinId] : null;
+  if (!coin) return sendError(p.ws, '没有这枚银币。', 'coin');
+  const side = msg.side === 'sell' ? 'sell' : 'buy';
+  const at = now();
+  const price = silverPriceAt(coin.id, at);
+  if (Number(msg.price) !== price) {
+    sendCoinTraderState(p);
+    return send(p.ws, { type: 'notice', text: '行情变了，已刷新价格，看最新价再换。' });
+  }
+  p.silver = normalizeSilver(p.silver);
+  if (side === 'buy') {
+    if ((p.gold || 0) < price) return sendError(p.ws, `金币不够，${coin.name}现在要 ${price} 金。`, 'coin');
+    p.gold -= price;
+    p.silver[coin.id] += 1;
+    saveCharacter(p);
+    sendCombat(p);
+    sendCoinTraderState(p);
+    return send(p.ws, { type: 'notice', text: `换到 1 枚${coin.name}，花了 ${price} 金。银币进背包，死亡只掉金币、不掉银币。` });
+  }
+  if ((p.silver[coin.id] || 0) <= 0) return sendError(p.ws, `背包里没有${coin.name}，不能卖。`, 'coin');
+  p.silver[coin.id] -= 1;
+  p.gold += price;
+  saveCharacter(p);
+  sendCombat(p);
+  sendCoinTraderState(p);
+  return send(p.ws, { type: 'notice', text: `卖出 1 枚${coin.name}，得到 ${price} 金。` });
+}
+function questNear(p, x, z, r) { return Math.hypot(p.x - x, p.z - z) <= r; }
+function handleQuestInteract(session, msg) {
+  const p = session.player;
+  const err = text => sendError(session.ws, text, 'quest');
+  if (!p || p.state !== 'alive' || p.hall || drivenCar(p)) return err('当前状态不能做任务。');
+  ensureQuests(p);
+  const lineId = String(msg.lineId || '');
+  const action = String(msg.action || '');
+  if (action === 'setTrack') {
+    if (!own(QUEST_LINES, lineId)) return;
+    p.trackQuestLine = lineId;
+    saveCharacter(p);
+    return sendQuestState(p);
+  }
+  const line = questLineOf(p, lineId);
+  const stepDef = questStepDef(lineId, line);
+  const needStep = id => stepDef?.id === id;
+  if (lineId === 'card40' && action === 'accept') {
+    const luna = npcs.find(n => n.id === 'npc-0');
+    if (!luna || !questNear(p, luna.x, luna.z, 5)) return err('请站到守泉人·露娜跟前。');
+    if (!needStep('invite')) return err('第40张牌的开场已经接过了。');
+    line.count = 1;
+    return finishQuestStep(p, 'card40', '收下第40张盖牌，先别翻。去城堡小径找回第一叠牌吧。');
+  }
+  if (lineId === 'party' && action === 'accept') {
+    const mage = npcs.find(n => n.id === 'party-mage');
+    if (!mage || !questNear(p, mage.x, mage.z, 5)) return err('请站到驻场魔术师·小樱跟前领取筹备单。');
+    if (!needStep('accept')) return err('派对筹备单已经领过了。');
+    line.count = 1;
+    return finishQuestStep(p, 'party', '领到筹备单！先去后场打扫吧。');
+  }
+  if (lineId === 'party' && action === 'clean') {
+    const id = Math.floor(Number(msg.id));
+    const spot = PARTY_CLEAN_SPOTS[id];
+    if (!spot) return err('没有这处垃圾。');
+    if (!questNear(p, spot[0], spot[1], 4.5)) return err('请站到这堆垃圾跟前再打扫。');
+    line.flags.cleaned = [...new Set([...(line.flags.cleaned || []), id])];
+    if (!partyRoomState.clean.includes(id)) partyRoomState.clean.push(id);
+    savePartyRoom();
+    if (needStep('clean')) {
+      line.count = line.flags.cleaned.length;
+      if (line.count >= (stepDef.need || 3)) return finishQuestStep(p, 'party', '打扫告一段落，后场干净多了。');
+    }
+    saveCharacter(p);
+    sendQuestState(p);
+    return send(p.ws, { type: 'notice', text: '打扫了一处，现场更干净了。' });
+  }
+  if (lineId === 'party' && action === 'mice') {
+    const id = Math.floor(Number(msg.id));
+    const spot = PARTY_MICE_SPOTS[id];
+    if (!spot) return err('没有这个鼠洞。');
+    if (!questNear(p, spot[0], spot[1], 4.5)) return err('请站到鼠洞跟前再抓老鼠。');
+    line.flags.mice = [...new Set([...(line.flags.mice || []), id])];
+    if (!partyRoomState.mice.includes(id)) partyRoomState.mice.push(id);
+    savePartyRoom();
+    if (needStep('mice')) {
+      line.count = line.flags.mice.length;
+      if (line.count >= (stepDef.need || 3)) return finishQuestStep(p, 'party', '老鼠赶走了，食材保住了。');
+    }
+    saveCharacter(p);
+    sendQuestState(p);
+    return send(p.ws, { type: 'notice', text: '抓住一只老鼠，鼠洞少了一处。' });
+  }
+  if (lineId === 'party' && action === 'buy') {
+    const itemId = String(msg.itemId || '');
+    const item = own(MARKET_STALLS, itemId) ? MARKET_STALLS[itemId] : null;
+    if (!item) return err('没有这件采购品。');
+    if (!questNear(p, item.x, item.z, 5.5)) return err(`请站到${item.name}摊位跟前再买。`);
+    if (!needStep('market')) return err('先打走小偷，再来菜市场采购。');
+    line.flags.bought ||= {};
+    if (line.flags.bought[itemId]) return err(`已经买过${item.name}了，不用重复买。`);
+    if ((p.gold || 0) < item.cost) return err(`金币不够，${item.name}要 ${item.cost} 金。`);
+    p.gold -= item.cost;
+    line.flags.bought[itemId] = true;
+    line.count = ['veg', 'meat', 'cake'].filter(k => line.flags.bought[k]).length;
+    if (needStep('market') && line.count >= 3) return finishQuestStep(p, 'party', '食材买齐了，送回派对后场吧。');
+    saveCharacter(p);
+    sendCombat(p);
+    sendQuestState(p);
+    return send(p.ws, { type: 'notice', text: `买到${item.name}，花了 ${item.cost} 金。` });
+  }
+  if (lineId === 'party' && action === 'deliver') {
+    if (!questNear(p, PARTY_DROP.x, PARTY_DROP.z, 6)) return err('请把食材送到后场供串桌跟前。');
+    if (!needStep('deliver')) return err('先买齐食材，再送回后场。');
+    if (!(line.flags.bought?.veg && line.flags.bought?.meat && line.flags.bought?.cake)) return err('食材还没买齐：蔬菜、串肉、蛋糕坯都要。');
+    if (line.flags.delivered) return err('食材已经送到了。');
+    line.flags.delivered = true;
+    partyRoomState.food.veg += 1;
+    partyRoomState.food.meat += 1;
+    partyRoomState.food.cake += 1;
+    line.count = 1;
+    const done = finishQuestStep(p, 'party', '食材送到后场了，后场箱子堆起来了。');
+    savePartyRoom();
+    return done;
+  }
+  if (lineId === 'party' && action === 'grill') {
+    if (!questNear(p, PARTY_GRILL_SPOT.x, PARTY_GRILL_SPOT.z, 6) && !questNear(p, PARTY_DROP.x, PARTY_DROP.z, 6)) return err('请站到烤架跟前帮忙烤串。');
+    if (!needStep('grill') && !needStep('open')) return err('先把食材送回后场，再一起烤串。');
+    const at = now();
+    if (at < (p.nextGrillAt || 0)) return err('烤架忙不过来，稍等一下再来。');
+    p.nextGrillAt = at + 2500;
+    partyRoomState.grill = Math.min(6, (partyRoomState.grill || 0) + 1);
+    if (snackState.count < SNACK_MAX) { snackState.count += 1; snackState.updated_at = at; stmt.saveSnackStock.run(snackState.count, at); }
+    savePartyRoom();
+    syncNpcs();
+    if (needStep('open')) return send(p.ws, { type: 'notice', text: '又烤好一批，烤串更足了。' });
+    return bumpQuestCount(p, 'party', 1, '烤好一批，后场香起来了！');
+  }
+  if ((lineId === 'party' && action === 'open') || (lineId === 'card40' && action === 'reveal')) {
+    const tigerNow = npcs.find(n => n.id === 'fat-tiger') || { x: -60, z: 0 };
+    const nearStage = questNear(p, -64, 0, 10) || questNear(p, tigerNow.x, tigerNow.z, 7);
+    if (!nearStage) return err('请站到庆典舞台跟前。');
+    if (lineId === 'party') {
+      if (!partyReady()) {
+        const r = partyRoomClient();
+        return err(`派对还没准备好：打扫${r.clean.length}/${r.cleanNeed}、抓鼠${r.mice.length}/${r.miceNeed}、小贼${r.thiefKills}/3、食材齐${(r.food.veg>0)+(r.food.meat>0)+(r.food.cake>0)}/3、烤串${r.grill}/3。`);
+      }
+      const formalOpener = !BIRTHDAY_PLAYER_ID || p.identityId === BIRTHDAY_PLAYER_ID || BIRTHDAY_HOST_IDS.includes(p.identityId);
+      if (partyRoomState.phase !== 'open' && !formalOpener)
+        return err('派对还没开场，等寿星胖虎本人来开场。');
+      if (partyRoomState.phase !== 'open') {
+        partyRoomState.phase = 'open';
+        partyRoomState.openedAt = now();
+        partyRoomState.openedBy = p.name;
+        savePartyRoom();
+        broadcast({ type: 'notice', text: '派对准备好了！胖虎生日开场啦，大家一起喊：生日快乐！' });
+        for (const q of players.values()) if (!q.hall && Math.hypot(q.x + 64, q.z) < 16) send(q.ws, { type: 'wish', name: p.name, reply: '谢谢大家！派对开场啦！' });
+      }
+      if (!needStep('open')) return send(p.ws, { type: 'notice', text: '派对已经开场啦，大家一起喊：生日快乐！' });
+      line.count = 1;
+      return finishQuestStep(p, 'party', '你参加了派对开场！');
+    }
+    if (partyRoomState.phase !== 'open') return err('先等派对开场，再来看第40张牌。');
+    if (BIRTHDAY_PLAYER_ID && p.identityId === BIRTHDAY_PLAYER_ID) {
+      if (!partyRoomState.revealedAt) {
+        partyRoomState.revealedAt = now();
+        partyRoomState.revealedBy = p.name;
+        savePartyRoom();
+        broadcast({ type: 'notice', text: '第40张牌揭晓了：胖虎，四十岁生日快乐！' });
+        broadcast({ type: 'petRevealMoment' });
+      }
+      if (!needStep('reveal')) return send(p.ws, { type: 'notice', text: '第40张牌揭晓了：胖虎，四十岁生日快乐！' });
+    } else {
+      if (!needStep('reveal')) return err('还没到揭晓的时候。');
+      if (BIRTHDAY_PLAYER_ID && !partyRoomState.revealedAt) return err('等寿星胖虎本人揭晓第40张牌。');
+    }
+    line.count = 1;
+    const done = finishQuestStep(p, 'card40', '第40张牌揭晓了：胖虎，四十岁生日快乐！');
+    return done;
+  }
+  if (lineId === 'sideDress' && action === 'tryOn') {
+    if (!needStep('tryOn')) return; // 只是试穿预览时不打扰：没走到这步就静默忽略
+    line.count = 1;
+    return finishQuestStep(p, 'sideDress', '这件很衬你。最后在店门口谢幕鞠个躬吧。');
+  }
+  if (lineId === 'sideDress' && action === 'accept') {
+    if (!questNear(p, CLOTH_FRONT.x, CLOTH_FRONT.z, 7.5)) return err('请站到魔术服饰店门口的彩圈旁。');
+    if (!needStep('accept')) return err('这件小事已经接过了。');
+    line.count = 1;
+    return finishQuestStep(p, 'sideDress', '接下支线：试穿任意一件，再谢幕鞠躬。');
+  }
+  if (lineId === 'sideDress' && action === 'bow') {
+    if (!questNear(p, CLOTH_FRONT.x, CLOTH_FRONT.z, 7.5)) return err('请站到魔术服饰店门口再鞠躬。');
+    if (!needStep('bow')) return err('先试穿一件，再来谢幕。');
+    line.count = 1;
+    return finishQuestStep(p, 'sideDress', '鞠躬收场！试衣间的小秘密完成了。');
+  }
+  if (lineId === 'sideBox' && action === 'accept') {
+    if (!questNear(p, 0, -50, 5)) return err('请站到城堡岔路口的指路牌旁。');
+    if (!needStep('accept')) return err('开错的箱子已经接过了。');
+    line.count = 1;
+    return finishQuestStep(p, 'sideBox', '接下支线：搬开错位道具箱，再找迟到的领位员。');
+  }
+  return err('任务交互不正确。');
+}
+function handleTable(p){
+  if(!p?.hall || Math.hypot(p.x,p.z)>5) return;
+  if(now()<nextCard) return sendError(p.ws,'请稍等，演示桌正在翻牌。','table');
+  nextCard=now()+1200;
+  table.name=p.name;
+  table.card='♠♥♣♦'[crypto.randomInt(4)]+['A',2,3,4,5,6,7,8,9,10,'J','Q','K'][crypto.randomInt(13)];
+  broadcast(table,null,'hall');
+}
+function celebrate(p,at){
+  if(p.hall||drivenCar(p)||Math.hypot(p.x-tiger.x,p.z-tiger.z)>4.5)return;
+  const gift=stmt.snack.get(p.identityId,p.version);
+  if(at<(p.nextWish||0))return;
+  p.nextWish=at+5000;
+  ensureSnack(at);
+  let reply;
+  if(gift?.available)reply='烤串还热乎着呢，饿了就吃！';
+  else if(snackState.count<=0)reply='正在烤，待会儿再来。';
+  else if(gift&&at-gift.received<60000)reply='刚吃完呢，下一串还在烤，一会儿再来。';
+  else{
+    snackState.count -= 1;
+    snackState.updated_at = at;
+    stmt.saveSnackStock.run(snackState.count, at);
+    stmt.give.run(p.identityId,p.version,at);
+    sendCombat(p);
+    reply='谢谢你！送你一串刚烤好的，吃了回 30 点血！';
+  }
+  for(const q of players.values())if(!q.hall&&Math.hypot(q.x-tiger.x,q.z-tiger.z)<30)
+    send(q.ws,{type:'wish',name:p.name,reply:q===p?reply:''});
+}
+function handleChat(session,msg) {
+  const p=session.player, at=now();
+  if (!p || p.state!=='alive' || typeof msg.text!=='string') return;
+  const text=Array.from(msg.text.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim()).slice(0,80).join('');
+  if (!text) return sendError(session.ws,'请输入聊天内容。','chat');
+  if (at < (session.nextChat || 0)) return sendError(session.ws,'说慢一点，稍后再发。','chat');
+  const kind=['idea','suggestion','quick'].includes(msg.kind) ? msg.kind : 'chat';
+  // 保留发言时的角色名和版本，重建角色后历史记录仍可区分。
+  try {
+    stmt.recordChat.run(at,p.identityId,p.version,p.name,p.hall?(p.room==='theater'?'theater':'hall'):'plaza',kind,text);
+  } catch(err) {
+    console.error('[chat] save failed',err.code);
+    return sendError(session.ws,'消息未保存，请稍后重试。','chat');
+  }
+  session.nextChat=at+800;
+  for(const q of players.values())if((p.room||'world')===(q.room||'world')&&!club.blocked(p.identityId,q.identityId))
+    send(q.ws,{type:'chat',from:p.identityId,name:p.name,text,kind});
+  if(text.includes('生日快乐')){
+    for(const q of players.values()){
+      if(q===p||!q.muscleSuit||q.hall||(q.room||'world')!==(p.room||'world'))continue;
+      if(Math.hypot(q.x-p.x,q.z-p.z)>12||at<(q.nextMuscleReplyAt||0))continue;
+      q.nextMuscleReplyAt=at+5000;
+      for(const r of players.values())if((r.room||'world')===(p.room||'world')&&!club.blocked(q.identityId,r.identityId))
+        send(r.ws,{type:'chat',from:q.identityId,name:q.name,text:'同乐同乐！',kind:'special'});
+    }
+  }
+  if(text.replace(/\s/g,'').includes('生日快乐'))celebrate(p,at);
+}
+function handleMessage(session, msg) {
+  if (!msg || typeof msg !== 'object') return;
+  const type = String(msg.type || '');
+  try {
+    if (type === 'hello') return handleHello(session, msg);
+    if (!session.authenticated) { sendError(session.ws, '连接还没有完成登录。', 'auth'); return; }
+    if (type === 'quizAnswer') return handleQuizAnswer(session, msg);
+    if(session.player && isQuizTarget(session.player) && session.player.quizPending) return;
+    if(session.player && now() < (session.player.stunUntil || 0) && !['chat','club','getRecoveryCode'].includes(type)) return;
+    if(session.player && now() < (session.player.sleepUntil || 0) && !['chat','club','getRecoveryCode'].includes(type)) return;
+    if(type==='club')return club.handle(session.player,msg);
+    if(type==='ride')return ride(session.player,msg);
+    if(cars.some(c=>c.driver===session.identityId)&&!['move','chat','getRecoveryCode','leaderboard'].includes(type))return;
+    if(session.player?.muscleSuit&&!['move','chat','club','getRecoveryCode','special','leaderboard','petAction'].includes(type))return;
+    if(session.player?.hall && !['door','table','move','chat','getRecoveryCode','barDrink','petAction'].includes(type)) return;
+    switch (type) {
+      case 'eat':{
+        const p=session.player;
+        if(!p||p.hp<=0)return;
+        if(p.hp>=p.maxHp)return send(p.ws,{type:'notice',text:'生命已满，烤串留着下次吃。'});
+        const heal=Math.min(30,p.maxHp-p.hp);
+        db.transaction(()=>{
+          if(!stmt.eat.run(p.identityId,p.version).changes)return;
+          p.hp+=heal;saveCharacter(p);
+          sendCombat(p);send(p.ws,{type:'notice',text:`🍢 吃掉烤串，恢复 ${heal} 点生命`});
+        })();
+        return;
+      }
+      case 'getDream':{
+        const p=session.player;
+        if(!p)return;
+        const owned=!!stmt.getDream.get(p.identityId);
+        if(owned && !parseSpecialSkills(p.mySpecials).includes('aforce')) {
+          p.mySpecials=[...new Set([...parseSpecialSkills(p.mySpecials),'aforce'])];
+          saveCharacter(p);
+        }
+        send(p.ws,{type:'dreamState',owned,price:10000});
+        return;
+      }
+      case 'buyDream':{
+        const p=session.player;
+        if(!p||p.hp<=0)return;
+        if(Math.hypot(p.x-13.5,p.z-66)>6)return send(p.ws,{type:'notice',text:'请走到造梦工厂摊位前再购买。'});
+        if(stmt.getDream.get(p.identityId))return send(p.ws,{type:'dreamState',owned:true,price:10000});
+        if(p.gold<10000)return send(p.ws,{type:'notice',text:'金币不够，啊Force教学要 10000 金币。'});
+        p.gold-=10000;
+        stmt.grantDream.run(p.identityId,now());
+        p.mySpecials = [...new Set([...parseSpecialSkills(p.mySpecials), 'aforce'])];
+        saveCharacter(p);
+        sendCombat(p);
+        payDreamSeller(p);
+        send(p.ws,{type:'dreamState',owned:true,price:10000,bought:true});
+        return;
+      }
+      case 'getGear':{
+        const p=session.player;
+        if(!p)return;
+        sendGearState(p);
+        return;
+      }
+      case 'buyGear': return handleGearBuy(session,msg);
+      case 'equipGear': return handleGearEquip(session,msg);
+      case 'getTigerVideos':{
+        const p=session.player;
+        if(!p)return;
+        sendTigerVideos(p);
+        return;
+      }
+      case 'buyTigerVideo':{
+        const p=session.player;
+        if(!p||p.hp<=0)return;
+        if(Math.hypot(p.x+79.5,p.z-2.2)>7.5)return send(p.ws,{type:'notice',text:'请走到后台龙龙跟前再买。'});
+        const prod=PRIVATE_VIDEOS.find(v=>v.id===String(msg.videoId||''));
+        if(!prod)return;
+        const owned=stmt.ownedPrivate.all(p.identityId).some(r=>r.video_id===prod.id);
+        if(owned){
+          sendTigerVideos(p);
+          return send(p.ws,{type:'tigerSealed',videoId:prod.id,text:'对不起，该视频违反有关规定，已被查封。请合法使用互联网。'});
+        }
+        if(p.gold<prod.price)return send(p.ws,{type:'notice',text:'金币不够，胖虎私密视频要 50 金币。'});
+        p.gold-=prod.price;
+        stmt.grantPrivate.run(p.identityId,prod.id,now());
+        saveCharacter(p);
+        sendCombat(p);
+        sendTigerVideos(p,prod.id);
+        send(p.ws,{type:'tigerSealed',videoId:prod.id,text:'对不起，该视频违反有关规定，已被查封。请合法使用互联网。'});
+        return;
+      }
+      case 'door': return handleDoor(session,msg);
+      case 'askLetter': return handleAskLetter(session,msg);
+      case 'exchangeInvite': return handleExchangeInvite(session);
+      case 'questInteract': return handleQuestInteract(session, msg);
+      case 'getCoinTrader': return handleGetCoinTrader(session);
+      case 'coinTrade': return handleCoinTrade(session, msg);
+      case 'table': return handleTable(session.player);
+      case 'createCharacter': return handleCreateCharacter(session, msg);
+      case 'move': return handleMove(session, msg);
+      case 'cast': return handleCast(session, msg);
+      case 'sweep': return handleSweep(session);
+      case 'special': return handleSpecial(session, msg);
+      case 'leaderboard': return handleLeaderboard(session);
+      case 'petAction': return handlePetAction(session, msg);
+      case 'barDrink': return handleBarDrink(session);
+      case 'skill':
+        return classSkill(session.player,msg);
+      case 'spiritMode': {
+        const sp=spirits.get(session.identityId);
+        if(sp && ['attack','follow','stop'].includes(msg.mode)) sp.mode=msg.mode;
+        return;
+      }
+      case 'chat': return handleChat(session,msg);
+      case 'hitClaim': return handleHitClaim(session, msg);
+      case 'buy': return handleBuy(session, msg);
+      case 'equip': return handleEquip(session, msg);
+      case 'pickup': return handlePickup(session, msg);
+      case 'potion': return handlePotion(session);
+      case 'awaken': return handleAwaken(session);
+      case 'getRecoveryCode': return handleRecoveryCode(session);
+      default: return;
+    }
+  } catch (err) {
+    console.error('[ws] handler error', err && err.stack || err);
+    sendError(session.ws, '服务器处理请求时出错。', 'server');
+  }
+}
+function snapshotPlayer(p, at) {
+  return {
+    id: p.identityId,
+    name: p.name,
+    color: colorToCss(p.color),
+    classId: p.classId,
+    x: p.x, y: p.y, z: p.z, rot: p.rot,
+    moving: !!p.moving,
+    hp: Math.max(0, Math.ceil(p.hp)),
+    maxHp: p.maxHp,
+    level: p.level || 1,
+    robeId: p.robeId || '',
+    hatId: p.hatId || '',
+    wandId: p.wandId || '',
+    dead: p.state === 'dead',
+    weaponId: p.weaponId,
+    gender: p.gender === 'female' ? 'female' : 'male',
+    stunned: at < (p.stunUntil || 0),
+    asleep: at < (p.sleepUntil || 0),
+    vuln: at < (p.vulnerableUntil || 0),
+    muscleSuit: !!p.muscleSuit,
+    pet: p.pets?.active && p.pets.pets[p.pets.active]?.n ? p.pets.active : '',
+  };
+}
+function sendSnapshots() {
+  const at = now();
+  prunePendingCasts(at);
+  // 空间哈希先把玩家分桶，避免稀疏分布时每位玩家都扫描全体玩家。
+  // 桶宽等于可见距离，因此只需检查自身及相邻 8 个桶，再做精确圆形距离过滤。
+  const buckets = new Map();
+  const bucketOf = p => ({
+    x: Math.floor(p.x / NEARBY_RANGE),
+    z: Math.floor(p.z / NEARBY_RANGE),
+  });
+  for (const q of players.values()) {
+    const { x, z } = bucketOf(q);
+    const key = `${x},${z}`;
+    let bucket = buckets.get(key);
+    if (!bucket) buckets.set(key, bucket = []);
+    bucket.push(q);
+  }
+  for (const p of players.values()) {
+    if (!p.ws) continue;
+    const list = [];
+    const { x: bx, z: bz } = bucketOf(p);
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oz = -1; oz <= 1; oz++) {
+        const bucket = buckets.get(`${bx + ox},${bz + oz}`);
+        if (!bucket) continue;
+        for (const q of bucket) {
+          if ((p.room||'world') !== (q.room||'world') || q.identityId === p.identityId) continue;
+          if (Math.hypot(p.x - q.x, p.z - q.z) > NEARBY_RANGE) continue;
+          if(at<q.hiddenUntil)continue;
+          const state=snapshotPlayer(q,at);
+          if(p.voice && q.voice && club.near(p,q))state.voice=true;
+          list.push(state);
+          if(q.mirror?.until>at)list.push({...state,id:'mirror-'+state.id,x:q.mirror.x,z:q.mirror.z,y:0,voice:false,moving:false});
+        }
+      }
+    }
+    send(p.ws, { type: 'snapshot', players: list, online: players.size, car:p.hall?undefined:publicCar(car),cars:p.hall?undefined:cars.map(publicCar),hall:!!p.hall, room:p.room||'world', serverTime: at });
+  }
+}
+// 死亡只掉金币；到点回出生点复活，保留原角色。
+function reviveCharacter(ch) {
+  const at = now();
+  ch.state = 'alive';
+  ch.hp = ch.maxHp;
+  // 金币在死亡瞬间已经清空并掉落，这里不再清零；否则倒地期间补发的金币会被复活逻辑吞掉。
+  // 奥莱内死亡（医院复活点）：在奥莱医院门口复活；其他地方仍在出生点。
+  if (inMall(ch.x, ch.z)) {
+    ch.x = HOSPITAL.spawn.x; ch.z = HOSPITAL.spawn.z; ch.rot = HOSPITAL.spawn.rot;
+  } else {
+    ch.x = 0; ch.z = 28; ch.rot = Math.PI;
+  }
+  ch.y = 0;
+  ch.deadUntil = 0;
+  ch.vulnerableUntil = 0;
+  ch.slowUntil = 0;
+  ch.stunUntil = 0;
+  ch.sleepUntil = 0;
+  ch.shieldUntil = at + 30000;
+  ch.updatedAt = at;
+  return ch;
+}
+function checkDeaths() {
+  const at = now();
+  for (const p of [...players.values()]) {
+    if (p.state === 'dead' && at >= p.deadUntil) {
+      reviveCharacter(p);
+      p.moving = false;
+      saveCharacter(p);
+      sendCombat(p);
+      send(p.ws, { type: 'respawn', x: p.x, z: p.z, hp: p.hp, shieldUntil: p.shieldUntil });
+    }
+  }
+}
+
+const club=require('./club')({db,players,send,broadcast,stmt,saveCharacter});
+const manage=require('./admin')({db,players,send,keyFile:DB_PATH===':memory:'?null:DB_PATH+'.admin-key'});
+// 祭坛 AI 之神：密钥只从服务器环境/run/oracle.env 读取，浏览器拿不到。
+function loadEnvFile(file) {
+  try {
+    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    }
+  } catch {}
+}
+loadEnvFile(path.join(ROOT, 'run', 'oracle.env'));
+const identityFromToken = token => {
+  const t = String(token || '').trim().slice(0, 512);
+  if (!t) return null;
+  return stmt.identityByToken.get(hashValue(t)) || null;
+};
+const characterNameOf = identityId => {
+  const row = stmt.getCharacter.get(identityId);
+  return row ? row.name : null;
+};
+const oracle = require('./oracle')({
+  db, now, identityFromToken, characterNameOf,
+  accountOfIdentity: id => stmt.accountByIdentity.get(id) || null,
+  anonDaily: Number(process.env.ORACLE_ANON_DAILY || 12),
+  boundDaily: Number(process.env.ORACLE_BOUND_DAILY || 120),
+  globalDaily: Number(process.env.ORACLE_GLOBAL_DAILY || 2000),
+  apiKey: process.env.OPENROUTER_API_KEY || '',
+  model: process.env.OPENROUTER_MODEL || 'openrouter/free',
+  referer: process.env.PUBLIC_URL || 'http://198.44.7.20:8000/',
+});
+function identityFromAuth(body) {
+  const at = now();
+  const accountToken = String(body?.accountToken || '').trim().slice(0, 256);
+  if (accountToken) {
+    const acc = stmt.accountBySession.get(hashValue(accountToken));
+    if (acc && at - (acc.last_login_at || 0) > 30 * 86400000) {
+      stmt.clearAccountSession.run(acc.identity_id);
+    } else if (acc) {
+      const identity = stmt.identityById.get(acc.identity_id);
+      if (identity) {
+        stmt.touchIdentity.run(at, identity.id);
+        stmt.updateAccountSession.run(hashValue(accountToken), at, acc.identity_id);
+        return identity;
+      }
+    }
+  }
+  const token = String(body?.token || '').trim().slice(0, 512);
+  if (!token) return null;
+  return stmt.identityByToken.get(hashValue(token)) || null;
+}
+function replyJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+function readJsonBody(req, limit = 4096) {
+  return new Promise((resolve, reject) => {
+    let size = 0, done = false;
+    const chunks = [];
+    req.on('data', c => {
+      if (done) return;
+      size += c.length;
+      if (size > limit) { done = true; reject(Object.assign(new Error('too large'), { status: 413 })); req.resume(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      if (done) return;
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString() || '{}')); }
+      catch { reject(Object.assign(new Error('bad json'), { status: 400 })); }
+    });
+    req.on('error', reject);
+  });
+}
+const STATIC_FILES = {
+  '/admin':'admin.html',
+  '/club.js':'club.js',
+  '/': 'index.html',
+  '/index.html': 'index.html',
+  '/preview.png': 'preview.png',
+  '/three.module.js': 'node_modules/three/build/three.module.js',
+  '/art.js': 'art.js',
+  '/bacon-magic.png': 'bacon-magic.png',
+  '/bicycle-logo.png': 'media/bicycle-logo.png',
+  '/walking-coin.jpg': 'media/coins/walking-liberty-obverse.jpg',
+  '/morgan-coin.jpg': 'media/coins/morgan-obverse.jpg',
+  '/dream-video.mp4': 'media/dream-force.mp4',
+};
+for (const s of ['S', 'H', 'C', 'D']) {
+  for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']) STATIC_FILES[`/cardspirit/sprites/${s}${r}.png`] = `media/cardspirit/sprites/${s}${r}.png`;
+  STATIC_FILES[`/cardspirit/sprites/${s}-back.png`] = `media/cardspirit/sprites/${s}-back.png`;
+}
+STATIC_FILES['/cardspirit/box.webp'] = 'media/cardspirit/box.webp';
+STATIC_FILES['/cardspirit/tuck-preview.png'] = 'media/cardspirit/tuck-preview.png';
+STATIC_FILES['/cardspirit/red-tuck.glb'] = 'media/cardspirit/red-tuck.glb';
+STATIC_FILES['/vendor/three/examples/jsm/loaders/GLTFLoader.js'] = 'vendor/three/examples/jsm/loaders/GLTFLoader.js';
+STATIC_FILES['/vendor/three/examples/jsm/utils/BufferGeometryUtils.js'] = 'vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
+for (const f of ['card-mysteries.txt', 'modern-magic.txt', 'magicians-own-book.txt', 'hoffmann-tricks-with-cards.txt', 'erdnase-artifice-ruse-and-subterfuge.txt', 'downs-art-of-magic.txt', 'robert-houdin-memoirs.txt', 'hanky-panky.txt', 'indian-conjuring.txt'])
+  STATIC_FILES[`/library/${f}`] = `media/library/${f}`;
+const server = http.createServer((req, res) => {
+  try {
+    const url = new URL(req.url || '/', 'http://localhost');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), microphone=(self)');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:");
+    if(url.pathname==='/manage')return manage(req,res,url);
+    if(url.pathname==='/api/dream/ticket'){
+      if(req.method!=='POST')return replyJson(res,405,{error:'只接受 POST'});
+      readJsonBody(req,4096).then(body=>{
+        const identity=identityFromAuth(body);
+        if(!identity)return replyJson(res,401,{error:'身份已失效，请刷新页面后重试'});
+        if(!stmt.getDream.get(identity.id))return replyJson(res,403,{error:'还没有购买啊Force教学。'});
+        return replyJson(res,200,{ticket:signDreamTicket(identity.id),expiresIn:Math.floor(DREAM_TICKET_TTL_MS/1000)});
+      }).catch(err=>replyJson(res,err.status||400,{error:err.status===413?'请求太大':'请求格式不对'}));
+      return;
+    }
+    if(url.pathname.startsWith('/api/oracle/'))return oracle(req,res,url);
+    if(url.pathname==='/api/account/login'||url.pathname==='/api/account/bind'||url.pathname==='/api/account/logout'){
+      const reply=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(obj));};
+      if(req.method!=='POST'){reply(405,{error:'只接受 POST'});return;}
+      if(httpRateLimited('acct:'+clientIp(req),120,60000))return reply(429,{error:'操作太频繁，稍等一会儿再试。'});
+      const chunks=[];let size=0;
+      req.on('data',c=>{size+=c.length;if(size>4096)req.destroy();else chunks.push(c);});
+      req.on('end',()=>{
+        try{
+          let body;
+          try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{return reply(400,{error:'请求格式不对。'});}
+          const username=String(body.username||'').trim().slice(0,32);
+          const password=String(body.password||'').slice(0,128);
+          if(url.pathname.endsWith('/logout')){
+            const tok=String(body.accountToken||'').trim().slice(0,256);
+            let cleared=false, identityId=null;
+            if(tok){ const acc=stmt.accountBySession.get(hashValue(tok)); if(acc){ identityId=acc.identity_id; stmt.clearAccountSession.run(identityId); cleared=true; } }
+            if(!cleared){
+              const dt=String(body.deviceToken||'').trim().slice(0,512);
+              const ide=dt?stmt.identityByToken.get(hashValue(dt)):null;
+              if(ide && stmt.accountByIdentity.get(ide.id)){ identityId=ide.id; stmt.clearAccountSession.run(ide.id); }
+            }
+            reply(200,{ok:true});
+            if(identityId)closeIdentitySessions(identityId);
+            return;
+          }
+          if(url.pathname.endsWith('/login')){
+            const ip=req.socket.remoteAddress||'';
+            const uname=username.toLowerCase();
+            const rec=loginFails.get(uname);
+            if(rec && now()<rec.until) return reply(429,{error:'这个账号试错太多次了，稍等一会儿再试。'});
+            if(accountRateLimited(ip+':'+uname))return reply(429,{error:'试太多次了，稍等一分钟再试。'});
+            const acc=username?stmt.accountByName.get(username):null;
+            if(!acc||!verifyPassword(password,acc.password_hash)){
+              const fails=(rec?.count||0)+1;
+              const lockMs=fails>=5?Math.min(15*60000, 60000*(2**Math.min(4,fails-5))):0;
+              loginFails.set(uname,{count:fails,until:now()+lockMs});
+              if(loginFails.size>10000)loginFails.clear();
+              return reply(401,{error:'用户名或密码不对。'});
+            }
+            loginFails.delete(uname);
+            const token=crypto.randomBytes(32).toString('hex');
+            stmt.updateAccountSession.run(hashValue(token),now(),acc.identity_id);
+            return reply(200,{token,username:acc.username});
+          }
+          const deviceToken=String(body.deviceToken||'').trim().slice(0,512);
+          if(!username||!password)return reply(400,{error:'用户名和密码都填上，随便输也行。'});
+          const identity=deviceToken?stmt.identityByToken.get(hashValue(deviceToken)):null;
+          if(!identity)return reply(401,{error:'当前身份已失效，请刷新页面再试。'});
+          const taken=stmt.accountByName.get(username);
+          if(taken&&taken.identity_id!==identity.id)return reply(409,{error:'这个用户名已被占用，换一个试试。'});
+          const mine=stmt.accountByIdentity.get(identity.id);
+          if(mine&&mine.username.toLowerCase()!==username.toLowerCase())
+            return reply(409,{error:'这个角色已绑定用户名 '+mine.username+'。'});
+          const token=crypto.randomBytes(32).toString('hex');
+          const at=now();
+          if(taken)stmt.updateAccountPassword.run(hashPassword(password),hashValue(token),at,identity.id);
+          else stmt.insertAccount.run(identity.id,username,hashPassword(password),hashValue(token),at,at);
+          return reply(200,{token,username});
+        }catch(err){
+          console.error('[account]',err&&err.message||err);
+          return reply(500,{error:'服务器忙，稍后再试。'});
+        }
+      });
+      return;
+    }
+    if (url.pathname === '/health') {
+      const body = JSON.stringify({ ok: true, pid: process.pid, dbPath: DB_PATH, players: players.size, pickups: pickups.size, uptimeMs: now() - startedAt });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(body);
+      return;
+    }
+    let file = STATIC_FILES[url.pathname];
+    if (!file || req.method !== 'GET') {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+      return;
+    }
+    if (url.pathname === '/dream-video.mp4') {
+      const identityId = verifyDreamTicket(url.searchParams.get('ticket'));
+      if (!identityId || !stmt.identityById.get(identityId) || !stmt.getDream.get(identityId)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('需要先购买啊Force教学。');
+        return;
+      }
+    }
+    const full = path.join(ROOT, file);
+    const ext = path.extname(file).toLowerCase();
+    if (ext === '.mp4') {
+      fs.stat(full, (err, st) => {
+        if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Not found'); return; }
+        const m = String(req.headers.range || '').match(/bytes=(\d*)-(\d*)/);
+        let start = 0, end = st.size - 1;
+        if (m) { if (m[1]) start = Number(m[1]); if (m[2]) end = Number(m[2]); }
+        start = Math.max(0, Math.min(start, st.size - 1));
+        end = Math.max(start, Math.min(end, st.size - 1));
+        res.writeHead(206, {
+          'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes',
+          'Content-Range': `bytes ${start}-${end}/${st.size}`,
+          'Content-Length': end - start + 1, 'Cache-Control': 'no-store',
+        });
+        fs.createReadStream(full, { start, end }).pipe(res);
+      });
+      return;
+    }
+    const type = ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.js' ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8';
+    const cache = ['three.module.js','bacon-magic.png','walking-coin.jpg','morgan-coin.jpg'].includes(url.pathname.slice(1)) ? 'public, max-age=86400':'no-store';
+    const acceptsGzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '') && ext !== '.png';
+    res.writeHead(200, {
+      'Content-Type': type,
+      'Cache-Control': cache,
+      ...(acceptsGzip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
+    });
+    const stream = fs.createReadStream(full);
+    stream.on('error', err => {
+      console.error('[static]', err && err.message || err);
+      if (!res.headersSent) res.writeHead(404);
+      res.end();
+    });
+    const output = acceptsGzip ? zlib.createGzip() : res;
+    if (acceptsGzip) output.pipe(res);
+    stream.pipe(output);
+  } catch (err) {
+    console.error('[http]', err && err.stack || err);
+    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Server error');
+  }
+});
+
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
+const heartbeatTimer = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) { ws.terminate(); continue; }
+    ws.isAlive = false;
+    try { ws.ping(); } catch (_) { ws.terminate(); }
+  }
+}, 30000);
+if (heartbeatTimer.unref) heartbeatTimer.unref();
+function closeIdentitySessions(identityId) {
+  for (const ws of wss.clients) {
+    const s = ws._mwSession;
+    if (!s || s.identityId !== identityId) continue;
+    send(ws, { type: 'loggedOut', message: '已退出账号登录。' });
+    try { ws.close(4002, 'logged out'); } catch (_) {}
+    setTimeout(() => { try { ws.terminate(); } catch (_) {} }, 1500).unref?.();
+  }
+}
+wss.on('connection', (ws, req) => {
+  const origin = req?.headers?.origin;
+  if (origin) {
+    let ok = false;
+    try {
+      const u = new URL(origin);
+      const host = String(req.headers.host || '');
+      ok = (u.protocol === 'https:' || u.protocol === 'http:') && u.host === host;
+    } catch (_) {}
+    if (!ok) { try { ws.close(1008, 'origin not allowed'); } catch (_) {} return; }
+  }
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+  const session = { ws, identityId: null, player: null, authenticated: false };
+  ws._mwSession = session;
+  ws.on('message', raw => {
+    const at = now();
+    if (!ws._mwRate || at - ws._mwRate.start >= 1000) ws._mwRate = { start: at, count: 0 };
+    if (++ws._mwRate.count > 120) { ws.close(1008, 'message rate exceeded'); return; }
+    let msg;
+    try { msg = JSON.parse(String(raw)); } catch (_) { sendError(ws, '消息格式不正确。', 'protocol'); return; }
+    handleMessage(session, msg);
+  });
+  ws.on('close', () => {
+    if (session.identityId && sessionsByIdentity.get(session.identityId) === session) {
+      sessionsByIdentity.delete(session.identityId);
+    }
+    deactivateSession(session);
+  });
+  ws.on('error', () => {});
+});
+
+loadPickups();
+function fountainHealTick() {
+  for (const p of players.values()) {
+    if (p.hall || p.state !== 'alive' || p.hp <= 0 || p.hp >= p.maxHp) continue;
+    if (Math.hypot(p.x, p.z) > FOUNTAIN_HEAL_R) continue;
+    const before = Math.ceil(p.hp);
+    p.hp = Math.min(p.maxHp, p.hp + FOUNTAIN_HEAL_PER_SEC * 0.25);
+    if (Math.ceil(p.hp) !== before) sendCombat(p);
+  }
+}
+
+const snapshotTimer = setInterval(sendSnapshots, SNAPSHOT_MS);
+const pickupTimer = setInterval(() => refreshPickups(true), 500);
+const deathTimer = setInterval(() => { checkDeaths(); fountainHealTick(); npcTick(); quizTick(); }, 250);
+for (const t of [snapshotTimer, pickupTimer, deathTimer]) if (t.unref) t.unref();
+
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log('[server] shutting down', signal || '');
+  clearInterval(snapshotTimer);
+  clearInterval(pickupTimer);
+  clearInterval(deathTimer);
+  clearInterval(heartbeatTimer);
+  for (const p of players.values()) saveCharacter(p);
+  for (const client of wss.clients) {
+    try { client.close(1001, 'server shutdown'); } catch (_) {}
+  }
+  setTimeout(()=>{for(const client of wss.clients)client.terminate();},1000).unref();
+  wss.close(() => {
+    server.close(() => {
+      try { db.close(); } catch (_) {}
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 1500).unref();
+  });
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+
+server.listen(PORT, HOST, () => {
+  console.log(`[server] Magic World listening on http://${HOST}:${PORT} db=${DB_PATH}`);
+});

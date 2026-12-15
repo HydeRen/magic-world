@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>魔术世界 · 管理台</title>
+<style>
+body{background:#18132b;color:#efeaff;font:15px/1.7 system-ui;max-width:940px;margin:auto;padding:18px}
+h2,b{color:#ffdb90}input,select,button{font:inherit;padding:6px;margin:3px;border:1px solid #8067ab;border-radius:8px;color:white;background:#30264b;max-width:90%}button{cursor:pointer;background:#604295}section{margin-top:14px;background:#261e3e;padding:14px;border-radius:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+</style>
+<h2>✦ 魔术世界 · 管理台</h2>
+<form id="login"><input id="key" type="password" placeholder="服务器管理密钥" required><button>登录</button></form>
+<div id="statusText"></div>
+<main hidden>
+<section><b>全服公告 / 活动通知</b><form id="publish"><input name="notice" maxlength="100" required placeholder="活动主题、时间和地点"><button>立即发布</button></form><div id="latest"></div></section>
+<section><b>在线位置 · 职业与当前道具</b><pre id="live"></pre>
+<details><summary>近七日活跃与累计停留 · 职业 / 装备分布</summary><pre id="stats"></pre></details></section>
+<section><b>聊天与反馈 · 北京时间</b>
+<form id="filters"><input name="date" type="date"><select name="area"><option value="">全部区域</option><option value="hall">城堡</option><option value="plaza">广场</option><option value="private">私聊</option></select>
+<select name="kind"><option value="">所有类别</option><option value="suggestion">建议</option><option value="idea">想法</option><option value="chat">聊天</option><option value="quick">快捷</option><option value="comment">评论</option></select>
+<input name="term" placeholder="角色或关键词"><button>查询最新</button></form>
+<button id="older">更早 100 条</button><button id="csv">导出本页 CSV</button>
+<pre id="messages"></pre></section>
+<section><b>祭坛 · 魔术之神对话（全服共用一条记忆）</b>
+<pre id="oracle"></pre><button id="oracleCsv">导出祭坛 CSV</button></section></main>
+<script>
+const $=id=>document.getElementById(id);
+let before='',rows=[],timer,query='',seq=0,oracleRows=[];
+const words={plaza:'广场',hall:'城堡',private:'私聊',chat:'聊天',quick:'快捷',idea:'想法',suggestion:'建议',comment:'评论',card:'纸牌',stage:'舞台',mentalist:'心灵',escape:'逃脱',cards:'飞牌',coin:'金币',rings:'连环',vanish:'消失术'};
+async function load(notice){
+  const id=++seq;
+  try{
+    const p=new URLSearchParams(query);p.set('before',before);
+    if(notice)p.set('notice',notice);
+    const r=await fetch('/manage?'+p,{method:notice?'POST':'GET',headers:{Authorization:'Bearer '+$('key').value.trim()}});
+    if(!r.ok)throw Error('请核对管理密钥');
+    const d=await r.json();if(id!==seq)return;
+    document.querySelector('main').hidden=false;
+    $('statusText').textContent=`在线 ${d.live.length} 人 · ${new Date().toLocaleTimeString()} 更新`;
+    $('latest').textContent=d.notice;
+    $('live').textContent=d.live.map(a=>a.map(x=>words[x]||x).join(' · ')).join('\n');
+    $('stats').textContent=d.stats.map(x=>`${x.day} · ${x.people} 人 · ${Math.round(x.seconds/60)} 分钟`).join('\n')+'\n'+d.popular.map(x=>`${words[x.class_id]} / ${words[x.weapon]} ${x.n} 人`).join('\n');
+    rows=d.rows.map(x=>[x.id,x.time,words[x.area],words[x.kind],x.name,x.body]);
+    $('messages').textContent=rows.map(a=>a.join(' · ')).join('\n');
+    oracleRows=(d.oracle||[]).map(x=>[x.id,x.time,x.character_name,words[x.deity]||x.deity,x.role==='user'?'玩家':'神明',x.body]);
+    $('oracle').textContent=oracleRows.map(a=>a.join(' · ')).join('\n');
+    $('older').disabled=rows.length<100;
+  }catch(e){$('statusText').textContent=e.message;document.querySelector('main').hidden=true;clearInterval(timer)}
+}
+$('login').onsubmit=e=>{e.preventDefault();clearInterval(timer);load();timer=setInterval(()=>load(),5000)};
+$('filters').onsubmit=e=>{e.preventDefault();query=new URLSearchParams(new FormData(e.target)).toString();before='';load()};
+$('publish').onsubmit=e=>{e.preventDefault();load(e.target.notice.value)};
+$('older').onclick=()=>{before=rows.at(-1)[0];load()};
+$('csv').onclick=()=>{
+ const a=document.createElement('a');
+ const text=rows.map(r=>r.map(v=>'"'+(/^\s*[=+@-]/.test(v)?"'":'')+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');
+ a.href=URL.createObjectURL(new Blob(['\uFEFF序号,时间,区域,类别,角色,内容\r\n'+text]));a.download='魔术世界反馈.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('oracleCsv').onclick=()=>{
+ const a=document.createElement('a');
+ const text=oracleRows.map(r=>r.map(v=>'"'+(/^\s*[=+@-]/.test(v)?"'":'')+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');
+ a.href=URL.createObjectURL(new Blob(['\uFEFF序号,时间,角色,神祇,身份,内容\r\n'+text]));a.download='魔术世界祭坛.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+</script></html>

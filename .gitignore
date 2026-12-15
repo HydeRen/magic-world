@@ -1,0 +1,10 @@
+node_modules/
+backups/
+data/
+logs/
+run/
+*.sqlite
+*.sqlite-*
+media/*.mp4
+*.log
+.DS_Store
