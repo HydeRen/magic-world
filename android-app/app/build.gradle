@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.bpcc.magicworld'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.bpcc.magicworld'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        // 正式签名：CI 注入 -PbpccKeystore/-PbpccStorePass/-PbpccKeyAlias/-PbpccKeyPass（密钥在 GitHub Secrets，不进仓库）
+        if (project.hasProperty('bpccKeystore')) {
+            bpcc {
+                storeFile file(project.property('bpccKeystore').toString())
+                storePassword project.property('bpccStorePass').toString()
+                keyAlias project.property('bpccKeyAlias').toString()
+                keyPassword project.property('bpccKeyPass').toString()
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig project.hasProperty('bpccKeystore') ? signingConfigs.bpcc : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

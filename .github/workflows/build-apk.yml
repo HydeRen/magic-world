@@ -1,0 +1,67 @@
+name: Build BPCC APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Decode signing keystore (optional)
+        env:
+          BPCC_KEYSTORE_B64: ${{ secrets.BPCC_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$BPCC_KEYSTORE_B64" ]; then
+            echo "$BPCC_KEYSTORE_B64" | base64 -d > android-app/bpcc.jks
+            echo "BPCC_SIGNING=true" >> "$GITHUB_ENV"
+          else
+            echo "No signing secret configured; falling back to debug signing."
+          fi
+
+      - name: Generate wrapper and build release APK
+        working-directory: android-app
+        env:
+          BPCC_STORE_PASS: ${{ secrets.BPCC_STORE_PASS }}
+          BPCC_KEY_PASS: ${{ secrets.BPCC_KEY_PASS }}
+        run: |
+          gradle wrapper --gradle-version 8.9 --distribution-type bin
+          if [ "$BPCC_SIGNING" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon \
+              -PbpccKeystore="$PWD/bpcc.jks" \
+              -PbpccStorePass="$BPCC_STORE_PASS" \
+              -PbpccKeyAlias=bpcc \
+              -PbpccKeyPass="$BPCC_KEY_PASS"
+          else
+            ./gradlew assembleRelease --no-daemon
+          fi
+
+      - name: Verify APK signature and package
+        run: |
+          APK=$(ls android-app/app/build/outputs/apk/release/*.apk | head -1)
+          echo "APK=$APK"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK"
+          "$BT/aapt" dump badging "$APK" | head -12
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bpcc-magic-world-apk
+          path: android-app/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error

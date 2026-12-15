@@ -3646,6 +3646,7 @@ const STATIC_FILES = {
   '/walking-coin.jpg': 'media/coins/walking-liberty-obverse.jpg',
   '/morgan-coin.jpg': 'media/coins/morgan-obverse.jpg',
   '/dream-video.mp4': 'media/dream-force.mp4',
+  '/app.apk': 'app.apk',
 };
 for (const s of ['S', 'H', 'C', 'D']) {
   for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']) STATIC_FILES[`/cardspirit/sprites/${s}${r}.png`] = `media/cardspirit/sprites/${s}${r}.png`;
@@ -3783,9 +3784,9 @@ const server = http.createServer((req, res) => {
       });
       return;
     }
-    const type = ext === '.css' ? 'text/css; charset=utf-8' : ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.js' ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8';
+    const type = ext === '.apk' ? 'application/vnd.android.package-archive' : ext === '.css' ? 'text/css; charset=utf-8' : ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.js' ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8';
     const cache = ['three.module.js','bacon-magic.png','walking-coin.jpg','morgan-coin.jpg'].includes(url.pathname.slice(1)) ? 'public, max-age=86400':'no-store';
-    const acceptsGzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '') && ext !== '.png';
+    const acceptsGzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '') && ext !== '.png' && ext !== '.apk';
     res.writeHead(200, {
       'Content-Type': type,
       'Cache-Control': cache,

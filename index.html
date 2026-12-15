@@ -8682,7 +8682,9 @@ const Multiplayer = {
     }, delay);
   },
   connect(){
-    if(this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
+    if(this.ws && this.ws.readyState === WebSocket.OPEN) return;
+    if(this.ws && this.ws.readyState === WebSocket.CONNECTING && performance.now()-(this._connectAt||0) < 6000) return;
+    if(this.ws && this.ws.readyState === WebSocket.CONNECTING){ try{ this.ws.onopen=this.ws.onclose=this.ws.onerror=this.ws.onmessage=null; this.ws.close(); }catch(e){} this.ws=null; }
     this._replaced = false;
     this.mode = 'connecting';
     this.setStatus('● 正在连接魔术服务器…');
@@ -8695,7 +8697,16 @@ const Multiplayer = {
       return;
     }
     this.ws = ws;
+    this._connectAt = performance.now();
+    const connectWatchdog=setTimeout(()=>{
+      if(this.ws===ws && ws.readyState===WebSocket.CONNECTING){
+        try{ ws.onopen=ws.onclose=ws.onerror=ws.onmessage=null; ws.close(); }catch(e){}
+        if(this.ws===ws)this.ws=null;
+        this.mode='offline'; this._scheduleReconnect();
+      }
+    },6000);
     ws.onopen = () => {
+      clearTimeout(connectWatchdog);
       this._reconnectAttempts = 0;
       this.setStatus('● 已连接服务器，正在登录…');
       this.sendRaw({ type:'hello', quizProtocol:1, token: deviceToken(), ...(accountToken()?{accountToken:accountToken()}:{}) });
