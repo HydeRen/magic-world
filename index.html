@@ -1323,6 +1323,16 @@ function crystalCluster(x, z){
   }
   g.position.set(x,0,z); scene.add(g); addObstacle(x, z, 1.0);
 }
+// 旮旯剧场按内部尺寸（18m 宽 × 33.1m 深）在世界上建整栋；以下函数给绿化散布避让使用。
+const THEATER_X=-38, THEATER_Z=42, THEATER_ROT=-1.91, THEATER_W=18, THEATER_D=33.1;
+function theaterLocal(x,z){
+  const c=Math.cos(THEATER_ROT), s=Math.sin(THEATER_ROT), dx=x-THEATER_X, dz=z-THEATER_Z;
+  return [dx*c-dz*s, dx*s+dz*c];
+}
+function inTheaterFootprint(x,z,pad=0){
+  const [lx,lz]=theaterLocal(x,z);
+  return lx>=-THEATER_W/2-pad && lx<=THEATER_W/2+pad && lz>=-pad && lz<=THEATER_D+pad;
+}
 function freeSpot(minR){
   const segDist=(x,z,x1,z1,x2,z2)=>{ const dx=x2-x1,dz=z2-z1; const t=Math.max(0,Math.min(1,((x-x1)*dx+(z-z1)*dz)/((dx*dx+dz*dz)||1))); return Math.hypot(x-(x1+dx*t),z-(z1+dz*t)); };
   for(let tries=0; tries<60; tries++){
@@ -1338,7 +1348,8 @@ function freeSpot(minR){
     if(Math.hypot(x-125, z+125) < 44) continue;               // 避开东北边角祭坛与洼地环坡
     if(Math.abs(x)<32 && z<-44) continue;                     // 避开城堡山丘
     if(x>28 && x<70 && Math.abs(z)<10) continue;              // 避开祭坛入口视线
-    if(Math.hypot(x+38, z-42) < 26) continue;                 // 避开旮旯剧场用地（放大后连周边一起避开）
+    if(Math.hypot(x+38, z-42) < 26) continue;                 // 避开旮旯剧场前广场
+    if(inTheaterFootprint(x,z,2.5)) continue;                  // 避开扩建后的整栋剧场占地
     if(Math.hypot(x-44, z+34) < 17) continue;                 // 避开 MCE 营地
     if(Math.abs(z) < 3.4) continue;                            // 避开东西大道
     if(segDist(x,z,38,58,118,90) < 5) continue;                // 避开去菜市场大路
@@ -2530,6 +2541,7 @@ lantern(-6.8, -12, true); lantern(6.8, -26, true); lantern(-6.8, -40, false); la
       if (Math.abs(x) < 32 && z < -44) continue;
       if (Math.hypot(x - 125, z + 125) < 43) continue;
       if (Math.hypot(x + 64, z) < 15) continue;
+      if (inTheaterFootprint(x,z,2)) continue;
       if (x > 28 && x < 70 && Math.abs(z) < 10) continue;
       pos[made * 3] = x; pos[made * 3 + 1] = terrainHeight(x, z) + .32; pos[made * 3 + 2] = z;
       const c = cols[made % cols.length]; col[made * 3] = c.r; col[made * 3 + 1] = c.g; col[made * 3 + 2] = c.b;
@@ -3926,23 +3938,34 @@ function makeTheater(){
     const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z);
     m.castShadow=m.receiveShadow=true; parent.add(m); return m;
   };
-  const W=16, H=7.2;
+  const W=18, H=6.1, D=33.1, HW=W/2;   // 与内部大厅真实尺寸一致
   // 前广场铺地 + 红毯
-  add(new THREE.BoxGeometry(17,.12,7),new THREE.MeshLambertMaterial({color:0xb9b1a2}),0,.06,-3.5);
+  add(new THREE.BoxGeometry(18.5,.12,7),new THREE.MeshLambertMaterial({color:0xb9b1a2}),0,.06,-3.5);
   const carpet=new THREE.Mesh(new THREE.BoxGeometry(2.6,.05,6.4),new THREE.MeshLambertMaterial({color:0x6e1620}));
   carpet.position.set(0,.13,-3.2); carpet.receiveShadow=true; g.add(carpet);
   for(const sx of [-1.35,1.35]){
     const edge=new THREE.Mesh(new THREE.BoxGeometry(.09,.02,6.4),brassMat);
     edge.position.set(sx,.17,-3.2); g.add(edge);
   }
-  // 主体：正面木墙 + 石基 + 侧墙 + 屋顶
-  add(new THREE.BoxGeometry(W,H,4.6),woodMat,0,H/2,2.3);
-  add(new THREE.BoxGeometry(W+.3,.7,4.9),std(0x8f8577),0,.35,2.3);
-  add(new THREE.BoxGeometry(W+.4,.34,4.9),std(0xd8d0c0),0,H+.1,2.3);
-  add(new THREE.BoxGeometry(W+.2,.18,4.7),std(0x14151a),0,H+.36,2.3);
+  // 主体整栋：与内部 18m×33.1m×6.1m 一致（不是薄门脸）
+  add(new THREE.BoxGeometry(W,H,D),woodMat,0,H/2,D/2);
+  add(new THREE.BoxGeometry(W+.3,.7,D+.3),std(0x8f8577),0,.35,D/2);
+  add(new THREE.BoxGeometry(W+.4,.34,D+.3),std(0xd8d0c0),0,H+.1,D/2);
+  add(new THREE.BoxGeometry(W+.2,.18,D+.2),std(0x14151a),0,H+.36,D/2);
   // 正面檐口与壁柱
   add(new THREE.BoxGeometry(W+.5,.5,.5),std(0x2a1c12),0,H-.32,-.1);
-  for(const px of [-7.7,-2.7,2.7,7.7]) add(new THREE.BoxGeometry(.42,H-.6,.24),std(0x2a1c12),px,(H-.6)/2+.3,-.08);
+  for(const px of [-HW+.35,-2.7,2.7,HW-.35]) add(new THREE.BoxGeometry(.42,H-.6,.24),std(0x2a1c12),px,(H-.6)/2+.3,-.08);
+  // 两侧墙面：壁柱 + 一排高窗，让 33 米长的侧立面不空白
+  for(const sx of [-1,1]){
+    for(let z=4.2;z<D-1;z+=5.5) add(new THREE.BoxGeometry(.26,H-.9,.42),std(0x2a1c12),sx*(HW+.03),(H-.9)/2+.3,z);
+    for(let z=6.9;z<D-2.5;z+=5.5){
+      add(new THREE.BoxGeometry(.12,1.3,1.95),std(0x2a1c12),sx*(HW+.07),3.0,z);
+      const win=new THREE.Mesh(new THREE.PlaneGeometry(1.6,1.02),new THREE.MeshBasicMaterial({color:0x28384d,toneMapped:false}));
+      win.rotation.y=sx>0?Math.PI/2:-Math.PI/2; win.position.set(sx*(HW+.135),3.0,z); g.add(win);
+    }
+  }
+  // 后墙檐口与后台门线
+  add(new THREE.BoxGeometry(W+.5,.42,.34),std(0x2a1c12),0,H-.3,D+.04);
   // 山墙楣 + 圆形 LOGO 徽章
   {
     const shape=new THREE.Shape();
@@ -3986,8 +4009,8 @@ function makeTheater(){
   }
   // 霓虹横招（山墙下）
   const neon=new THREE.Mesh(new THREE.PlaneGeometry(5.6,1.0),new THREE.MeshBasicMaterial({map:theaterNeonTex,toneMapped:false}));
-  neon.rotation.y=Math.PI; neon.position.set(0,6.05,-.22); g.add(neon);
-  add(new THREE.BoxGeometry(5.75,1.12,.18),std(0x14151a),0,6.05,-.1);
+  neon.rotation.y=Math.PI; neon.position.set(0,H-1.15,-.22); g.add(neon);
+  add(new THREE.BoxGeometry(5.75,1.12,.18),std(0x14151a),0,H-1.15,-.1);
   // 海报灯箱（左右对称，金框）
   for(const sx of [-1,1]){
     add(new THREE.BoxGeometry(2.06,2.66,.16),brassMat,sx*4.6,1.95,-.16);
@@ -4049,29 +4072,28 @@ function makeTheater(){
       return t;
     })();
     const bx=W/2+.95;
-    add(new THREE.BoxGeometry(1.5,.12,.12),OM.metal,bx-.6,6.45,-.9);
-    add(new THREE.BoxGeometry(1.5,.12,.12),OM.metal,bx-.6,3.55,-.9);
-    add(new THREE.BoxGeometry(.34,3.1,1.6),std(0x14151a),bx,5.0,-.9);
+    add(new THREE.BoxGeometry(1.5,.12,.12),OM.metal,bx-.6,H-.55,-.9);
+    add(new THREE.BoxGeometry(1.5,.12,.12),OM.metal,bx-.6,3.35,-.9);
+    add(new THREE.BoxGeometry(.34,3.0,1.6),std(0x14151a),bx,4.45,-.9);
     for(const s of [-1,1]){
-      const face=new THREE.Mesh(new THREE.PlaneGeometry(1.5,2.95),new THREE.MeshBasicMaterial({map:bladeTex,toneMapped:false}));
+      const face=new THREE.Mesh(new THREE.PlaneGeometry(1.5,2.8),new THREE.MeshBasicMaterial({map:bladeTex,toneMapped:false}));
       face.rotation.y=s>0?Math.PI/2:-Math.PI/2;
-      face.position.set(bx+s*.19,5.0,-.9); g.add(face);
+      face.position.set(bx+s*.19,4.45,-.9); g.add(face);
     }
   }
   // 门口地圈
   const doorRing=new THREE.Mesh(new THREE.RingGeometry(1.7,2.15,40),
     new THREE.MeshBasicMaterial({color:0xffd76a,transparent:true,opacity:.65,side:THREE.DoubleSide}));
   doorRing.rotation.x=-Math.PI/2; doorRing.position.set(0,.15,-1.5); g.add(doorRing);
-  // 碰撞：主体两侧留正门，售票亭与系绳柱
+  // 碰撞：整栋 18×33.1 米矩形用重叠圆覆盖（门口地圈在正面外侧，不挡进门交互），再加售票亭与系绳柱
   const c=Math.cos(g.rotation.y), sn=Math.sin(g.rotation.y);
   const toWorld=(lx,lz)=>[g.position.x+lx*c+lz*sn, g.position.z-lx*sn+lz*c];
-  for(const [lx,lz,r] of [[-5.4,1.6,3.6],[5.4,1.6,3.6],[3.1,-2.5,1.25],[-5,-3.4,.8],[5,-3.4,.8]]){
+  for(const [lx,lz,r] of [[3.1,-2.5,1.25],[-5,-3.4,.8],[5,-3.4,.8]]){
     const [wx,wz]=toWorld(lx,lz); addObstacle(wx,wz,r,9);
   }
-  // 补齐四周：正面留中间门路，两侧与背面全封
-  for(let lx=-7.6;lx<=7.7;lx+=2.2){ if(Math.abs(lx)<1.9) continue; const [wx,wz]=toWorld(lx,0.9); addObstacle(wx,wz,1.7,9); }
-  for(const sx of [-1,1]) for(let lz=2.6;lz<=4.5;lz+=1.9){ const [wx,wz]=toWorld(sx*7.8,lz); addObstacle(wx,wz,1.7,9); }
-  for(let lx=-7.6;lx<=7.7;lx+=2.2){ const [wx,wz]=toWorld(lx,4.5); addObstacle(wx,wz,1.7,9); }
+  for(let lx=-HW+.6;lx<=HW-.55;lx+=2.4) for(let lz=.8;lz<=D;lz+=2.4){
+    const [wx,wz]=toWorld(lx,lz); addObstacle(wx,wz,1.7,9);
+  }
 }
 
 const hall=makeHall();
