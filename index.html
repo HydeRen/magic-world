@@ -894,6 +894,7 @@
   <div id="whoClass"><span id="whoDot"></span><span id="whoClassText">—</span></div>
   <div id="whoLevel">等级 1 · 0/15 经验</div>
   <div id="whoInvite">📨 推荐信 0/2</div>
+  <div class="multiRow" style="margin-top:6px"><button id="btnBody" type="button">切换形象：经典魔术师</button></div>
   <div id="netStatus">● 正在进入魔术世界…</div>
   <div id="roomInfo">🌍 所有人都在同一个世界，打开链接自动汇合</div>
   <div id="soundControls">
@@ -959,6 +960,11 @@
     <div class="genderPick" id="createGenders">
       <button type="button" data-gender="male">男</button>
       <button type="button" data-gender="female">女</button>
+    </div>
+    <label>形象体型</label>
+    <div class="genderPick" id="createBodies">
+      <button type="button" data-body="wizard">经典魔术师</button>
+      <button type="button" data-body="doll">Q版娃娃</button>
     </div>
     <label>法袍颜色</label>
     <div class="swatches big" id="createSwatches"></div>
@@ -4506,6 +4512,7 @@ let identity = null; // 服务器存档返回的 {name, color, classId}，死亡
 let pendingColor = ROBE_COLORS[0];
 let pendingClass = 'card';
 let pendingGender = 'male';
+let pendingBody = 'wizard';
 let playerName = '小巫师';
 let sessionStatus = 'connecting'; // connecting | need_create | alive | dead
 let creatingCharacter = false;
@@ -4546,6 +4553,12 @@ document.getElementById('btnLogoutAccount')?.addEventListener('click',async()=>{
   location.reload();
 });
 document.getElementById('btnCreateAccountSwitch')?.addEventListener('click',()=>openAccountDialog());
+document.getElementById('btnBody')?.addEventListener('click',()=>{
+  if(!identity || sessionStatus !== 'alive') return;
+  const next = identity.body === 'doll' ? 'wizard' : 'doll';
+  Multiplayer.sendEvent({type:'setBody', body:next});
+  showToast('正在切换形象：' + bodyLabel(next) + '…');
+});
 // 只在本次页面打开期间跳过提醒；刷新/重新登录后会再次提醒，直到绑定账号为止。
 let accountReminderDismissed=false;
 try{ sessionStorage.removeItem('mw-account-dismissed'); }catch{}
@@ -4621,7 +4634,8 @@ function applyServerCharacter(ch, opts = {}){
     closet.update([]);
     if(bagDialog.open||clothShop.open)Multiplayer.sendEvent({type:'getGear'});
   }
-  identity = { name: ch.name, color: ch.color, classId: ch.classId, gender: ch.gender === 'female' ? 'female' : 'male', mySpecials: ch.mySpecials || [] };
+  identity = { name: ch.name, color: ch.color, classId: ch.classId, gender: ch.gender === 'female' ? 'female' : 'male', body: ch.body === 'doll' ? 'doll' : 'wizard', mySpecials: ch.mySpecials || [] };
+  syncBodyButton();
   pendingColor = ch.color;
   pendingClass = ch.classId;
   combat.hp = ch.hp;
@@ -4667,7 +4681,7 @@ function applyServerCharacter(ch, opts = {}){
   }
   player.body.rotation.x = combat.dead ? -1.45 : 0;
   applyIdentityToPlayer();
-  applyGearVisual(player, { classId: ch.classId, gender:identity.gender, robeId: ch.robeId || '', hatId: ch.hatId || '', wandId: ch.wandId || '', robeColor: ch.color });
+  applyGearVisual(player, { classId: ch.classId, gender:identity.gender, body:identity.body, robeId: ch.robeId || '', hatId: ch.hatId || '', wandId: ch.wandId || '', robeColor: ch.color });
   updateCombatHUD(); renderShop();
   if(bagDialog?.open) renderBag();
   if(clothShop.open)renderGearList();
@@ -4699,6 +4713,11 @@ function renderClassCards(){
     b.classList.toggle('selected', b.dataset.gender === pendingGender);
     b.onclick = ()=>{ pendingGender = b.dataset.gender; renderClassCards(); };
   });
+  const bp = document.getElementById('createBodies');
+  if(bp) bp.querySelectorAll('[data-body]').forEach(b=>{
+    b.classList.toggle('selected', b.dataset.body === pendingBody);
+    b.onclick = ()=>{ pendingBody = b.dataset.body; renderClassCards(); };
+  });
   const sw = document.getElementById('createSwatches');
   sw.innerHTML = '';
   ROBE_COLORS.forEach(c=>{
@@ -4713,7 +4732,13 @@ function renderClassCards(){
     sw.appendChild(b);
   });
 }
+function bodyLabel(b){ return b === 'doll' ? 'Q版娃娃' : '经典魔术师'; }
+function syncBodyButton(){
+  const b = document.getElementById('btnBody');
+  if(b) b.textContent = '切换形象：' + bodyLabel(identity?.body);
+}
 function applyIdentityToPlayer(){
+  syncBodyButton();
   outfit(player,identity.classId,identity.gender);
   if(playerName===identity.name && player.baseColor===identity.color &&
     document.getElementById('whoClassText').textContent.includes(myClass().name)) return;
@@ -4755,6 +4780,7 @@ function confirmCreation(){
     color: pendingColor,
     classId: pendingClass,
     gender: pendingGender,
+    body: pendingBody,
   });
 }
 function recoverWithCode(){
@@ -6759,7 +6785,9 @@ function updatePlayer(dt, t){
   // 动画: 行走起伏 / 呼吸 / 施法抬手 / 死亡倒下
   player.body.rotation.x = THREE.MathUtils.lerp(player.body.rotation.x, combat.dead ? -1.45 : 0, Math.min(1, dt*7));
   const moving = mag > 0.08 && !blocked;
-  player.body.position.y = moving ? Math.abs(Math.sin(walkPhase))*0.12 : Math.sin(t*2)*0.03;
+  const dollBody = player.bodyType === 'doll';
+  const armBaseZ = dollBody ? .95 : .51;
+  player.body.position.y = moving ? Math.abs(Math.sin(walkPhase))*(dollBody?.07:.12) : Math.sin(t*2)*0.03;
   player.body.rotation.z = moving ? Math.sin(walkPhase)*0.05 : 0;
   const stride=moving?Math.sin(walkPhase):0;
   player.boots[0].position.z=.14+stride*.18;
@@ -6768,13 +6796,13 @@ function updatePlayer(dt, t){
   if(castAnim > 0){
     castAnim -= dt;
     const k = Math.sin((0.45-Math.max(castAnim,0))/0.45*Math.PI);
-    player.arm.rotation.z = .51;
+    player.arm.rotation.z = armBaseZ;
     player.arm.rotation.x = -.91*k;
     player.grip.rotation.x = 1.56*k; // 向前抬手施法 (绕X轴), 法杖朝向身体前方
   } else {
     player.arm.rotation.x = 0;
     player.grip.rotation.x = 0;
-    player.arm.rotation.z = .51 + (moving ? Math.sin(walkPhase)*.074 : Math.sin(t*1.7)*.025);
+    player.arm.rotation.z = armBaseZ + (moving ? Math.sin(walkPhase)*.074 : Math.sin(t*1.7)*.025);
   }
   if(player.aura)player.aura.scale.setScalar(1.18+.09*Math.sin(t*3.2)+(castAnim>0?.35:0));
   player.suitMat?.emissive.setHex(performance.now()<combat.vulnerableUntil?0x5e216f:0);
@@ -8599,7 +8627,7 @@ const Multiplayer = {
       r = { wizard, hpBar, targetPos: wizard.root.position.clone(), targetRot: data.rot || 0,
             moving:false, name:data.name || '', level:data.level || 1, phase: Math.random()*6,
             hp: data.hp ?? 100, maxHp: data.maxHp || 100, deadSync: !!data.dead,
-            classId: data.classId || 'card', barkind:'player', hurtAt:0 };
+            classId: data.classId || 'card', body: data.body === 'doll' ? 'doll' : 'wizard', barkind:'player', hurtAt:0 };
       drawHpBar(r);
       this.remotes.set(id, r);
       this._updateCount();
@@ -8609,8 +8637,10 @@ const Multiplayer = {
     r.targetRot = data.rot || 0;
     r.petCard = data.pet || ''; r.petBond=data.petBond||0; r.petDead = !!data.dead;
     r.moving = !!data.moving;
-    if(data.robeId !== undefined || data.hatId !== undefined || data.wandId !== undefined)
-      applyGearVisual(r.wizard, { gender:data.gender||r.wizard.gender,classId: data.classId || r.classId, robeId: data.robeId || '', hatId: data.hatId || '', wandId: data.wandId || '', robeColor: data.color });
+    if(data.body) r.body = data.body === 'doll' ? 'doll' : 'wizard';
+    if(data.robeId !== undefined || data.hatId !== undefined || data.wandId !== undefined || data.body)
+      applyGearVisual(r.wizard, { gender:data.gender||r.wizard.gender,classId: data.classId || r.classId, robeId: data.robeId || '', hatId: data.hatId || '', wandId: data.wandId || '', robeColor: data.color, body: r.body });
+    r.hpBar.position.y = r.body === 'doll' ? 2.62 : 3.62;
     if(data.hp !== undefined && data.hp !== r.hp){ if(data.hp < r.hp) r.hurtAt = performance.now(); r.hp = data.hp; if(data.maxHp) r.maxHp = data.maxHp; drawHpBar(r); }
     if(data.dead !== undefined) r.deadSync = !!data.dead;
     r.shielded=!!data.shielded;r.ribbon=!!data.ribbon;
@@ -8619,11 +8649,13 @@ const Multiplayer = {
       r.level = data.level;
       r.wizard.root.remove(r.wizard.label); disposeNameSprite(r.wizard.label);
       r.wizard.label = makeNameSprite(`Lv.${data.level} ${r.name || '访客'}`);
+      r.wizard.label.position.y = r.body === 'doll' ? 2.2 : 3.1;
       r.wizard.root.add(r.wizard.label);
     }
     if(data.name && data.name !== r.name){
       r.wizard.root.remove(r.wizard.label); disposeNameSprite(r.wizard.label);
       r.wizard.label = makeNameSprite(`Lv.${r.level || 1} ${data.name}`);
+      r.wizard.label.position.y = r.body === 'doll' ? 2.2 : 3.1;
       r.wizard.root.add(r.wizard.label);
       r.name = data.name;
     }

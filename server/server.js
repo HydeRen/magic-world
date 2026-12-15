@@ -262,7 +262,7 @@ if (!db.pragma('table_info(characters)').some(c=>c.name==='hall')) {
   db.exec('ALTER TABLE characters ADD COLUMN hall INTEGER NOT NULL DEFAULT 0');
 }
 let addedInviteColumn = false;
-for (const [col, def] of [['level', 'INTEGER NOT NULL DEFAULT 1'], ['xp', 'INTEGER NOT NULL DEFAULT 0'], ['discovered_json', "TEXT NOT NULL DEFAULT '[]'"], ['gear_json', "TEXT NOT NULL DEFAULT '{}'"], ['room', "TEXT NOT NULL DEFAULT 'world'"], ['letters_json', "TEXT NOT NULL DEFAULT '[]'"], ['invite', 'INTEGER NOT NULL DEFAULT 0'], ['gender', "TEXT NOT NULL DEFAULT 'male'"], ['stun_until', 'INTEGER NOT NULL DEFAULT 0'], ['special_skill', "TEXT NOT NULL DEFAULT ''"], ['silver_json', "TEXT NOT NULL DEFAULT '{\"walking\":0,\"morgan\":0}'"], ['quest_json', "TEXT NOT NULL DEFAULT '{}'"], ['pets_json', "TEXT NOT NULL DEFAULT '{}'"], ['bpcc_json', "TEXT NOT NULL DEFAULT '{}'"]]) {
+for (const [col, def] of [['level', 'INTEGER NOT NULL DEFAULT 1'], ['xp', 'INTEGER NOT NULL DEFAULT 0'], ['discovered_json', "TEXT NOT NULL DEFAULT '[]'"], ['gear_json', "TEXT NOT NULL DEFAULT '{}'"], ['room', "TEXT NOT NULL DEFAULT 'world'"], ['letters_json', "TEXT NOT NULL DEFAULT '[]'"], ['invite', 'INTEGER NOT NULL DEFAULT 0'], ['gender', "TEXT NOT NULL DEFAULT 'male'"], ['stun_until', 'INTEGER NOT NULL DEFAULT 0'], ['special_skill', "TEXT NOT NULL DEFAULT ''"], ['silver_json', "TEXT NOT NULL DEFAULT '{\"walking\":0,\"morgan\":0}'"], ['quest_json', "TEXT NOT NULL DEFAULT '{}'"], ['pets_json', "TEXT NOT NULL DEFAULT '{}'"], ['bpcc_json', "TEXT NOT NULL DEFAULT '{}'"], ['body', "TEXT NOT NULL DEFAULT 'wizard'"]]) {
   if (!db.pragma('table_info(characters)').some(c => c.name === col)) {
     db.exec(`ALTER TABLE characters ADD COLUMN ${col} ${def}`);
     if (col === 'invite') addedInviteColumn = true;
@@ -341,9 +341,9 @@ const stmt = {
   getCharacter: db.prepare('SELECT * FROM characters WHERE identity_id = ?'),
   upsertCharacter: db.prepare(`
     INSERT INTO characters(identity_id, version, name, color, class_id, hp, max_hp, gold, kills, weapon, owned_json,
-      potions, x, y, z, rot, state, dead_until, death_seq, vulnerable_until, slow_until, shield_until, level, xp, discovered_json, gear_json, room, letters_json, invite, gender, stun_until, special_skill, silver_json, quest_json, pets_json, bpcc_json, updated_at, hall)
+      potions, x, y, z, rot, state, dead_until, death_seq, vulnerable_until, slow_until, shield_until, level, xp, discovered_json, gear_json, room, letters_json, invite, gender, stun_until, special_skill, silver_json, quest_json, pets_json, bpcc_json, body, updated_at, hall)
     VALUES (@identity_id, @version, @name, @color, @class_id, @hp, @max_hp, @gold, @kills, @weapon, @owned_json,
-      @potions, @x, @y, @z, @rot, @state, @dead_until, @death_seq, @vulnerable_until, @slow_until, @shield_until, @level, @xp, @discovered_json, @gear_json, @room, @letters_json, @invite, @gender, @stun_until, @special_skill, @silver_json, @quest_json, @pets_json, @bpcc_json, @updated_at, @hall)
+      @potions, @x, @y, @z, @rot, @state, @dead_until, @death_seq, @vulnerable_until, @slow_until, @shield_until, @level, @xp, @discovered_json, @gear_json, @room, @letters_json, @invite, @gender, @stun_until, @special_skill, @silver_json, @quest_json, @pets_json, @bpcc_json, @body, @updated_at, @hall)
     ON CONFLICT(identity_id) DO UPDATE SET
       version=excluded.version, name=excluded.name, color=excluded.color, class_id=excluded.class_id,
       hp=excluded.hp, max_hp=excluded.max_hp, gold=excluded.gold, kills=excluded.kills, weapon=excluded.weapon,
@@ -351,7 +351,7 @@ const stmt = {
       rot=excluded.rot, state=excluded.state, dead_until=excluded.dead_until, death_seq=excluded.death_seq,
       vulnerable_until=excluded.vulnerable_until, slow_until=excluded.slow_until, shield_until=excluded.shield_until,
       level=excluded.level, xp=excluded.xp, discovered_json=excluded.discovered_json, gear_json=excluded.gear_json,
-      updated_at=excluded.updated_at, room=excluded.room, letters_json=excluded.letters_json, invite=excluded.invite, gender=excluded.gender, stun_until=excluded.stun_until, special_skill=excluded.special_skill, silver_json=excluded.silver_json, quest_json=excluded.quest_json, pets_json=excluded.pets_json, bpcc_json=excluded.bpcc_json, hall=excluded.hall
+      updated_at=excluded.updated_at, room=excluded.room, letters_json=excluded.letters_json, invite=excluded.invite, gender=excluded.gender, stun_until=excluded.stun_until, special_skill=excluded.special_skill, silver_json=excluded.silver_json, quest_json=excluded.quest_json, pets_json=excluded.pets_json, bpcc_json=excluded.bpcc_json, body=excluded.body, hall=excluded.hall
   `),
   allPickups: db.prepare('SELECT * FROM pickups ORDER BY created_at ASC'),
   ambientCount: db.prepare('SELECT COUNT(*) AS n FROM pickups WHERE ambient = 1'),
@@ -697,6 +697,8 @@ function parseGearJson(json) {
     return { gearOwned: owned, robeId: pick(g.robeId, 'robe'), hatId: pick(g.hatId, 'hat'), wandId: pick(g.wandId, 'wand') };
   } catch { return { gearOwned: [], robeId: '', hatId: '', wandId: '' }; }
 }
+const BODY_TYPES = new Set(['wizard', 'doll']);
+function normalizeBody(v) { return BODY_TYPES.has(v) ? v : 'wizard'; }
 function rowToCharacter(row) {
   if (!row) return null;
   const gear = parseGearJson(row.gear_json);
@@ -727,6 +729,7 @@ function rowToCharacter(row) {
     letterFrom: (() => { try { const a = JSON.parse(row.letters_json || '[]'); return Array.isArray(a) ? a.filter(id => ['cards','coin','fan','party-fan','party-mage','camp-fan','camp-f1','camp-f2','camp-healer'].includes(id)) : []; } catch { return []; } })(),
     invite: !!row.invite,
     gender: row.gender === 'female' ? 'female' : 'male',
+    body: normalizeBody(row.body),
     stunUntil: row.stun_until || 0,
     mySpecials: parseSpecialSkills(row.special_skill),
     pets: normalizePets(row.pets_json),
@@ -764,6 +767,7 @@ function characterRow(c) {
     letters_json: JSON.stringify(c.letterFrom || []),
     invite: c.invite ? 1 : 0,
     gender: c.gender === 'female' ? 'female' : 'male',
+    body: normalizeBody(c.body),
     stun_until: c.stunUntil || 0,
     special_skill: parseSpecialSkills(c.mySpecials).join(','),
     silver_json: JSON.stringify(normalizeSilver(c.silver)),
@@ -817,6 +821,7 @@ function publicCharacter(c) {
     letterFrom: [...(c.letterFrom || [])],
     invite: !!c.invite,
     gender: c.gender === 'female' ? 'female' : 'male',
+    body: normalizeBody(c.body),
     stunUntil: c.stunUntil || 0,
     mySpecials: parseSpecialSkills(c.mySpecials),
     pets: c.pets ? normalizePets(c.pets) : freshPets(),
@@ -1208,6 +1213,7 @@ function handleCreateCharacter(session, msg) {
   const classId = own(CLASSES, msg.classId) ? msg.classId : 'card';
   const color = ROBE_COLORS.includes(msg.color) ? msg.color : ROBE_COLORS[0];
   const gender = msg.gender === 'female' ? 'female' : 'male';
+  const body = normalizeBody(msg.body);
   const cls = CLASSES[classId];
   const at = now();
   const ch = {
@@ -1228,6 +1234,7 @@ function handleCreateCharacter(session, msg) {
     letterFrom: [],
     invite: false,
     gender,
+    body,
     stunUntil: 0,
     mySpecials: [],
     pets: freshPets(),
@@ -3071,6 +3078,15 @@ function handleBarDrink(session){
   sendCombat(p);
   send(p.ws, { type: 'notice', text: `🍺 冰镇青岛啤酒下肚，恢复 ${heal} 点生命！` });
 }
+function handleSetBody(session, msg) {
+  const p = session.player;
+  if (!p || p.state !== 'alive') return;
+  const body = normalizeBody(msg.body);
+  if (normalizeBody(p.body) === body) return;
+  p.body = body;
+  saveCharacter(p);
+  send(p.ws, { type: 'session', status: 'alive', identityId: p.identityId, character: publicCharacter(p), serverTime: now() });
+}
 function handleDoor(session,msg){
   const p=session.player;
   if(!p || p.state!=='alive') return;
@@ -3388,6 +3404,7 @@ function handleMessage(session, msg) {
       }
       case 'buyGear': return handleGearBuy(session,msg);
       case 'equipGear': return handleGearEquip(session,msg);
+      case 'setBody': return handleSetBody(session,msg);
       case 'getTigerVideos':{
         const p=session.player;
         if(!p)return;
@@ -3473,6 +3490,7 @@ function snapshotPlayer(p, at) {
     dead: p.state === 'dead',
     ribbon:at<p.ribbonUntil,
     gender: p.gender === 'female' ? 'female' : 'male',
+    body: normalizeBody(p.body),
     shielded: at < (p.shieldUntil || 0),
     stunned: at < (p.stunUntil || 0),
     asleep: at < (p.sleepUntil || 0),
