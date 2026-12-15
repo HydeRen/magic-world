@@ -253,6 +253,9 @@
   @media(pointer:fine){#interactPrompt{bottom:calc(var(--low) + 86px)}}
   @media(pointer:coarse) and (orientation:landscape) and (max-height:460px){#interactPrompt{bottom:calc(var(--low) + 118px);min-height:54px}}
   @media(prefers-reduced-motion:reduce){#interactPrompt.pop{animation:none}}
+  #npcTalkBtn{position:fixed;left:50%;bottom:calc(var(--low) + 204px);transform:translateX(-50%);z-index:12;pointer-events:auto;border-radius:999px;border:2px solid #ffd76a;background:linear-gradient(180deg,#3b235ef5,#180c2ef5);color:#fff4d9;font:bold 13px system-ui,sans-serif;padding:8px 16px;min-height:40px;box-shadow:0 6px 20px #000a;cursor:pointer;white-space:nowrap}
+  #npcTalkBtn[hidden]{display:none!important}
+  @media(pointer:fine){#npcTalkBtn{bottom:calc(var(--low) + 156px)}}
   #interactIcon{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#ffe9a8,#c9972f 68%,#8a6414);color:#241a05;font-size:23px;line-height:1;box-shadow:inset 0 0 0 2px #fff3c499}
   .interactText{flex:1;min-width:0}
   #interactTitle{display:block;font-size:16px;line-height:1.2;color:#fff4d9;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -642,6 +645,7 @@
   <button id="btnPets" aria-label="牌灵馆" title="牌灵馆"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h10a1 1 0 0 1 1 1v16H10ZM7 5 2 7l5 14M15.5 8l3 3.5-3 3.5-3-3.5Z"/></svg></button>
   <button id="ptt" hidden>按住说话</button>
   <button id="askFan" hidden>闲聊</button>
+  <button id="npcTalkBtn" hidden>💬 闲聊</button>
 <button id="askOracle" hidden>请教</button>
 <button id="dreamBtn" hidden>啊Force教学 · 10000金币</button>
 <button id="tigerBtn" hidden>龙龙的摊位</button>
@@ -5753,6 +5757,8 @@ function skillFx(d){
   }
 }
 const gossip=document.getElementById('gossip'),askFan=document.getElementById('askFan');
+const npcTalkBtn=document.getElementById('npcTalkBtn');
+if(npcTalkBtn) npcTalkBtn.addEventListener('click',()=>askFan.click());
 const smallTalk={
   cards:['要看我单手切牌吗？先等等，我得把刚才飞出去的那张找回来。',[
     ['飞哪儿了？','上回飞进店里，老板当场给它贴了个价签。'],
@@ -5852,7 +5858,7 @@ const smallTalk={
     ['我能加入吗？','站进广场就算来了，先跟鲍叔碰个杯，再露一手。'],
     ['聚会还有什么？','啤酒、灯塔、海鸥，还有一整个魔术下午茶。']]]
 };
-let nearbyFan;
+let nearbyFan, nearbyFanDist=Infinity;
 const RECOMMENDER_IDS=new Set(['cards','coin','fan','party-fan','party-mage','camp-fan','camp-f1','camp-f2','camp-healer']);
 askFan.onclick=()=>{
   if(!nearbyFan)return;
@@ -7596,7 +7602,7 @@ function petHitFx(d){
 }
 function updateNpcs(t,dt){
   const p=player.root.position;
-  nearbyFan=null;
+  nearbyFan=null; nearbyFanDist=Infinity;
   for(const n of npcViews.values()){
     if(!n.wizard.root.visible) continue;
     const d=Math.hypot(p.x-n.x,p.z-n.z);
@@ -7661,7 +7667,7 @@ function updateNpcs(t,dt){
       n.hpBar.visible=d<=Rules.basic.range||softTarget?.id===n.id;
       n.hpBar.material.color.setHex(softTarget?.id===n.id?0xffcd72:0xffffff);
     }
-    if((n.fan||n.id==='camp-f1'||n.id==='camp-f2'||n.id==='camp-healer') && d<n.radius && sessionStatus==='alive' && !combat.dead)nearbyFan=n;
+    if((n.fan||n.id==='camp-f1'||n.id==='camp-f2'||n.id==='camp-healer') && d<n.radius && sessionStatus==='alive' && !combat.dead && d<nearbyFanDist){ nearbyFan=n; nearbyFanDist=d; }
     if(n.gate && d<8 && !n.greeted){
       n.greeted=true;
       showToast(n.name+'：我排了一晚上，怎么就你有邀请函？');
@@ -7697,10 +7703,12 @@ function updateNpcs(t,dt){
   if(nearbyOracle)askOracle.textContent='请教 · '+nearbyOracle.name;
   const nearDream=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&Math.hypot(p.x-13.5,p.z-66)<6.5;
   dreamBtn.hidden=!nearDream||shopOpen||chatBox.open||profile.open||oracle.open||dreamShop.open||clothShop.open||creationOpen;
-  const nearDragon=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&Math.hypot(p.x+79.5,p.z-2.2)<6.5;
+  const dragonD=Math.hypot(p.x+79.5,p.z-2.2);
+  const nearDragon=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&dragonD<6.5;
+  const nearDragonPrompt=nearDragon&&dragonD<3.6;
   if(nearDragon&&!dragonGreeted){ dragonGreeted=true; showToast('龙龙：有攒劲的视频要吗？'); }
-  if(Math.hypot(p.x+79.5,p.z-2.2)>9)dragonGreeted=false;
-  tigerBtn.hidden=!nearDragon||shopOpen||chatBox.open||profile.open||oracle.open||dreamShop.open||tigerShop.open||clothShop.open||creationOpen;
+  if(dragonD>9)dragonGreeted=false;
+  tigerBtn.hidden=!nearDragonPrompt||shopOpen||chatBox.open||profile.open||oracle.open||dreamShop.open||tigerShop.open||clothShop.open||creationOpen;
   const nearCloth=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&Math.hypot(p.x+15,p.z-63)<7.5;
   clothBtn.hidden=!nearCloth||shopOpen||chatBox.open||profile.open||oracle.open||dreamShop.open||clothShop.open||creationOpen;
   const rentSpots=[[-31,57],[27,63],[33,57]];
@@ -7712,6 +7720,7 @@ function updateNpcs(t,dt){
   const nearGatekeeperPrompt=sessionStatus==='alive'&&!combat.dead&&!creationOpen&&!inHall&&!driving&&Math.hypot(p.x-2,p.z+60)<4.6;
   const promptBlocked=quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
     gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||(questLog.open||document.getElementById('birthdayCurtain').open)||chatBox.open||document.getElementById('sealedDialog').open;
+  let topKey='';
   if(promptBlocked){
     hideInteractPrompt();
   } else {
@@ -7721,14 +7730,20 @@ function updateNpcs(t,dt){
     if(nearbyOracle) candidates.push({key:'oracle:'+nearbyOracle.id,priority:45,dist:nearbyOracle.d,icon:'🔮',title:nearbyOracle.name,sub:'请教神明',action:()=>askOracle.click()});
     if(nearRent) candidates.push({key:'rent',priority:55,dist:nearRentDist,icon:'🏪',title:'奥莱店面',sub:'招商中 · 敬请期待',action:()=>rentBtn.click()});
     if(nearDream) candidates.push({key:'dream',priority:70,dist:distTo(13.5,66),icon:'🎬',title:'造梦工厂',sub:'啊Force教学 · 10000金币',action:()=>dreamBtn.click()});
-    if(nearDragon) candidates.push({key:'dragon',priority:70,dist:distTo(-79.5,2.2),icon:'🎬',title:'龙龙',sub:'摊位 · 私密视频',action:()=>tigerBtn.click()});
+    if(nearDragonPrompt) candidates.push({key:'dragon',priority:99,dist:dragonD,icon:'🎬',title:'龙龙',sub:'摊位 · 私密视频',action:()=>tigerBtn.click()});
     if(nearCloth) candidates.push({key:'cloth',priority:75,dist:distTo(-15,63),icon:'👕',title:'魔术服饰',sub:'装备店 · 试穿购买',action:()=>clothBtn.click()});
     if(nearShop()) candidates.push({key:'shop',priority:80,dist:distTo(0,63),icon:'🛒',title:'培根魔术',sub:'购买治疗药水',action:()=>locationAction.click()});
     if(nearCoinTrader) candidates.push({key:'coin',priority:90,dist:distTo(8.2,60.5),icon:'🪙',title:'资深硬币玩家',sub:'换银币 · 行走 / 摩根',action:()=>coinBtn.click()});
     if(nearGatekeeperPrompt) candidates.push({key:'invite',priority:90,dist:distTo(2,-60),icon:'📨',title:'守门人·陆伯',sub:(combat.letters||0)>=2?'兑换邀请函':`邀请函 · 推荐信 ${combat.letters||0}/2`,action:()=>inviteBtn.click()});
     addQuestPrompt(candidates);
     candidates.sort((a,b)=>b.priority-a.priority || a.dist-b.dist);
+    topKey=candidates.length?candidates[0].key:'';
     if(candidates.length) showInteractPrompt(candidates[0]); else hideInteractPrompt();
+  }
+  if(npcTalkBtn){
+    const showTalk=!promptBlocked && !!nearbyFan && !driving && topKey!=='fan:'+nearbyFan.id;
+    npcTalkBtn.hidden=!showTalk;
+    if(showTalk) npcTalkBtn.textContent='💬 闲聊 · '+nearbyFan.name.split('·').pop();
   }
   updateQuestDistance();
 }
