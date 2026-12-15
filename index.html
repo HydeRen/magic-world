@@ -246,7 +246,7 @@
   #coinBtn{position:fixed;right:var(--right);top:calc(var(--top) + 306px);z-index:6;pointer-events:auto;border-radius:12px;color:#241a12;background:#f3e9d2;border:1px solid #b9974f;min-height:42px;padding:6px 12px;font:bold 13px system-ui;box-shadow:0 2px 8px #0008}
   /* 统一交互提示：旧的右侧小按钮只作触发器保留，不再直接显示 */
   #askFan,#askOracle,#dreamBtn,#tigerBtn,#clothBtn,#rentBtn,#inviteBtn,#coinBtn,#locationAction{display:none!important}
-  #interactPrompt{position:fixed;left:50%;bottom:calc(var(--low) + 132px);transform:translateX(-50%);z-index:12;width:min(88vw,440px);min-height:58px;padding:8px 12px;display:flex;align-items:center;gap:12px;border-radius:19px;border:2px solid #ffd76a;background:linear-gradient(180deg,#3b235ef5,#180c2ef5);color:#fff4d9;box-shadow:0 10px 30px #000b,0 0 0 4px #ffd76a26,0 0 24px #ffd76a66;cursor:pointer;pointer-events:auto;font-family:system-ui,sans-serif;text-align:left}
+  #interactPrompt{position:fixed;left:50%;bottom:calc(var(--low) + 132px);transform:translateX(-50%);z-index:12;width:min(72vw,440px);min-height:58px;padding:8px 12px;display:flex;align-items:center;gap:12px;border-radius:19px;border:2px solid #ffd76a;background:linear-gradient(180deg,#3b235ef5,#180c2ef5);color:#fff4d9;box-shadow:0 10px 30px #000b,0 0 0 4px #ffd76a26,0 0 24px #ffd76a66;cursor:pointer;pointer-events:auto;font-family:system-ui,sans-serif;text-align:left}
   #interactPrompt[hidden]{display:none!important}
   #interactPrompt.pop{animation:interactPop .38s cubic-bezier(.2,1.4,.4,1)}
   @keyframes interactPop{0%{transform:translateX(-50%) translateY(12px) scale(.94);opacity:0}100%{transform:translateX(-50%) translateY(0) scale(1);opacity:1}}
@@ -263,7 +263,9 @@
   #interactKey{flex:none;min-width:36px;height:36px;padding:0 8px;display:grid;place-items:center;border-radius:11px;background:#fff2c8;color:#2a1600;font-size:15px;font-weight:1000;box-shadow:0 2px 0 #a97b1e}
   body:has(dialog[open]) #interactPrompt,body:has(.overlay:not(.hidden)) #interactPrompt,body.inHall #interactPrompt{display:none!important}
   /* 提示卡可见时暂时收起门按钮：竖屏下两者位置重叠，提示卡就是当前可点入口 */
-  body:has(#interactPrompt:not([hidden])) #door{display:none!important}
+  /* 提示卡可见时门按钮上移一档避让（不在陆伯主入口场景隐藏）；陆伯已持函时由 JS 加 .door-lift-off 收起 */
+  body:has(#interactPrompt:not([hidden])) #door:not(.exit){transform:translate(-50%,-76px)}
+  body.doorLiftOffff #door{display:none!important}
   /* 魔兽式追踪条：小地图下方右侧，只显示当前追踪目标一行，可折叠 */
   #questTracker{position:fixed;right:var(--right);top:calc(var(--top) + 190px);z-index:7;width:min(46vw,300px);padding:8px 10px;border-radius:13px;background:linear-gradient(180deg,#241a12d9,#120c08d9);border:1px solid #d9ab4f66;color:#ffefd2;box-shadow:0 4px 14px #0008;pointer-events:none}
   #questTracker[hidden]{display:none!important}
@@ -8120,6 +8122,7 @@ function updateNpcs(t,dt){
     topKey=candidates.length?candidates[0].key:'';
     if(candidates.length) showInteractPrompt(candidates[0]); else hideInteractPrompt();
   }
+  document.body.classList.toggle('doorLiftOffff', topKey==='invite' && combat.invite);
   if(npcTalkBtn){
     const showTalk=!promptBlocked && !!nearbyFan && !driving && topKey!=='fan:'+nearbyFan.id;
     npcTalkBtn.hidden=!showTalk;
