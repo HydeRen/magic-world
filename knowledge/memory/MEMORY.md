@@ -11,7 +11,7 @@
 4. 密钥/恢复码/管理密钥/祭坛 OpenRouter key 不输出、不进仓库；生产 `run/oracle.env` 权限 600；仓库 `.gitignore` 排除 data/logs/run/backups/node_modules/*.sqlite。
 5. 不编造人名/ID/文案；查不到留占位并说明。
 6. 时间用 Asia/Shanghai；提问只在会影响执行结果时问，定版不擅动。
-7. GitHub 私有仓 `wangjibaconmagic-sys/magic-world`：贡献者发素材包或走分支，**只有 `main` 可部署**，由维护者统一合并上线。
+7. GitHub 公开仓 `wangjibaconmagic-sys/magic-world`（构建密钥只存 Secrets，不进仓库）：贡献者发素材包或走分支，**只有 `main` 可部署**，由维护者统一合并上线。
 8. 线上入口统一 IP `http://107.174.42.43:8000/`；域名 `40dashou.baconmagic.cn` 页面自动 `location.replace` 到 IP 并携带 `#migrate=<deviceToken>`，IP 页读取后写 `localStorage.mw_device_token_v1` 并清 hash。微信号称拦截域名，故 IP 为唯一分发入口。
 
 ## 生产环境（Bacon-2）
@@ -21,6 +21,7 @@
 - 目录：`/opt/magic-world`；用户 `magic`；systemd 单元 `magic-world`（`Environment=HOST=0.0.0.0 PORT=8000 MAGIC_DB_PATH=/opt/magic-world/data/magic-world.sqlite PUBLIC_URL=https://40dashou.baconmagic.cn/`）
 - Caddy：`/etc/caddy/Caddyfile` 把 `40dashou.baconmagic.cn` 反代 `127.0.0.1:8000`；防火墙 ufw 开 22/80/443/8000
 - 监控：Beszel hub 在 1 号机 `198.44.7.20:8090`，Bacon-2 上 `beszel-agent` active
+- 安卓分发：生产机 `/opt/magic-world/app.apk`（路由 `/app.apk`）；构建走 GitHub Actions `Build BPCC APK`，签名密钥只存 GitHub Secrets（`BPCC_KEYSTORE_B64`/`BPCC_STORE_PASS`/`BPCC_KEY_PASS`，别名 `bpcc`，**keystore 双密码必须一致**否则 apksigner 解不开 PKCS12），仓库不落密钥；本地无 Java/SDK 不在本地打包，CI 构建后用 `gh run download` 取包托管。
 - 本地工具：`node` 不在 PATH，用 `/home/aiwork/.local/node/bin/node`；`rsync`/`scp`/`ssh`；本机无 sudo，浏览器测试依赖 playwright 缓存在 `~/.cache/ms-playwright`，缺系统库时从 apt 下载解压到 `/tmp/opencode/libs/root` 用 `LD_LIBRARY_PATH` 运行
 
 ## 身份与配置 ID
@@ -29,14 +30,14 @@
 - 旺仔秋秋糖（法考目标，女）：`e7f91303-f860-4f3d-9a72-6ce80455e847`
 - 魔法小兔（女）：`8606d80c-7614-4f9d-b5dc-7718ef68466d`
 - 主持人玩家名单 `BIRTHDAY_HOST_IDS = []`（NPC 世安不算玩家权限）
-- 活动 ID：`panghu40-20261218`；入场 2026-12-18 19:30，开始 20:00
+- 活动 ID：`panghu40-20261218`；日程 2026-12-18 19:00 签到 / 20:00 合演 / 20:08 补入（PR #1 定版）
 
 ## 关键坐标
 
 - 世界半径 216；一环路半径 112–120；四条放射路通菜市场(东南)/农场(南)/草甸(西)/后山(北)；祭坛 `(125,-125)`
 - 出生点 `(0,28)`、喷泉 `(0,0)`；城堡门口 `(0,-58)`；研讨会内厅半径 11
 - 救护车（可驾驶）停在医院雨棚下 `(41,66.5)`；奥莱街：培根魔术 `(0,69)`、服饰 `(-15,69)`、造梦工厂 `(13.5,69)`、医院 `(41,69)`（宽12 高9.5）；停车位在北侧
-- 旮旯剧场门口 `(-36.6,42.5)`；菜市场采购摊 蔬菜 `(120,86)` 肉 `(128,93)` 蛋糕 `(136,99)`
+- 旮旯剧场门口 `(-36.6,42.5)`（外观已扩建 18×33.1×6.1 整栋，后角约 `(-72.2,39.5)`）；菜市场采购摊 蔬菜 `(120,86)` 肉 `(128,93)` 蛋糕 `(136,99)`
 - 庆典舞台 `(-64,0)`；胖虎 `(-60,0)`；烤架 `(-76.5,0)`；后场供串桌 `(-74.3,3.6)`；后台化妆镜台 `(-77,-8)`
 - 婚庆主持世安 `(-75.9,-8)`；筹备 NPC：气球 `(-70,11)`、音响 `(-81,-9.5)`、蛋糕 `(-68,-11)`、红毯 `(-52,3)`、礼物 `(-78.5,8)`、清洁 `(-57,-10)`
 - 青岛魔术聚会广场（会场西南边，中心 `(-90,25)`，半径约 9 米地垫）：看板 `(-99.2,25)`、啤酒箱 `(-97.3,30.1)`、灯塔 `(-98.3,20.3)`、海鸥桩 `(-96.3,22.1)/(-95.6,27.6)`；8 名爱好者（男女各 4）：鲍叔 `(-92.5,28.2)` 小岚 `(-88.5,28.8)` 阿涛 `(-84.5,22.5)` 大勇 `(-93.5,23)` 梅姐 `(-94.6,30.2)` 阿青 `(-85.6,29.6)` 老曲 `(-96,21.5)` 小曼 `(-88.8,21.2)`
@@ -48,7 +49,7 @@
 ## 测试与脚本
 
 - 启动临时服：`cd ~/magic-world && rm -f /tmp/opencode/x.sqlite*; MAGIC_DB_PATH=/tmp/opencode/x.sqlite HOST=127.0.0.1 PORT=8001 /home/aiwork/.local/node/bin/node server/server.js >/tmp/opencode/x.log 2>&1 &`
-- WS 测试脚本在 `tests/*.cjs`（多数需临时库、临时 token）；新建人物后可得身份，测完 `kill $(ss -ltnp | grep ':8001' | grep -oE 'pid=[0-9]+' | cut -d= -f2)`
+- WS 测试脚本在 `tests/*.cjs`（多数需临时库、临时 token）；常用回归：`tests/ws-smoke.cjs`（登录/死亡/商店）、`tests/birthday40.cjs`（四幕/终场）、`tests/bpcc-print.cjs`（印厂链路），均走 local-world 临时服 8001。新建人物后可得身份，测完 `kill $(ss -ltnp | grep ':8001' | grep -oE 'pid=[0-9]+' | cut -d= -f2)`
 - 语法检查：`node --check server/server.js`；`art.js` 为 ESM（复制为 .mjs 后 `node --check`）；`index.html` 提取 `<script type="module">` 检查
 - 模型工厂验证：用无全局 `THREE` 的 node + three 检查各 `make*Creature()` 构造与 bbox；浏览器实测可用 playwright + 下载的 libs `LD_LIBRARY_PATH=/tmp/opencode/libs/root/usr/lib/x86_64-linux-gnu`
 - 测试要点：新建角色默认 hp 按职业、`invite` 需在库里补；任务/牌灵用例需 seed 临时库字段；建议查 `tests/` 旧脚本模式

@@ -6,7 +6,7 @@
 
 ## 0. 这个项目是什么
 
-- 手机优先、单一公共世界的浏览器 3D 多人游戏《魔术世界》，当前主打 **2026-12-18 胖虎在线生日庆典**（19:30 入场、20:00 开始）。
+- 手机优先、单一公共世界的浏览器 3D 多人游戏《魔术世界》，当前主打 **2026-12-18 胖虎在线生日庆典**（19:00 签到、20:00 合演、20:08 补入）。
 - 打开即进入同一世界，无房间码；游客即玩，可绑定账号 / 恢复码跨设备找回。
 - 任务结束前先看 `knowledge/10_CURRENT.md`，把进度和下一步写回那里；过程追加到当天日志。
 
@@ -21,9 +21,10 @@
 | 生产目录 / 服务 | `/opt/magic-world`，systemd 单元 `magic-world`（用户 `magic`，自启+异常重启） |
 | 反代 / HTTPS | Caddy（`/etc/caddy/Caddyfile` 反代 `127.0.0.1:8000`，Let's Encrypt 自动证书） |
 | 正式存档 | `/opt/magic-world/data/magic-world.sqlite`（正式数据，不用于专项测试） |
-| 技术栈 | 前端 `index.html`（Three.js 0.160）+ `art.js` + `club.js`；后端 `server/server.js`（Node 20 + ws + better-sqlite3） |
+| 安卓分发 | `http://107.174.42.43:8000/app.apk`（WebView 壳，GitHub Actions `Build BPCC APK` 构建、Secrets 签名） |
+| 技术栈 | 前端 `index.html`（Three.js 0.160）+ `art.js`/`wardrobe.js`/`flying-card.js`/`club.js`；后端 `server/server.js` + `server/birthday.js`/`battle.js`/`companions.js`（Node 20 + ws + better-sqlite3）；安卓壳 `android-app/`（Java WebView） |
 | 本地 Node | `/home/aiwork/.local/node/bin/node`（不在 PATH，需写全路径） |
-| GitHub 私有仓库 | `https://github.com/wangjibaconmagic-sys/magic-world`（`main` 为基线；协作走分支/素材包，合并后由维护者统一部署） |
+| GitHub 公开仓库 | `https://github.com/wangjibaconmagic-sys/magic-world`（`main` 为基线；协作走分支/素材包，合并后由维护者统一部署） |
 | 生产 SSH | `ssh -i ~/.ssh/magic_migrate_ed25519 root@107.174.42.43` |
 | 监控 | Beszel：hub 在 1 号机 8090，Bacon-2 已装 beszel-agent |
 | 密钥文件 | 生产 `run/oracle.env`（OpenRouter，不进仓库/不进对话）；本地 `run/server-config.env` |
@@ -48,6 +49,7 @@
 | 服务端逻辑（任务/NPC/战斗/存档/HTTP） | `server/server.js` |
 | 网页客户端（场景/UI/输入/同步层） | `index.html` |
 | 美术与专用模型工厂 | `art.js` |
+| 安卓 APK 构建 | `.github/workflows/build-apk.yml`、`android-app/README.md` |
 | 协议测试 | `tests/*.cjs`（临时库专用） |
 | 本地起停 | `start.sh` / `stop.sh` / `restart.sh` / `status.sh` |
 | 游戏规则原文 / 升级方案 | `游戏规则确认单.md`、`魔术岛升级方案.md`、`README.md` |
@@ -65,6 +67,8 @@ server/admin.js 等           管理/统计/祭坛/俱乐部子模块
 media/                       图片、银币、牌灵素材（media/cardspirit）、图书馆文本（media/library）
 vendor/three/…               GLTFLoader 等本地第三方模块
 tests/                       协议与流程测试（临时库专用）
+.github/workflows/           CI（语法/冒烟）与 APK 构建
+android-app/                 安卓 WebView 壳（Java，无第三方依赖）
 backups/                     每次改动前的备份（不进仓库）
 data/                        本地 SQLite（正式数据在 Bacon-2 /opt/magic-world/data）
 run/                         运行配置与密钥（不进仓库）
