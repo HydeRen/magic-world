@@ -2226,6 +2226,8 @@ function spiritTick(at) {
 // 法考小测（仅旺仔秋秋糖一人有）：出门在外每分钟随机一题（错峰）；弹窗必须答完，限时 15 秒，超时算错。
 // 答错 →「伤心」debuff 每秒 -1% 最大生命，一直持续到答对一题为止；答错后 30 秒出下一题，答对后 60 秒出下一题；无奖励。
 // 伤心扣死记「愧对于人民，羞愧自杀」。题库答案只存服务器，客户端只拿题干和选项。
+// 法考功能已按用户要求下线：默认关闭，仅在显式设置 QUIZ_ENABLED=1 时启用。
+const QUIZ_ENABLED = process.env.QUIZ_ENABLED === '1';
 const QUIZ_TARGET_ID = 'e7f91303-f860-4f3d-9a72-6ce80455e847';
 const QUIZ_TIME_MS = Math.max(3000, Number(process.env.QUIZ_TIME_MS || 15000));
 const QUIZ_FIRST_MS = Math.max(500, Number(process.env.QUIZ_FIRST_MS || 60000));
@@ -2273,6 +2275,17 @@ function quizTick() {
   const at = now();
   const p = players.get(QUIZ_TARGET_ID);
   if (!p) return;
+  if (!QUIZ_ENABLED) {
+    // 功能下线：撤销进行中的题目和伤心状态，不再弹题、不再扣血。
+    if (p.quizPending) {
+      const attemptId = p.quizPending.attemptId;
+      p.quizPending = null;
+      send(p.ws, { type: 'quizResult', attemptId, stale: true, debuff: false, text: '法考小测已暂时下线。' });
+    }
+    if (p.quizDebuff) { p.quizDebuff = false; sendCombat(p); }
+    p.quizNextAt = 0;
+    return;
+  }
   if (p.session.quizProtocol !== 1) {
     if (!p.quizUpgradeNotified) {
       p.quizUpgradeNotified = true;
@@ -2331,7 +2344,7 @@ function quizTick() {
 }
 function handleQuizAnswer(session, msg) {
   const p = session.player, at = now();
-  if (!p || !isQuizTarget(p)) return;
+  if (!QUIZ_ENABLED || !p || !isQuizTarget(p)) return;
   const { attemptId, choice } = msg;
   if (attemptId === undefined) {
     console.info('[quiz] legacy client submitted without attempt ID');
