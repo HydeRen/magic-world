@@ -1,0 +1,65 @@
+'use strict';
+// Exercise the same Web Audio synthesis in Node with an in-memory speaker.
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs'), vm=require('node:vm'), R=require('../combat.js');
+const source=readFileSync(require.resolve('../sounds.js'),'utf8');
+const storage=new Map();
+function setup(supported=true){
+  const samples=[],controls={},param=()=>({value:0,setTargetAtTime(v){this.value=v;}});
+  const el=()=>({events:{},addEventListener(name,f){this.events[name]=f;},getAttribute(){},setAttribute(){},matches(){return false;}});
+  const document={...el(),hidden:false,getElementById:id=>controls[id]??=el()};
+  let t=0,ctx;
+  class Context{
+    constructor(){ctx=this;this.state='running';this.sampleRate=44100;}
+    createGain(){return {gain:param(),connect(){},disconnect(){}};}
+    createDynamicsCompressor(){return {connect(){},threshold:param(),knee:param(),ratio:param(),attack:param(),release:param()};}
+    createBuffer(n,len){const arr=new Float32Array(len);return {getChannelData:()=>arr};}
+    createBufferSource(){
+      return {playbackRate:param(),connect(){},disconnect(){},start(){samples.push(this.buffer.getChannelData(0));this.onended();}};
+    }
+  }
+  const window={AudioContext:supported?Context:undefined};
+  vm.runInNewContext(source,{window,document,performance:{now:()=>t},
+    localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
+  const click=()=>document.events.click({isTrusted:true,target:{closest:()=>el()},detail:1});
+  return {samples,controls,document,click,sfx:window.MagicSounds,advance:()=>{t+=300;},ctx:()=>ctx};
+}
+const {samples,controls,document,click,sfx,advance,ctx}=setup();
+sfx.play('hurt');assert.equal(samples.length,0);
+click();assert.equal(samples.length,1);
+function check(fn){
+  const n=samples.length;advance();fn();assert.equal(samples.length,n+1);
+  const a=samples[n];assert(a.every(Number.isFinite));assert(a.some(x=>Math.abs(x)>.01));
+  return a;
+}
+check(()=>{for(let n=0;n<5;n++)sfx.walk(.5,false);});
+const jump=check(()=>sfx.play('jump')), land=check(()=>sfx.play('land'));
+assert(jump.length>land.length && jump.length<44100*.3);
+assert.equal(check(()=>sfx.play('jump')),jump);
+for(const id of ['abJump','btnJump']){
+  const count=samples.length;advance();
+  const b={id,getAttribute(){},matches(){return true;}};
+  const e={isTrusted:true,target:{closest:()=>b},button:0,detail:1};
+  document.events.pointerdown(e);document.events.click(e);
+  assert.equal(count,samples.length);
+}
+const sounds=new Set();
+for(const item of Object.values(R.skills).flat())sounds.add(check(()=>sfx.skill(item.id)));
+assert.equal(sounds.size,16);
+for(const fx of Object.keys(R.effects))check(()=>sfx.cast(fx));
+for(const id of ['hurt','hit','dodge','critical','coin','heal','taunt','aforce','muscle'])check(()=>sfx.play(id));
+const hurt=check(()=>sfx.play('hurt'));
+assert.equal(check(()=>sfx.play('hurt')),hurt);
+const n=samples.length;
+sfx.play('hurt');sfx.cast('heart',0);sfx.walk(5,true);
+ctx().state='suspended';advance();sfx.play('hurt');ctx().state='running';
+document.hidden=true;advance();sfx.play('hurt');document.hidden=false;
+controls.soundToggle.events.click();advance();sfx.play('hurt');sfx.play('jump');sfx.play('land');click();
+assert.equal(samples.length,n);
+const next=setup();
+next.click();assert.equal(next.samples.length,0);
+next.controls.soundVolume.value=42;next.controls.soundVolume.events.input();
+next.sfx.play('hit');assert.equal(next.samples.length,1);
+assert.equal(setup().controls.soundVolume.value,42);
+const silent=setup(false);silent.click();silent.sfx.skill('dove');assert.equal(silent.samples.length,0);
+console.log('PASS: UI, jump, landing, footsteps, 16 skills, 9 projectiles, strikes and hurt, caching, mute, volume and audio fallback');

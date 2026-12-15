@@ -1,17 +1,12 @@
-/*
- * 资深硬币玩家 / 银币测试：金币换行走与摩根，银币进背包，死亡只掉金币不掉银币。
- * 需要先启动临时测试服，并通过 SILVER_TEST_DB 指定其数据库（含 silver 字样）：
- *   SILVER_TEST_DB=/tmp/opencode/magic-silver-test.db MAGIC_WS_URL=ws://127.0.0.1:8266/ws node tests/silver-coins.cjs
- */
+// 自动启动隔离临时服，验证银币交易与死亡保护。
+const {run,start,base,db:DB_PATH}=require('./local-world.cjs');
 const assert = require('node:assert/strict');
 const WebSocket = require('ws');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const Database = require('better-sqlite3');
 
-const URL = process.env.MAGIC_WS_URL || 'ws://127.0.0.1:8266/ws';
-const DB_PATH = process.env.SILVER_TEST_DB || '';
-assert(DB_PATH.includes('silver'), 'refusing non-test DB: ' + DB_PATH);
+const URL='ws://'+base+'/ws';
 
 class Client {
   constructor(label) { this.label = label; this.messages = []; }
@@ -41,16 +36,14 @@ class Client {
     throw new Error(this.label + ' timeout: ' + label);
   }
   async move(x, z, rot = 0) { this.send({ type: 'move', x, y: 0, z, rot, moving: false }); await delay(250); }
-  async shoot(targetId, fx, fz, dx, dz) {
-    const castId = randomUUID();
-    this.send({ type: 'cast', castId, weaponId: 'cards', x: fx, y: 2, z: fz, dx, dy: 0, dz });
-    await delay(200);
-    this.send({ type: 'hitClaim', targetId, weaponId: 'cards', castId });
+  async shoot(targetId){
+    this.send({type:'cast',targetId,angle:Math.PI});
   }
   close() { try { this.ws.close(); } catch {} }
 }
 
-(async () => {
+run(async () => {
+  await start();
   const heroToken = 'silver-hero-' + randomUUID();
   const seed = new Client('银币侠');
   await seed.connect(heroToken);
@@ -165,20 +158,20 @@ class Client {
   await attacker.move(24, 13);
   await delay(400);
   victim.clear(); attacker.clear();
-  await attacker.shoot(victim.id, 24, 13, 0, -1);
+  await attacker.shoot(victim.id);
   const death = await victim.waitFor(m => m.type === 'death' && m.victimId === victim.id, 'victim death');
   const dropped = (death.coins || []).reduce((s, c) => s + (c.value || 0), 0);
-  assert.equal(dropped, 777, 'all gold dropped on death, got ' + dropped);
+  assert(dropped>=77&&dropped<=155&&death.lost===dropped,'random 10–20% loss');
   await delay(300);
-  assert.equal(victim.char().gold, 0, 'gold cleared on death');
+  assert.equal(victim.char().gold, 777-dropped, 'gold retained on death');
   assert.deepEqual(victim.char().silver, { walking: 2, morgan: 1 }, 'silver not dropped on death');
   db = new Database(DB_PATH, { readonly: true });
   const row = db.prepare('SELECT gold, silver_json FROM characters WHERE identity_id=?').get(heroId);
   db.close();
-  assert.equal(row.gold, 0, 'db gold cleared');
+  assert.equal(row.gold, 777-dropped, 'db balance after death');
   assert.deepEqual(JSON.parse(row.silver_json), { walking: 2, morgan: 1 }, 'db silver persists through death');
-  console.log('OK 死亡掉 777 金币，行走×2、摩根×1 留在背包');
+  console.log('OK 死亡随机掉落部分金币，行走×2、摩根×1 留在背包');
 
   victim.close(); attacker.close();
   console.log('SILVER_OK');
-})().catch(err => { console.error(err); process.exit(1); });
+});

@@ -1,12 +1,9 @@
-/*
- * WebSocket 冒烟测试：需要先用一个临时测试数据库启动服务器。
- * 示例：MAGIC_DB_PATH=/tmp/magic-test.sqlite ./start.sh
- *       MAGIC_DB_PATH=/tmp/magic-test.sqlite node tests/ws-smoke.cjs
- * 注意：脚本会创建测试角色，不要对正式数据库运行。
- */
+// 自动启动隔离临时服，验证角色、死亡、复活、拾取、商店和找回。
+const {run,start,stop,base,db}=require('./local-world.cjs');
+const DB=require('better-sqlite3');
 const WebSocket = require('ws');
 const crypto = require('crypto');
-const URL = process.env.MAGIC_WS_URL || 'ws://127.0.0.1:8000/ws';
+const URL='ws://'+base+'/ws';
 const RUN = crypto.randomUUID();
 const TOKEN_A = 'smoke-a-' + RUN;
 const TOKEN_B = 'smoke-b-' + RUN;
@@ -45,12 +42,13 @@ class Client {
   close(){ try{this.ws&&this.ws.close();}catch{} }
 }
 function assert(cond,msg){ if(!cond) throw new Error('ASSERT FAIL: '+msg); console.log('OK',msg); }
-(async()=>{
-  const a=new Client('A'), b=new Client('B');
+run(async()=>{
+  await start();
+  let a=new Client('A'), b=new Client('B');
   try{
     await a.connect(TOKEN_A);
     let sa=await a.waitSession('need_create');
-    assert(/^[A-Z0-9-]{14}$/.test(sa.recoveryCode||''), 'A recovery code issued '+sa.recoveryCode);
+    assert(/^[A-Z0-9-]{14}$/.test(sa.recoveryCode||''), 'A recovery code issued');
     const aRecovery=sa.recoveryCode;
     a.send({type:'createCharacter',name:'测试甲',color:0x6d4fa3,classId:'stage'});
     sa=await a.waitSession('alive');
@@ -63,24 +61,27 @@ function assert(cond,msg){ if(!cond) throw new Error('ASSERT FAIL: '+msg); conso
     const bId=sb.identityId;
     assert(sb.character.hp===90, 'B created escape 90hp');
 
-    b.send({type:'move',x:0,y:0,z:31,rot:Math.PI,moving:false});
-    a.send({type:'move',x:0,y:0,z:28,rot:0,moving:false});
-    await sleep(2300); // 等待出生保护盾结束再对射
-
-    // nine card hits: 90 -> 0（含 0.5 秒公共冷却和飞行时间）
-    for(let i=0;i<9;i++){
-      const castId=crypto.randomUUID();
-      a.send({type:'cast',castId,weaponId:'cards',x:0,y:2,z:28,dx:0,dy:0.04,dz:1});
-      if(i===0) await b.waitFor(m=>m.type==='cast'&&m.from===a.session.identityId,3000,'cast relay');
-      await sleep(160);
-      a.send({type:'hitClaim',targetId:bId,weaponId:'cards',castId});
-      await sleep(540);
+    a.close();b.close();await stop();
+    const conn=new DB(db);
+    conn.prepare('UPDATE characters SET shield_until=0').run();
+    conn.close();await start();
+    a=new Client('A');b=new Client('B');
+    await a.connect(TOKEN_A);await a.waitSession('alive');
+    await b.connect(TOKEN_B);await b.waitSession('alive');
+    b.send({type:'move',x:90,y:0,z:31,rot:Math.PI,moving:false});
+    a.send({type:'move',x:90,y:0,z:28,rot:0,moving:false});
+    await sleep(140);
+    for(let i=0;i<12&&!b.death;i++){
+      a.send({type:'cast',targetId:bId,angle:0});
+      if(i===0)await b.waitFor(m=>m.type==='cast'&&m.from===a.session.identityId,3000,'cast relay');
+      await sleep(710);
     }
     const death=await b.waitFor(m=>m.type==='death'&&m.victimId===bId,5000,'B death');
-    assert(death.coins.length===5 && death.coins.every(c=>c.value===10), 'B death drops all 50 gold as 5 coins x10');
+    const loss=death.coins.reduce((n,c)=>n+c.value,0);
+    assert(loss>=5&&loss<=10&&death.lost===loss,'50 gold drops 5 to 10');
     await sleep(200);
     assert(a.combat && a.combat.gold===150 && a.combat.kills===1, `killer reward gold=150 kills=1 (got ${a.combat&&a.combat.gold}/${a.combat&&a.combat.kills})`);
-    assert(b.combat && b.combat.dead && b.combat.gold===0, 'victim dead gold cleared to 0');
+    assert(b.combat && b.combat.dead && b.combat.gold===50-loss, 'victim keeps remaining balance');
 
     // B disconnects while dead, reconnects: must still be dead, cannot bypass by refresh.
     b.close(); await sleep(200);
@@ -90,9 +91,9 @@ function assert(cond,msg){ if(!cond) throw new Error('ASSERT FAIL: '+msg); conso
     assert(sbDead.character.dead===true, 'reconnect during death wait still dead');
     const respawn=await b2.waitFor(m=>m.type==='respawn',15000,'respawn');
     assert(respawn.hp===90, 'respawn restores full hp for escape class');
-    assert(b2.combat && b2.combat.name==='测试乙' && b2.combat.gold===0 && b2.combat.weaponId==='cards', 'respawn keeps the same character, gold stays cleared');
+    assert(b2.combat && b2.combat.name==='测试乙' && b2.combat.gold===50-loss && b2.combat.classId==='escape'&&b2.combat.id===bId, 'respawn keeps the same character, remaining balance preserved');
     assert(respawn.x===0 && respawn.z===28, 'respawn returns to the spawn point');
-    // 从出生点走回死亡点，把自己掉的 5 枚金币捡回来。
+    // 从出生点走回死亡点，把自己掉的金币捡回来。
     for(const coin of death.coins){
       b2.send({type:'move',x:coin.x,y:0,z:coin.z,rot:0,moving:false});
       await sleep(120);
@@ -148,11 +149,5 @@ function assert(cond,msg){ if(!cond) throw new Error('ASSERT FAIL: '+msg); conso
 
     b3.close(); a2.close();
     console.log('ALL_WS_TESTS_OK');
-  } catch(e){
-    console.error(e && e.stack || e);
-    console.log('A messages tail', JSON.stringify(a.messages.slice(-8)));
-    console.log('B messages tail', JSON.stringify(b.messages.slice(-8)));
-    try{a.close();}catch{} try{b.close();}catch{}
-    process.exit(1);
-  }
-})();
+  } finally {a.close();b.close();}
+});
