@@ -1,0 +1,172 @@
+// 浏览器与服务端共用。所有时长为毫秒，距离为世界米。
+(function () {
+  'use strict';
+  const classes = {
+    card: { id:'card', emoji:'🃏', name:'近景魔术师', hp:100, speedMul:1.10, haste:1.2, dmgMul:1, jumpV:8.2,
+      desc:'攻速 +20%，移速 +10%。普攻有 20% 概率双翻，拉近敌人后开扇，强选强化下一发普攻。' },
+    stage: { id:'stage', emoji:'🎩', name:'舞台魔术师', hp:140, speedMul:.95, haste:1, dmgMul:1.1, jumpV:10.6,
+      desc:'射牌普攻，伤害 +10%。出鸽打单体，吞火持续灼烧，雪花纸群攻，彩带削弱目标。' },
+    mentalist: { id:'mentalist', emoji:'🔮', name:'心灵魔术师', hp:100, speedMul:1, haste:1, dmgMul:1, jumpV:8.2,
+      desc:'读心标记易伤，预言有 20% 概率闪避。通灵召唤灵体，催眠控制目标，受伤苏醒。暗示恢复生命。' },
+    escape: { id:'escape', emoji:'⛓️', name:'逃脱术士', hp:90, speedMul:1.05, haste:1.15, dmgMul:1, jumpV:8.2,
+      desc:'脱缚免疫减速并可加速，飞结牵制敌人，替身挡一次伤害，烟幕位移脱身。' },
+  };
+  // 固定普攻。cards 是与旧客户端兼容的协议 ID，外观独立于攻击属性。
+  const basic = Object.freeze({id:'cards',dmg:10,ms:650,speed:30,range:30});
+  // One catalogue for the shop, saved equipment, rendering and server combat.
+  // Legacy *-star keys stay tier III. New tier IV star pieces use *-nova.
+  const effects = {
+    card:{name:'飞牌',color:'#ffe3a1'}, mind:{name:'心波',color:'#cb97ff'},
+    white:{name:'白色光球',color:'#f9fbff'},blue:{name:'蓝色光球',color:'#409eff'},
+    red:{name:'红色光球',color:'#ff464c'},heart:{name:'爱心',color:'#ff659c'},
+    star:{name:'星星',color:'#ffcf42'},moon:{name:'月亮',color:'#9f9bff'},
+    lightning:{name:'闪电',color:'#43f5ff'}
+  };
+  const gear=[];
+  function row(tier,ids,names,fx,color,trim,style,prices,values){
+    const set=tier===4?fx:'';
+    ['wand','hat','robe'].forEach((slot,i)=>{
+      const id=slot+'-'+(typeof ids==='string'?ids:ids[i]);
+      const stat=['atk','def','hp'][i];
+      const item={id,slot,name:names[i],tier,set,price:prices[i],[stat]:values[i],color,trim,gem:effects[fx].color};
+      if(slot==='wand')item.fx=fx;
+      if(slot==='hat')item.hatStyle=style;
+      gear.push(Object.freeze(item));
+    });
+  }
+  row(1,['wood','apprentice','coarse'],['普通法杖','学徒尖顶帽','粗布长袍'],'white','#746195','#e3d4b1','cone',[80,100,90],[2,2,20]);
+  row(2,['silver','wide','tail'],['蓝宝石法杖','蓝宝石礼帽','蓝宝石燕尾服'],'blue','#184ca6','#b0e1ff','wide',[180,220,200],[4,4,45]);
+  row(3,'star',['红宝石法杖','红宝石法帽','红宝石法袍'],'red','#a3233b','#ffbd78','spire',[350,450,420],[7,7,80]);
+  for(const [key,fx,color,trim,style] of [
+    ['heart','heart','#b82e65','#ffcebb','heart'],['nova','star','#373891','#ffce63','star'],
+    ['moon','moon','#4e357f','#badbff','moon'],['lightning','lightning','#075a70','#75f6f1','lightning']
+  ]){
+    const label=effects[fx].name;
+    row(4,key,[label+'法杖',label+'法帽',label+'法袍'],fx,color,trim,style,[3000,3000,3000],[9,9,100]);
+  }
+  Object.freeze(gear);
+  const gearById=Object.freeze(Object.fromEntries(gear.map(item=>[item.id,item])));
+  const effectFor=(job,wand)=>gearById[wand]?.fx || (job==='mentalist'?'mind':'card');
+  const skills = {
+    card: [
+      {id:'fan',name:'开扇',cd:4500,tip:'正面半圆，距离 6 米，190% 技能伤害'},
+      {id:'pull',name:'拉牌',cd:7500,tip:'把目标拉到面前 2 米，首领免疫'},
+      {id:'forced',name:'强选',cd:12000,tip:'8 秒内下一发普攻三倍，不叠加暴击或双翻'},
+      {id:'doubleFlip',name:'双翻',cd:14000,tip:'常驻双倍概率 20%，主动开启后 4 秒内提高至 50%'},
+    ],
+    stage: [
+      {id:'dove',name:'出鸽',cd:5600,tip:'单体 210% 技能伤害'},
+      {id:'bonfire',name:'吞火',cd:10000,tip:'半径 2.8 米，立即灼烧，每秒 65%，共 4 次'},
+      {id:'snowfall',name:'雪花纸',cd:14000,tip:'半径 4 米，210% 群体伤害并减速 2 秒'},
+      {id:'ribbon',name:'彩带',cd:12000,tip:'缠住目标 4 秒，使其常规伤害降低 30%'},
+    ],
+    mentalist: [
+      {id:'summon',name:'通灵',cd:600,tip:'召唤灵体助战，再次点击切换跟随、停止或攻击'},
+      {id:'hypnosis',name:'催眠',cd:8500,tip:'普通怪必定入睡 3 秒，玩家 70% 入睡 2 秒，首领短暂受控'},
+      {id:'foretell',name:'预言',cd:14000,tip:'常驻 20% 闪避，主动开启后 3 秒内必闪一次'},
+      {id:'suggestion',name:'暗示',cd:16000,tip:'自我暗示，恢复 18% 最大生命'},
+    ],
+    escape: [
+      {id:'knot',name:'飞结',cd:4000,tip:'单体 250% 技能伤害并减速 2 秒'},
+      {id:'substitute',name:'替身',cd:11500,tip:'3 秒内抵挡一次普通战斗伤害'},
+      {id:'smoke',name:'烟幕',cd:12000,tip:'向前脱身，短暂隐身并解除减速'},
+      {id:'unbind',name:'脱缚',cd:10500,tip:'常驻免疫减速，主动开启后 3 秒内移速提高 35%'},
+    ],
+  };
+  const attackMs = job => Math.round(basic.ms / job.haste);
+  const range = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+  function score(a,b,angle,maxDist,arc=60) {
+    const d=range(a,b);
+    if(d>maxDist) return Infinity;
+    const dot=d<.1?1:((b.x-a.x)*Math.sin(angle)+(b.z-a.z)*Math.cos(angle))/d;
+    const degrees=Math.acos(Math.min(1,Math.max(-1,dot)))*180/Math.PI;
+    return degrees>arc+.001 ? Infinity : d+degrees*.4;
+  }
+  // Damage is finalized on the server. Shared functions also power the balance checks.
+  const damageScale=level=>1+.033*(Math.min(10,Math.max(1,level||1))-1);
+  const power=(job,level,wandAttack=0)=>Math.round(basic.dmg*job.dmgMul*damageScale(level))+wandAttack;
+  const mitigate=(raw,def)=>Math.max(1,Math.round(raw*100/(100+6*Math.max(0,def||0))));
+  const SAFE_ZONES = [
+    { x: 0, z: 28, r: 15 }, // 出生点
+    { x: 0, z: 0, r: 12 },  // 喷泉
+    { x: -64, z: 0, r: 18 }, // 生日舞台与后场
+  ];
+  function inSafeZone(x, z) { return SAFE_ZONES.some(s => Math.hypot(x - s.x, z - s.z) <= s.r); }
+  // 只把大型实体算作弹道遮挡；树木、灯柱等小物件不参与服务器视线判定。
+  const SIGHT_BLOCKERS = [
+    { x: 0, z: 0, r: 5 },                                   // 中央喷泉
+    { x: -6, z: -68, r: 5 }, { x: 0, z: -68, r: 5 }, { x: 6, z: -68, r: 5 }, // 魔术城堡主体
+    { x: -5, z: -63.8, r: 3.3 }, { x: 8.3, z: -64.6, r: 2.2 },              // 城堡门楼与侧塔
+    { x: 0, z: 68, r: 3.1 },                                // 培根魔术商店
+    { x: -64, z: 4.7, r: 2.2 }, { x: -64, z: -4.7, r: 1.5 },// 庆典舞台两侧
+    ...[ -6, -3, 0, 3, 6 ].map(z => ({ x: -70, z, r: 1.45 })), // 庆典背板
+  ];
+  // 主体矩形在各建筑的局部坐标中定义，入口触发区留在正面外侧。
+  const buildings=[
+    [0,72,13,6],[-15,72,13,6],[13.5,72,10,6],[27,72,12,6],[41,72,12,6],
+    [-39,57,6,11],[43,54,6,11],[0,-71.5,28,17],
+    [-38+2.3*Math.sin(-1.91),42+2.3*Math.cos(-1.91),16,4.6,-1.91],
+    [134+3*Math.sin(.89),106+3*Math.cos(.89),17,6,.89],
+    [-42,162,7,5,.4],[132,82,3.2,2.4,.3],[-35,-156,3.2,2.2,.2]
+  ].map(([x,z,w,d,a=0])=>({x,z,u:w/2,v:d/2,c:Math.cos(a),s:Math.sin(a)}));
+  function wallFraction(ax,az,bx,bz,pad=0){
+    let hit=1;
+    for(const {x,z,u,v,c,s} of buildings){
+      const a=(ax-x)*c-(az-z)*s,b=(ax-x)*s+(az-z)*c;
+      const dx=(bx-ax)*c-(bz-az)*s,dz=(bx-ax)*s+(bz-az)*c;
+      let lo=0,hi=hit;
+      if(Math.abs(dx)<1e-8){if(Math.abs(a)>=u+pad)continue;}
+      else {const t=(-u-pad-a)/dx,h=(u+pad-a)/dx;lo=Math.max(lo,Math.min(t,h));hi=Math.min(hi,Math.max(t,h));}
+      if(Math.abs(dz)<1e-8){if(Math.abs(b)>=v+pad)continue;}
+      else {const t=(-v-pad-b)/dz,h=(v+pad-b)/dz;lo=Math.max(lo,Math.min(t,h));hi=Math.min(hi,Math.max(t,h));}
+      if(lo<hi)hit=lo;
+    }
+    return hit;
+  }
+  function pushWalls(p,r){
+    for(const {x,z,u,v,c,s} of buildings){
+      const a=(p.x-x)*c-(p.z-z)*s,b=(p.x-x)*s+(p.z-z)*c;
+      const dx=u+r-Math.abs(a),dz=v+r-Math.abs(b);
+      if(dx<=0||dz<=0)continue;
+      if(dx<dz){const k=a<0?-dx:dx;p.x+=k*c;p.z-=k*s;}
+      else {const k=b<0?-dz:dz;p.x+=k*s;p.z+=k*c;}
+    }
+    return p;
+  }
+  const petRanks=['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+  const petSteps=[0,10,25,45,70];
+  function companion(id,xp=0){
+    const i=petRanks.indexOf(id.slice(1)),suit=id[0],l=petSteps.filter(n=>xp>=n).length-1;
+    const interval=Math.round([2500,2400,2300,2200,2100,2000,1900,1800,1700,1550,1400,1250,1100][i]/(1+l*.05));
+    const power=({D:.22,C:.25,H:.28,S:.32})[suit]*[1,1.1,1.2,1.35,1.5][l];
+    const chance=(suit==='S'?10:14)+Math.floor(i/2)+l*1.5;
+    return {suit,rank:i,level:l+1,interval,power,chance,reach:4+l,heal:2+l,chain:l>=3?2:1,shield:4+2*l};
+  }
+  function friendship(entry,at=Date.now()){
+    const bond=entry?.bond||0, age=entry?.careAt?at-entry.careAt:0;
+    const title=['初识','熟悉','亲近','信赖','挚友','心有灵犀'][Math.floor(bond/20)];
+    const mood=entry?.careAt&&age<600000?'开心':age>=86400000?'想你':age>=3600000?'犯困':'平静';
+    return {title,mood,bond};
+  }
+  function deathLoss(gold,percent){return gold<10?0:Math.floor(gold*percent/100);}
+  function sightBlocked(ax, az, bx, bz) {
+    const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
+    if (len2 < 1e-6) return false;
+    if(wallFraction(ax,az,bx,bz)<1)return true;
+    for (const b of SIGHT_BLOCKERS) {
+      // 站在障碍边上射击不算被挡住；只有线段真的穿过障碍才拦截。
+      if (Math.hypot(ax - b.x, az - b.z) <= b.r + 0.2) continue;
+      if (Math.hypot(bx - b.x, bz - b.z) <= b.r + 0.2) continue;
+      const t = Math.max(0, Math.min(1, ((b.x - ax) * dx + (b.z - az) * dz) / len2));
+      if (Math.hypot(ax + dx * t - b.x, az + dz * t - b.z) < b.r) return true;
+    }
+    return false;
+  }
+  const creditRange=basic.range+4;
+  const rules={companion,petRanks,petSteps,friendship,deathLoss,wallFraction,pushWalls,power,mitigate,creditRange,inSafeZone,sightBlocked,SIGHT_BLOCKERS,damageScale,classes,basic,gear,gearById,effects,effectFor,skills,attackMs,range,score,skillLock:300,
+    basicName:id=>({stage:'射牌',mentalist:'读心'})[id]||'普攻',
+    factors:{fan:1.9,dove:2.1,bonfire:.65,snowfall:2.1,knot:2.5,spirit:.9},
+    mark:1.12,crit:1.5,critChance:10,flipChance:20,boostFlip:50,dodgeChance:20};
+  if(typeof module==='object' && module.exports) module.exports=rules;
+  else globalThis.MagicCombat=rules;
+})();

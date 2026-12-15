@@ -1,0 +1,45 @@
+'use strict';
+const assert=require('node:assert/strict');
+const R=require('../combat.js'), B=require('../server/battle.js');
+const p={identityId:'a',x:0,z:0,rot:0,classId:'card'};
+const mob={id:'m',x:0,z:2};
+const hit={weaponId:'cards',dmg:10};
+for(const job of Object.values(R.classes)){
+  assert.equal(R.skills[job.id].length,4);
+  const w=R.basic;
+  assert.equal(new Set(R.skills[job.id].map(s=>s.id)).size,4);
+  assert(R.skills[job.id].every(s=>s.cd>0&&!s.passive));
+  assert.equal(B.attackProfile({classId:job.id},2).cooldownMs,R.attackMs(job));
+  for(const distance of [0,2,3,5,w.range]){
+    const t={...mob,z:distance};
+    assert(B.choose(p,{angle:0},[t],w.range,()=>true,()=>false));
+    assert.equal(B.attackProfile({classId:job.id},distance).startupMs,Math.round(distance*1000/w.speed));
+  }
+  assert(!B.choose(p,{angle:0},[{...mob,z:w.range+.1}],w.range,()=>true,()=>false));
+}
+assert.equal(R.weapons,undefined);
+assert.equal(R.effectFor('mentalist'),'mind');
+assert.equal(R.effectFor('card'),'card');
+for(const [name,fx] of Object.entries({wood:'white',silver:'blue',star:'red',heart:'heart',nova:'star',moon:'moon',lightning:'lightning'})){
+  assert.equal(R.effectFor('stage','wand-'+name),fx);
+  assert(R.effects[fx].color);
+}
+assert.equal(B.rollHit(p,mob,{...hit,flipBoost:true},1,0,()=>49).dmg,20);
+assert.equal(B.rollHit(p,mob,{...hit,flipBoost:true},1,0,()=>50).dmg,10);
+assert.equal(B.rollHit({...p,ribbonUntil:10},mob,hit,1,0,()=>99).dmg,7);
+assert(!B.choose(p,{angle:0,targetId:'m'},[mob],30,()=>true,()=>true));
+assert(!B.choose(p,{angle:0,aimZ:-1,aimX:0},[{...mob,z:-1}],30,()=>true,()=>false));
+let hits=0;
+B.area(p,'fan',[mob,mob,{...mob,id:'second'}],()=>true,()=>hits++);
+assert.equal(hits,2);
+assert.equal(B.rollHit(p,{vulnerableUntil:30},{...hit,forced:true},10,0,()=>0).dmg,34);
+assert.equal(B.rollHit(p,mob,hit,0,0,()=>0).dmg,20);
+assert.equal(B.rollHit(p,mob,hit,0,7,()=>99).dmg,7);
+assert.equal(B.avoids({...p,classId:'mentalist'},1,()=>19),true);
+assert.equal(B.avoids({...p,classId:'mentalist'},1,()=>20),false);
+const e={...p,substituteUntil:100};assert(B.avoids(e,50));assert(!B.avoids(e,51));
+const enemies=['boss','elite','normal'].map(id=>({id,rank:id}));
+assert(B.startWindup(enemies[0],p,100));assert(B.startWindup(enemies[1],p,100));
+assert(!B.startWindup(enemies[2],p,100));B.endWindup(enemies[0]);assert(B.startWindup(enemies[2],p,100));
+B.protect(p,650,100);assert(B.immune(p,749));assert(!B.immune(p,750));
+console.log('PASS: timing, range, aim, line of sight, unique hits, damage, defenses and telegraphs');

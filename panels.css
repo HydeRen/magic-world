@@ -1,0 +1,326 @@
+/* The theatre's brass-edged cabinets. Shared panel, action and selection tokens. */
+:root{
+  --ink:#0e1728;--velvet:#1d304b;--brass:#ddb773;--paper:#fff3d8;
+  --mist:#b4c4da;--mint:#91e5d4;--line:#d6af7352;
+  --title:"Songti SC","STSong","Noto Serif CJK SC",serif;
+  --cabinet:linear-gradient(128deg,#1c2b43,#101c30 45%,#101827);
+  --button:linear-gradient(#304765,#20344f);
+  --lit:linear-gradient(170deg,#ffebb4,#dfb568 70%,#bd8c49);
+}
+body :is(dialog[id],#profile.panel,.overlay .sheet.panel,.mwPanel){
+  background:var(--cabinet);color:var(--paper);border:1px solid #c8a265;
+  border-radius:15px;box-shadow:inset 0 0 0 3px #0b1424,inset 0 0 0 4px #a389604a,0 18px 60px #03071499;
+  scrollbar-color:#798796 transparent;scrollbar-width:thin;
+}
+body dialog[id]::backdrop,.overlay{background:#030c1ac2;backdrop-filter:blur(5px)}
+body :is(#hud dialog,dialog) header, .mwHead{
+  flex:none;min-height:60px;display:flex;align-items:center;gap:12px;padding:10px 18px;
+  background:linear-gradient(110deg,#263e5d,#192940 62%,#142238);
+  border-bottom:1px solid var(--line);box-shadow:inset 0 -2px #081223;
+}
+body :is(#hud dialog,dialog) header>div:first-child{flex:1}
+body :is(#hud dialog,dialog) header b,body .sheet h2,body #whoName,.mwTitle{
+  font:700 21px/1.3 var(--title);letter-spacing:.09em;color:var(--paper)
+}
+body :is(#hud dialog,dialog) header b:before,.mwTitle:before{content:"✦";font:20px Georgia;color:var(--brass);margin-right:10px}
+body :is(#hud dialog,dialog) header small{font:500 12px/1.5 system-ui;color:var(--mist);margin-top:2px}
+body dialog[id] .dreamBody{scrollbar-width:thin;scrollbar-color:#617590 transparent}
+body dialog[id] button,body .sheet :is(.ghostBtn,.classCard,.genderPick button,.shopItem button),.mwBtn{
+  font-family:system-ui,sans-serif;font-weight:600;cursor:pointer;
+  border-radius:8px;border:1px solid #6c8299;background:var(--button);color:var(--paper);
+  min-height:38px;padding:6px 12px;box-shadow:inset 0 1px #ffffff19,0 2px 5px #050c1b30;touch-action:manipulation
+}
+body dialog[id] :is(input:not([type=range]),select),body .sheet input[type=text]{
+  background:#0d182a;color:var(--paper);border:1px solid #58708d;border-radius:7px}
+body dialog[id] input[type=range]{accent-color:var(--brass)}
+body :is(#hud dialog,dialog) header button[id^="close"],#profile.panel #closeProfile{
+  border:1px solid var(--line);border-radius:50%;width:36px;height:36px;padding:0;min-height:36px;
+  flex:none;color:#f0d6aa;background:#0c182776;font:16px system-ui;display:grid;place-items:center
+}
+body dialog[id] :is(.active,.selected,.qTrackBtn:not(.on),[data-act=buy],[data-act=equip],[data-act=shop]),
+body .sheet :is(.bigBtn,.genderPick .selected,.shopItem button),.mwBtn.primary{
+  background:var(--lit);color:#291a10;border:1px solid #ffde94;box-shadow:inset 0 1px #fff7cc96,0 2px 6px #0003
+}
+body #classCards .selected{border-color:var(--brass);background:#374660;box-shadow:inset 0 0 0 1px #ffdc88}
+body .classCard span,body .sheet :is(.sub,label),#profile :is(label,#whoLevel,#whoInvite,#whoClass,#skillGuide){color:var(--mist)}
+body dialog[id] button:disabled,body .sheet button:disabled{cursor:default;filter:saturate(.5);opacity:.66}
+body :is(dialog,.sheet,#hud,#combatHud,#actionBar) button:focus-visible{outline:2px solid #a6f9eb;outline-offset:2px}
+@media(hover:hover){body :is(dialog,.sheet,#hud,#combatHud,#actionBar) button:enabled:hover{filter:brightness(1.14)}}
+body :is(dialog,.sheet,#hud,#combatHud,#actionBar) button:enabled:active{filter:brightness(.87)}
+#profile.panel{width:min(390px,94vw);flex-direction:column;gap:9px;padding:22px}
+#profile .multiRow button{width:100%}
+#profile #soundControls{border-block:1px solid var(--line);padding:10px 0}
+#profile #whoName{font-size:23px}
+#combatHud.panel,#actionBar.panel,body #targetFrame.panel,#questTracker.panel{
+  background:linear-gradient(140deg,#172945ee,#0a1426e6);
+  border:1px solid #cba66299;box-shadow:0 3px 10px #06091355,inset 0 0 0 2px #030b1b88;border-radius:11px}
+#combatHud .combatRow{gap:6px}
+#combatHud #btnBag{pointer-events:auto;margin-left:auto;border-radius:5px;background:var(--lit);
+  color:#291a10;border:1px solid #ffde94;padding:4px 10px;white-space:nowrap;font:700 12px system-ui;cursor:pointer;min-height:27px}
+#xpBar{background:var(--brass)}
+#hud>button:not([hidden]),#actionBar #actionExtra button,#zoomControls button,#classBtns button{
+  background:linear-gradient(#2b4360f7,#14253cf7);border:1px solid #c1a56b9e;color:#ffedcc;
+  box-shadow:inset 0 1px #fffded25,0 3px 7px #02081933}
+#hud>button,#actionBar #actionExtra button{border-radius:9px}
+#actionBar #actionExtra #abBasic,#btnCast{
+  background:radial-gradient(circle at 38% 22%,#448c96,#155066 65%,#103248);
+  border-color:var(--brass);color:var(--paper)}
+#interactPrompt{background:linear-gradient(140deg,#243b58,#111f34);border-color:var(--brass);color:var(--paper)}
+#questTracker,#questMini{background:var(--cabinet);border-color:var(--line)}
+@media(max-width:505px){
+  #hud.panel,body.inHall #hud{display:grid;grid-template-columns:repeat(3,38px);gap:4px;justify-content:end}
+  #hud>button:not([hidden]){min-width:38px;height:38px;padding-inline:6px}
+  #hud #ptt{top:42px}#minimap{top:calc(var(--top) + 89px);width:90px;height:90px}
+  #combatHud.panel{width:clamp(154px,48vw,214px)}
+  #combatHud #btnPotion{left:0;top:calc(100% + 4px)}
+}
+/* The wardrobe and journal use the same header, tabs and controls. */
+body dialog:is(#bagDialog,#clothShop,#questLog)[open]{
+  width:min(828px,calc(100vw - var(--left) - var(--right)));max-width:none;
+  max-height:calc(100dvh - max(14px,env(safe-area-inset-top)) - max(14px,env(safe-area-inset-bottom)))}
+body dialog:is(#bagDialog,#clothShop,#questLog) header>div{
+  display:flex;align-items:center;justify-content:space-between;gap:5px}
+body dialog:is(#bagDialog,#clothShop,#questLog) header small{color:#ead4ab;letter-spacing:.03em}
+body dialog:is(#bagDialog,#clothShop,#questLog) .dreamBody{padding:18px 21px 22px}
+body dialog[id] :is(.questTabs,.bagTabs){gap:4px;padding:3px;border-radius:9px;background:#0a1424bd;border:1px solid #61759366;margin:0 0 16px}
+body dialog[id] :is(.questTabs,.bagTabs) button{
+  min-height:36px;padding:5px 9px;font-size:14px;border-color:transparent;background:none;color:var(--mist);box-shadow:none;border-radius:6px}
+body dialog[id] :is(.questTabs,.bagTabs) button.active{color:#ffdf9e;background:#2a3d57;border-color:#c49a59a8}
+.mwWorkshop{display:grid;grid-template-columns:1fr 1fr;gap:24px;min-height:396px}
+.mwStage{display:grid;grid-template-columns:74px 1fr;align-items:center;gap:4px;padding:10px 8px 10px 14px;
+  background:radial-gradient(ellipse at 66% 40%,#39547b,#18273f 57%,#101a2d 78%);
+  border-radius:10px;border:1px solid var(--line);box-shadow:inset 0 0 0 3px #09112099;overflow:hidden}
+.mwSlots{display:grid;gap:14px;z-index:1}
+body dialog[id] .mwWorkshop button{font-size:13px;line-height:1.4;white-space:nowrap}
+body dialog[id] :is(.mwSlots,.mwTiles) button{padding:0;display:grid;gap:4px;justify-items:stretch;min-width:0;align-items:center;
+  line-height:1.35;border:none;background:none;color:var(--mist);box-shadow:none;text-align:center}
+.mwSocket{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:9px;
+  background:radial-gradient(ellipse at 50% 80%,color-mix(in srgb,var(--gem,#9cb5ce) 18%,transparent),transparent 72%),#0c1525;
+  box-shadow:inset 0 0 0 3px #0a1424,inset 0 0 0 4px #677da43d;
+  border:1px solid #546782}
+.mwSocket svg{width:83%;height:83%;filter:drop-shadow(0 2px 4px #04091c)}
+.mwSocket.empty svg{opacity:.48}
+.mwSocket i,.mwSocket strong{position:absolute;top:4px;left:6px;font:700 11px/1.3 Georgia,serif;text-shadow:0 1px 3px #040913;color:#e2d0ab}
+.mwSocket strong{left:auto;right:4px;top:auto;bottom:4px;color:#0b2027;background:var(--mint);border-radius:50%;font:800 12px/17px system-ui;width:17px}
+body dialog[id] .mwWorkshop button[aria-pressed=true]{color:#ffde9a}
+.mwWorkshop button[aria-pressed=true] .mwSocket{
+  border-color:#ffda89;box-shadow:inset 0 0 0 2px #211913,inset 0 0 0 3px #d6a7578a,0 0 11px #ffce6328}
+.mwMirror{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;height:100%;min-width:0;isolation:isolate}
+.mwArch{position:absolute;inset:4% 8% 19%;border:1px solid #f6d79477;z-index:-1;
+  border-radius:52% 52% 8px 8px / 42% 42% 8px 8px;box-shadow:0 0 0 5px #142644,0 0 0 6px #ebce912e;
+  background:radial-gradient(ellipse at 50% 43%,#6380a4ab,transparent 68%),
+    repeating-conic-gradient(from 10deg at 50% 44%,#cbe6fa0a 0deg 4deg,transparent 4deg 15deg)}
+.mwArch:before{content:'✧';position:absolute;top:-15px;left:50%;transform:translateX(-50%);border-radius:50%;background:#1e3552;color:#ffdf99;font:26px/1 Georgia}
+.mwArch:after{content:'✦';position:absolute;left:10%;top:42%;font:16px/1 Georgia;color:#d6b36a;
+  text-shadow:20px -62px 0 #eedca5,132px 62px 0 #ffe8aa,146px -32px 0 #cce4f577}
+.mwStand{position:absolute;bottom:17%;left:12%;width:76%;height:10%;z-index:-1;border-radius:50%;
+  background:radial-gradient(ellipse,#0a122d 12%,#415779 60%,#162139 68%);border:1px solid #daa861;
+  box-shadow:0 6px #13223c,0 7px #a28355,0 12px 10px #050c1bbb}
+.mwFigure{position:absolute;inset:6% -10% 19%;display:grid;place-items:end center;pointer-events:none}
+.mwFigure canvas{position:absolute;bottom:0;max-width:100%;height:100%;object-fit:contain;touch-action:pan-y}
+.mwTurn{position:absolute;bottom:0;display:flex;align-items:center;justify-content:center;width:100%;gap:12px}
+.mwTurn span{min-width:68px;text-align:center;color:#e2d4b8;font-size:13px}
+body dialog[id] .mwTurn button{border-radius:50%;width:36px;min-height:36px;padding:0;font:24px/1 Georgia}
+.mwInventory{min-width:0;display:flex;flex-direction:column}
+.mwCollection{display:flex;justify-content:space-between;align-items:center;color:var(--mist);font-size:12px;margin:0 0 10px}
+.mwCollection b,.mwDetail b{font:700 19px/1.3 var(--title);color:var(--paper)}
+.mwTiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mwGold{display:inline-flex;align-items:center;gap:4px;color:#f6d18c;font-variant-numeric:tabular-nums}
+.mwGold:before{content:'';display:inline-block;width:10px;height:10px;border:1px solid #f5cf8f;border-radius:100%;background:#d4953a;box-shadow:inset 0 0 0 2px #9e6b33}
+.mwDetail{display:grid;gap:4px;grid-template-columns:1fr;margin:14px 0 10px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;line-height:1.5}
+.mwDetail em{font-style:normal;color:var(--mint);font-weight:650}.mwDetail em.down{color:#ffadb8}
+.mwDetail small{min-height:18px;color:var(--mist);font-size:12px}
+.mwButtons{display:flex;justify-content:flex-end;gap:7px;margin-top:auto;min-height:40px}
+body dialog[id] .mwButtons button{flex:1;padding:8px 9px}
+body dialog[id] .mwButtons button:last-child{flex-grow:1.35}
+body dialog#questLog[open]{max-width:720px}
+body #questLog .dreamBody{display:grid;grid-template-columns:152px minmax(0,1fr);gap:22px}
+body #questLog .questTabs{flex-direction:column;height:fit-content;background:none;padding:0;border:0;gap:8px;position:sticky;top:0}
+body #questLog .questTabs button{flex:auto;text-align:left;min-height:48px;padding:8px 10px}
+body #questLog .questTabs button.active{border-left:3px solid var(--brass)}
+#questLogBody .qSectionHead b{font:700 20px var(--title);color:var(--paper)}
+#questLogBody .qSectionHead span{color:var(--mint);font-size:13px}
+.mwProgress{display:flex;align-items:center;gap:10px;margin:10px 0 14px;color:var(--mist);font-size:12px}
+.mwProgress progress{flex:1;min-width:1px;accent-color:var(--brass);height:8px;border:none}
+.mwProgress progress::-webkit-progress-bar{background:#394e6a;border-radius:4px}
+.mwProgress progress::-webkit-progress-value{background:var(--brass);border-radius:4px}
+#questLogBody .qHint{padding:10px 12px;border-left:2px solid var(--brass);background:#283b55;color:var(--paper);font-size:14px;line-height:1.6}
+#questLogBody .qStep{padding:12px 0;border-color:#60779c42;align-items:baseline;gap:12px}
+#questLogBody .qStep .st{border:1px solid #8795ac;border-radius:50%;font:600 12px/21px Georgia;color:var(--mist)}
+#questLogBody .qStep.current .st{background:var(--lit);color:var(--ink)}
+#questLogBody .qStep.done .st{color:var(--mint);border-color:currentColor}
+#questLogBody .qStep.locked{opacity:.77}
+#questLogBody .qStep b{font-size:15px;color:var(--paper)}
+#questLogBody .qStep small{font-size:13px;color:#d7e2f3}
+#questLogBody .qStep .rw{display:block;color:#eec379;font-size:12px}
+
+@media(max-width:670px) and (orientation:portrait), (max-width:539px){
+  body dialog:is(#bagDialog,#clothShop,#questLog) .dreamBody{padding:10px 12px 14px}
+  body :is(#hud dialog,dialog) header{min-height:48px;padding:7px 11px}
+  body :is(#hud dialog,dialog) header b{font-size:17px}
+  body dialog[id] :is(.questTabs,.bagTabs){margin-bottom:9px}
+  body dialog[id] :is(.questTabs,.bagTabs) button{font-size:13px;padding:4px}
+  .mwWorkshop{grid-template-columns:100%;gap:11px;min-height:0}
+  .mwStage{grid-template-columns:60px 1fr;padding:8px 10px;height:clamp(205px,31dvh,273px)}
+  .mwSlots{gap:6px;justify-items:center}
+  .mwSlots .mwSocket{width:clamp(42px,6.8dvh,57px)}
+  body dialog[id] .mwSlots button{gap:1px;font-size:11px}
+  .mwMirror{max-width:248px;width:100%;margin:auto}
+  .mwFigure{inset:0 0 22%}
+  .mwStand{bottom:19%}
+  .mwArch{inset:5% 16% 20%}
+  .mwArch:before{font-size:20px;top:-10px}
+  .mwTiles{gap:6px 9px}
+  .mwTiles .mwSocket{width:100%;max-width:clamp(46px,8.5dvh,81px);justify-self:center}
+  .mwCollection{margin-bottom:6px}
+  .mwCollection b,.mwDetail b{font-size:17px}
+  body dialog[id] .mwTiles button{font-size:12px;gap:2px}
+  .mwDetail{padding-top:7px;margin:8px 0;gap:2px;font-size:13px}
+  .mwButtons{gap:5px}
+  body dialog[id] .mwButtons button{font-size:12px;padding:6px 4px}
+  body #questLog .dreamBody{display:block}
+  body #questLog .questTabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;position:static}
+  body #questLog .questTabs button{text-align:center;min-height:38px;padding:6px;background:#142238}
+}
+@media(min-width:540px) and (orientation:landscape) and (max-height:565px){
+  body dialog:is(#bagDialog,#clothShop,#questLog)[open]{max-height:96dvh;max-width:760px}
+  body dialog:is(#bagDialog,#clothShop,#questLog) header{min-height:40px;padding:4px 12px}
+  body dialog:is(#bagDialog,#clothShop,#questLog) header b{font-size:17px}
+  body #bagDialog .bagTabs{position:absolute;top:3px;left:25%;width:34%;padding:0;margin:0}
+  body #bagDialog .bagTabs button{min-height:34px;font-size:12px;padding:2px}
+  body dialog:is(#bagDialog,#clothShop,#questLog) .dreamBody{padding:8px 13px 11px}
+  .mwWorkshop{grid-template-columns:43% 1fr;gap:14px;min-height:0}
+  .mwStage{padding:6px 8px;grid-template-columns:50px 1fr}
+  .mwSlots{gap:7px}
+  body dialog[id] .mwSlots button{font-size:11px;gap:1px}
+  .mwTiles{gap:4px 8px}
+  .mwTiles .mwSocket{width:min(100%,clamp(40px,14dvh,75px));justify-self:center}
+  body dialog[id] .mwTiles button{font-size:11px;gap:1px}
+  .mwCollection{margin:0 0 4px}
+  .mwCollection b,.mwDetail b{font-size:15px}
+  .mwDetail{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;font-size:12px;margin:5px 0;padding-top:4px}
+  .mwDetail small{width:100%;min-height:0}
+  .mwDetail small:empty{display:none}
+  .mwButtons{min-height:34px}
+  body dialog[id] .mwButtons button{font-size:12px;padding:5px 4px;min-height:34px}
+  .mwTurn{gap:5px}.mwFigure{inset:0 -5% 19%}.mwArch:before{font-size:18px;top:-9px}
+}
+@media(prefers-reduced-motion:reduce){dialog button,.sheet button{transition:none}}
+
+body dialog#bagDialog header button, body dialog#clothShop header button,body dialog#questLog header button{
+  border:1px solid #9e8a673f;background:#122139;color:#edd8aa;border-radius:50%;width:36px;height:36px;min-width:36px}
+@media(max-width:355px){
+  body dialog:is(#bagDialog,#clothShop,#questLog) header b{font-size:15px;letter-spacing:0}
+  body dialog:is(#bagDialog,#clothShop,#questLog) header small{font-size:11px}
+}
+
+/* Long lists keep the close button within reach. */
+body dialog:is(#petDialog,#boardDialog)[open]{
+  display:flex;flex-direction:column;margin:auto;padding:0;width:min(780px,95vw);max-height:92dvh;overflow:hidden}
+body dialog#boardDialog[open]{width:min(535px,95vw)}
+body dialog:is(#petDialog,#boardDialog) .dreamBody{min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+body #boardBody .rankRow{display:flex;align-items:center;gap:8px;padding:10px 8px;border-bottom:1px solid #475c75;font-size:14px}
+body #boardBody .rankRow.mine{background:#27495b;color:#fada98;border-radius:6px}
+body #petDialog .petCell{padding:3px 2px;font-size:11px;color:var(--paper);background:#18283e;border-color:#466080}
+body #petDialog .petCell.sel{outline-color:var(--mint)}
+body #petDialog #petStageWrap{background:radial-gradient(#384e6c,#0d1829);border:1px solid var(--line);border-radius:10px}
+body dialog[id] .qHint{color:var(--mist);background:#122137;border-color:var(--line)}
+body #petDialog #petEquipBtn,body #accountDialog #accountBind{background:var(--lit);border-color:var(--brass);color:#31230d}
+body #petDialog #petSplitBtn{color:#ffb8bd;border-color:#ac626a}
+@media(max-width:670px){
+  body #petDialog .petGrid4{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+  body #petDialog .petLayout{grid-template-columns:1fr}
+  body #petDialog .dreamBody{padding:12px}
+}
+
+#petReveal:not([hidden]){display:flex}
+body dialog:is(#boardDialog,#petDialog) header small{display:block;margin-left:31px}
+body #profile :is(#quality,#btnRecoveryCode){background:var(--button);color:var(--paper);border-color:var(--line)}
+
+@media(max-width:505px){
+  body #toast.panel{top:calc(var(--top) + 114px);max-width:60vw}
+  body #targetFrame[data-rank="boss"]{top:calc(var(--top) + 100px)}
+  body #combatHud .combatRow{gap:4px}
+  body #combatHud #btnBag{padding:4px 7px}
+  body #combatHud .stat{font-size:10px}
+}
+
+/* 牌灵馆 */
+#petDialog .petTactics{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;border:1px solid var(--line);border-radius:12px;background:#0e1c2e;padding:10px 12px;margin-bottom:12px}
+#petDialog .petModes,#petDialog .petManage{display:flex;gap:6px;flex-wrap:wrap}
+#petDialog .petModes button{min-width:64px}
+#petDialog .petModes [aria-pressed=true]{background:#214f51;color:#baffed;border-color:var(--mint);box-shadow:inset 0 0 12px #67ffdf21}
+#petDialog .petTactics label{display:flex;align-items:center;gap:6px;font-size:13px;color:#efdcbb;cursor:pointer}
+#petDialog .petTactics input{accent-color:var(--mint);width:17px;height:17px}
+#petModeHelp{flex-basis:100%;color:#bed0de;line-height:1.5}
+#petDialog #petStageWrap{align-self:start}
+#petBond{color:#f8ccaa;font-size:13px;padding-top:8px;font-weight:bold}
+#petFeedback{min-height:24px;padding:6px 0;color:#f4ce88;font-size:13px}
+#petInfoLine{white-space:pre-line;line-height:1.65}
+#petDialog .petManage{padding-top:9px;border-top:1px solid var(--line)}
+#petDialog #petReveal{z-index:1}
+@media(max-width:640px){
+  #petDialog #petPreviewImg{width:112px!important}
+  #petDialog .petTactics{gap:6px}
+  #petDialog .petModes{width:100%}
+  #petDialog .petModes button{flex:1}
+  #petDialog .petLayout>div{min-width:0}
+  #petDialog #petStageWrap{padding:6px!important}
+}
+
+#petWalk{color:#bcd3ec;font-size:12px;margin:3px 0}
+#petDialog #petInfoMeta{line-height:1.55}
+#petDialog #petInfoLine{margin-bottom:8px}
+@media(max-width:420px){
+  #petDialog :is(#petOpenBtn,#petRedeemBtn){font-size:12px;padding:6px 8px}
+  #petDialog :is(#petFeedBtn,#petPatBtn,[data-care]){padding:6px 7px;font-size:12px}
+  #petDialog .petLayout{gap:7px}
+}
+/* Four-act birthday journal */
+#questTracker #qHead{font:inherit;color:#ffda8b;text-align:left;letter-spacing:.05em;pointer-events:auto;background:none;border:none;padding:4px 0;cursor:pointer;flex:1}
+body #questLog.playing .dreamBody{display:block}
+body #questLog.playing .questTabs{display:none}
+#questLog [data-journalline=final]{grid-column:1/-1;color:#ffda88}
+#questLogBody{line-height:1.55;font-size:14px;color:var(--paper);overflow-wrap:anywhere;min-width:0}
+#questLogBody .qHint>div{margin-top:7px}
+body dialog#questLog button.qWish{display:block;width:100%;padding:7px 10px;text-align:left;margin-top:6px;font-size:14px}
+#questLogBody .qSchedule,#qNotes p{font-size:13px;color:var(--mist);margin:8px 0 14px}
+#qNotes p{border-bottom:1px solid var(--line);padding-bottom:6px;margin:9px 0}
+.qLights{display:grid;grid-template-columns:repeat(10,1fr);gap:7px;padding:12px 14px 16px;background:radial-gradient(ellipse,#373049,transparent 72%)}
+.qLights i{background:#3c4354;border:1px solid #807483;border-radius:50% 6% 50% 50%;transform:rotate(-45deg);width:11px;height:11px;margin:auto}
+.qLights i.lit{background:#fff5b4;border-color:#ffb64f;box-shadow:0 0 10px #ffa32a,0 0 18px #ffe48877}
+.qDuo,.qCards{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0}
+.qCards{grid-template-columns:repeat(auto-fit,minmax(56px,1fr))}
+body dialog#questLog .qCards button{font:700 23px Georgia,serif;color:#1d3048;background:linear-gradient(155deg,#fffdf5,#ecd6a7);border:3px double #ba955b;padding:6px 0;min-height:68px}
+body dialog#questLog .qCards button:nth-child(even){color:#b42547}
+body #questLog .qDuo button{min-height:40px;font-size:14px;padding:6px}
+body #questLog button:disabled{opacity:.4;cursor:default}
+.qPicks{color:#ffdf91;margin:16px 0;font-size:20px;font-weight:700}
+body dialog#birthdayCurtain[open]{margin:auto;text-align:center;color:#ffeac4;border:1px solid #c39a5e;border-radius:20px;max-height:90dvh;overflow:auto;width:min(92vw,460px);padding:24px;background:radial-gradient(ellipse at top,#572c44,#121d33 62%);box-shadow:0 0 80px #efad4533}
+#birthdayCurtain::backdrop{background:#0c102077}
+.qTicket{border:3px double #ba8d53;border-radius:14px;background:linear-gradient(150deg,#fff6d8,#f6d6b1);color:#682838;padding:18px 8px}
+.qTicket small{font-size:18px;letter-spacing:.1em}
+.qTicket strong{display:block;font:italic 700 clamp(64px,14vh,116px)/1.1 Georgia,serif;color:#ac2640}
+.qTicket b{display:block;font:700 26px var(--title)}
+.qTicket p{margin:10px 0 2px;font-size:14px}
+#birthdayWishes,#birthdayCast{white-space:pre-line;overflow-wrap:anywhere;line-height:1.7;margin:12px 0;font-size:14px}
+#birthdayWishes{max-height:18vh;overflow:auto;color:#fff7ed}
+@media(prefers-reduced-motion:no-preference){
+  #birthdayCurtain[open] .qTicket{animation:turnForty .85s ease-out}
+  @keyframes turnForty{from{transform:perspective(640px) rotateY(90deg) scale(.55);opacity:.1}to{transform:perspective(640px) rotateY(0);opacity:1}}
+}
+@media(max-height:540px){
+  body #questTracker.panel,body #questMini{top:calc(var(--top) + 108px);max-width:220px}
+  body #questTracker #questDesc{display:none}
+}
+#questLog .qWrite{display:flex;gap:6px;margin-top:10px}
+#questLog .qWrite input{flex:1;min-width:0;max-width:none;width:auto;background:#121d30;color:#fff6df;border-radius:8px;border:1px solid #8195a9;padding:10px 8px;font-size:14px}
+#questLog .qWrite input::placeholder{color:#c3cee0}
+#questLog .qWrite button{min-width:58px}
+@media(max-width:670px){
+  body dialog#questLog header>div{align-items:start;flex-direction:column;gap:0}
+  body dialog#questLog header>div b{font-size:16px;white-space:nowrap}
+  body dialog#questLog header>div small{font-size:12px}
+  #questLog .qWrite input::placeholder{font-size:12px}
+  #questLog .qPicks{font-size:16px}
+}

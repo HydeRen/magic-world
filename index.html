@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta name="mw-build" content="2026-12-15-models-1">
+<meta name="mw-build" content="2026-12-15-wardrobe-3">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <title>魔术世界 · Magic World</title>
@@ -18,7 +18,7 @@
   #hud { top:14px; left:14px; padding:12px 16px; max-width:min(92vw,360px); pointer-events:none; }
   #hud h1 { margin:0 0 4px; font-size:20px; letter-spacing:.5px; }
   #hud h1 .spark { color:#ffd76a; }
-  #hud p { margin:2px 0; font-size:12.5px; line-height:1.55; color:#d9d3ff; }
+  #hud > p { margin:2px 0; font-size:12.5px; line-height:1.55; color:#d9d3ff; }
   #hud kbd { background:rgba(255,255,255,.16); border-radius:5px; padding:0 5px; font-family:inherit; font-size:11px; }
   #badge { display:inline-block; margin-top:6px; font-size:11px; padding:3px 9px; border-radius:999px;
     background:rgba(255,215,106,.18); color:#ffd76a; border:1px solid rgba(255,215,106,.4); }
@@ -55,18 +55,16 @@
     background:rgba(120,80,255,.55); color:#fff; font-weight:800; display:grid; place-items:center;
     box-shadow:0 4px 12px #12081f66; touch-action:none; user-select:none; -webkit-user-select:none; pointer-events:auto; }
   .touchBtns button:active { filter:brightness(1.3); }
-  /* 原神式拇指区：大攻击键在右下，技能/横扫/跳围成半弧。 */
+  /* 原神式拇指区：大攻击键在右下，技能与跳跃围成半弧。 */
   #btnCast { width:92px; height:92px; right:0; bottom:0; font-size:16px; letter-spacing:1px;
     background:linear-gradient(150deg,#a874ff,#5a22b8); border-color:#ffdd84; }
-  #btnSkill { width:62px; height:62px; right:102px; bottom:30px; font-size:13px; background:#42347b; }
+
   #classBtns { position:absolute; right:14px; bottom:178px; display:flex; gap:6px; pointer-events:none; }
   #classBtns button { position:relative; width:52px; height:52px; border-radius:50%; font-size:12px; font-weight:800; color:#fff;
     background:#3b2a6b; border:1.5px solid #c9a4ff; box-shadow:0 4px 12px #12081f66; pointer-events:auto; display:grid; place-items:center; overflow:hidden; }
   #actionBar .classSkillBtn{background:#3b2a6b}
-  #actionBar .classSkillBtn.passive{opacity:.55}
-  #btnSweep { width:62px; height:62px; right:10px; bottom:100px; font-size:13px; background:#a1561f; border-color:#ffce76; }
   #btnJump { width:54px; height:54px; right:110px; bottom:104px; font-size:12px; background:#2f4b86; }
-  #btnSpecial { width:56px; height:56px; right:170px; bottom:4px; font-size:12px; background:#8a2548; border-color:#ffb3c8; }
+
   #specialBtns { position:absolute; right:236px; bottom:6px; display:flex; gap:6px; pointer-events:none; }
   #specialBtns button { position:relative; width:56px; height:56px; border-radius:50%; font-size:12px; font-weight:800; color:#fff;
     background:#8a2548; border:1.5px solid #ffb3c8; box-shadow:0 4px 12px #12081f66; pointer-events:auto; display:grid; place-items:center; overflow:hidden; }
@@ -115,11 +113,6 @@
   #whoLevel,#whoInvite { font-size:12px; color:#cbb8ff; margin-top:2px; }
   .combatRow { display:flex; align-items:center; gap:7px; margin-top:9px; flex-wrap:wrap; }
   .combatRow .stat { font-size:13px; font-weight:700; color:#ffd76a; white-space:nowrap; }
-  #weaponSlots { display:flex; gap:6px; margin-right:auto; }
-  .wslot { min-width:46px; padding:7px 8px; border-radius:10px; border:1.5px solid rgba(255,255,255,.25);
-    background:rgba(255,255,255,.08); color:#fff; font-size:12px; font-weight:700; cursor:pointer; }
-  .wslot.locked { opacity:.45; }
-  .wslot.equipped { border-color:#ffd76a; background:rgba(255,215,106,.22); color:#ffd76a; }
   #btnPotion { padding:7px 10px; border-radius:10px; border:1.5px solid rgba(255,255,255,.3);
     background:rgba(220,70,140,.5); color:#fff; font-size:12.5px; font-weight:700; cursor:pointer; }
 
@@ -135,7 +128,6 @@
   .shopItem button { padding:10px 14px; border-radius:11px; border:1px solid rgba(255,255,255,.35);
     background:rgba(120,80,255,.65); color:#fff; font-size:13px; font-weight:800; cursor:pointer; white-space:nowrap; }
   .shopItem button:disabled { opacity:.45; cursor:default; }
-  .shopItem button.equipped { background:rgba(255,215,106,.85); color:#2a1a05; }
 
   #deathOverlay .sheet { text-align:center; width:min(420px,94vw); }
   #deathCount { font-size:54px; font-weight:900; color:#ff6b6b; line-height:1.1; margin:8px 0; }
@@ -146,7 +138,7 @@
   @media (max-width:700px){
     #hud { max-width:44vw; padding:8px 10px; }
     #hud h1 { font-size:15px; }
-    #hud p { display:none; }
+    #hud > p { display:none; }
     #badge { display:none; }
     #profile { width:172px; padding:8px 10px; }
     #combatHud { bottom:188px; }
@@ -157,7 +149,7 @@
   @media (orientation: landscape) and (max-height: 540px){
     #hud { top:max(8px, env(safe-area-inset-top)); left:max(10px, env(safe-area-inset-left)); padding:7px 10px; max-width:26vw; }
     #hud h1 { font-size:15px; margin:0; }
-    #hud p { display:none; }
+    #hud > p { display:none; }
     #badge { display:none; }
     #profile { top:max(8px, env(safe-area-inset-top)); right:max(10px, env(safe-area-inset-right));
       width:176px; padding:8px 10px; gap:5px; max-height:calc(100dvh - 176px); overflow-y:auto; }
@@ -169,7 +161,6 @@
     .multiRow button { padding:5px 4px; font-size:11px; }
     #combatHud { bottom:max(10px, env(safe-area-inset-bottom)); width:min(480px, 50vw); padding:7px 10px 8px; }
     .combatRow { margin-top:6px; }
-    .wslot { min-width:40px; padding:5px 6px; font-size:11px; }
     #joy { width:96px; height:96px; left:max(14px, env(safe-area-inset-left)); bottom:max(14px, env(safe-area-inset-bottom)); }
     #joyKnob { width:44px; height:44px; }
     .touchBtns { right:max(14px, env(safe-area-inset-right)); bottom:max(14px, env(safe-area-inset-bottom)); gap:10px; }
@@ -203,7 +194,6 @@
   #chatText { min-width:0; flex:1; padding:10px; border:0; border-radius:10px; font-size:16px; }
   .speech { position:fixed; pointer-events:none; z-index:3; transform:translate(-50%,-100%); max-width:min(210px,48vw);
     padding:6px 10px; font-size:13px; border-radius:12px; color:#24183e; background:#fff9e9; overflow-wrap:anywhere; }
-  #btnSweep:disabled { opacity:.55; }
   @media (max-width:355px), (orientation:landscape) and (max-width:620px) {
     .touchBtns { right:8px; transform:scale(.86); transform-origin:100% 100%; }
     #joy { left:10px; width:94px; height:94px; }
@@ -214,12 +204,12 @@
     border:1px solid #ffdf92; border-radius:16px; color:#ffe4aa; font-weight:bold; background:#372053; min-height:44px; padding:8px 14px; }
   #door:not(.exit) { bottom:32%; }
   #tableAction { bottom:max(68px,calc(env(safe-area-inset-bottom) + 54px)); }
-  body.inHall :is(#combatHud,#btnCast,#btnSweep,#btnShop,#badge,#hud p,#roomInfo){display:none}
+  body.inHall :is(#combatHud,#btnCast,#btnShop,#badge,#hud p,#roomInfo){display:none}
   body.inHall #hud { max-width:39vw; }
   body.inHall #hud h1 { font-size:14px; }
   @media (max-width:700px) and (orientation:portrait){ #door:not(.exit){bottom:calc(188px + 150px)} }
   #ptt {pointer-events:auto;touch-action:none;user-select:none;background:#27776d;color:white;border:0;border-radius:12px;min-height:40px;margin-top:4px}
-  body.inHall #btnSkill,body.inHall #specialBtns,body.inHall #classBtns,body:not(.inHall) #castleTab{display:none}
+  body.inHall #specialBtns,body.inHall #classBtns,body:not(.inHall) #castleTab{display:none}
   #clubView{max-height:50dvh;overflow:auto;overflow-wrap:anywhere;font-size:14px}
   #clubView button{margin:3px;font-size:13px}
   #clubView a,#clubView summary{display:inline-block;color:#ffdd8c;padding:8px;cursor:pointer}
@@ -322,14 +312,14 @@
   .qStep .rw{color:#ffd76a}
   .coinThumb{flex:none;width:52px;height:52px;object-fit:cover;border-radius:50%;border:2px solid #b9974f;background:#f3e9d2}
   .gearRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #3a5a54;color:#ffefd2}
-  .gearIcon{flex:none;width:66px;height:66px;border-radius:14px;border:1px solid #5b8a80;background:#1c2b28;display:flex;align-items:center;justify-content:center}
-  .gearIcon canvas{display:block}
+
+
   .gearLabel{flex:1;min-width:0}
-  .gearTry{flex:none;min-width:0 !important;width:64px;padding:0 4px;background:transparent !important;color:#9fe8da !important;border:1px solid #5b8a80 !important}
+
   .gearRow small{display:block;margin-top:3px;color:#bfe8df;line-height:1.4}
   .gearRow button{min-width:104px;min-height:40px;border-radius:10px;background:#14665c;color:#eafffb;border:1px solid #7fe8d8;font-weight:700;cursor:pointer;white-space:nowrap;flex:none}
-  .gearRow button.equipped{background:#e8b95a;color:#241a12;border-color:#ffe2a0}
-  .gearSlotTitle{margin:14px 0 2px;color:#ffd98a;font-weight:700;font-size:14px}
+
+
   #dreamShop,#dreamPlayer,#accountDialog,#clothShop,#bagDialog,#coinShop{width:min(94vw,460px);max-height:88dvh;padding:0;color:#ffefd2;background:linear-gradient(165deg,#241a12,#120c08);border:1px solid #d9ab4f;border-radius:18px;overflow:hidden}
   #clothShop[open],#bagDialog[open],#tigerShop[open],#coinShop[open]{overflow:hidden;display:flex;flex-direction:column;max-height:92svh;max-height:92dvh;touch-action:pan-y}
   #clothShop[open],#bagDialog[open],#tigerShop[open],#coinShop[open]{position:fixed;inset:0;margin:auto}
@@ -403,9 +393,9 @@
   @media (orientation:landscape) and (max-height:460px){#oracleLog{height:38dvh}#oracle{max-height:94dvh}}
   :root{--top:max(10px,env(safe-area-inset-top));--left:max(10px,env(safe-area-inset-left));--right:max(10px,env(safe-area-inset-right));--low:max(20px,env(safe-area-inset-bottom))}
   #hud.panel,body.inHall #hud{position:fixed;top:var(--top);right:var(--right);left:auto;max-width:none;display:flex;gap:6px;align-items:start;background:none;border:0;box-shadow:none;padding:0}
-  #hud :is(h1,p,#badge){display:none}
-  #hud button,#locationAction,#hallTitle{pointer-events:auto;color:#fff4d9;background:#1c153bd9;border:1px solid #e8d0ff66;box-shadow:0 2px 6px #10072144;border-radius:15px;padding:0 10px;height:42px;min-width:42px;margin:0;font:bold 13px system-ui}
-  #hud button svg{display:block;width:20px;height:20px}
+  #hud > :is(h1,p,#badge){display:none}
+  #hud > button,#locationAction,#hallTitle{pointer-events:auto;color:#fff4d9;background:#1c153bd9;border:1px solid #e8d0ff66;box-shadow:0 2px 6px #10072144;border-radius:15px;padding:0 10px;height:42px;min-width:42px;margin:0;font:bold 13px system-ui}
+  #hud > button svg{display:block;width:20px;height:20px}
   #hud #btnChat.unread:after{position:absolute;right:54px;top:-4px}
   #hud #ptt{position:absolute;right:0;top:49px;white-space:nowrap;background:#14524ccf}
   #hud #askFan,#locationAction{position:fixed;right:var(--right);top:calc(var(--top) + 100px);background:#174742ee}
@@ -414,14 +404,12 @@
   #profile[open]{display:flex}
   #profile::backdrop{background:#0b051a70}
   #closeProfile{position:absolute;right:12px;top:10px;min-width:40px;height:40px;color:white;background:#4a336a;border:0;border-radius:12px}
-  #profile .multiRow button,#profile .wslot,#profile #btnRecoveryCode{min-height:42px;font-size:13px}
-  #profile #weaponSlots{width:100%;margin:0}
+  #profile .multiRow button,#profile #btnRecoveryCode{min-height:42px;font-size:13px}
   #minimap{position:fixed;right:var(--right);top:calc(var(--top) + 58px);width:132px;height:132px;border-radius:50%;z-index:6;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.5)}
   body.inHall #minimap{display:none}
   @media(pointer:coarse){#minimap{width:112px;height:112px}}
   #orientRow{display:none}
   @media (pointer:coarse){ #orientRow{display:block} }
-  #profile .wslot{flex:1}
   #profile #roomInfo{display:none}
   #combatHud.panel,#hallTitle{position:fixed;left:var(--left);top:var(--top);bottom:auto;transform:none;width:clamp(136px,41vw,192px);padding:7px 9px;border-radius:15px;background:linear-gradient(120deg,#18122de0,#22153ab5);box-shadow:0 2px 6px #0a041c44}
   #hallTitle{display:none;line-height:26px;width:auto}
@@ -450,7 +438,7 @@
   #door:not(.exit),#tableAction,#door.exit{bottom:calc(var(--low) + 8px);padding:6px 10px;white-space:nowrap}
   #tableAction{bottom:calc(var(--low) + 60px)}
   @media(orientation:portrait){#door:not(.exit){bottom:calc(var(--low) + 138px)}}
-  @media(max-width:355px){#tableAction,#door.exit{font-size:11px;padding:5px}#hud button{padding:0 6px}#btnPotion{font-size:11px}}
+  @media(max-width:355px){#tableAction,#door.exit{font-size:11px;padding:5px}#hud > button{padding:0 6px}#btnPotion{font-size:11px}}
   @media(orientation:landscape) and (max-height:440px){
     #joy{width:94px;height:94px}
     .touchBtns{transform:scale(.86);transform-origin:100% 100%}
@@ -461,7 +449,6 @@
   body.driving #rideBtn{bottom:calc(var(--low) + 24px)}
   #brake{display:none;position:fixed;right:var(--right);bottom:calc(var(--low) + 78px);touch-action:none;border:1px solid #ffc0b2;border-radius:18px;background:#8d3147cc;color:white;height:48px;width:84px}
   body.driving #brake{display:block}
-  body.inHall #weaponSlots{display:none}
   #wish{position:fixed;bottom:calc(var(--low) + 145px);left:var(--left);min-height:44px;border:2px double #ffda8d;border-radius:14px;background:linear-gradient(#182a55,#061637);color:#ffe7af;font-weight:bold;padding:8px 12px}
   @media(orientation:landscape){#wish{bottom:calc(var(--low) + 10px);left:50%;transform:translateX(-50%)}}
   #snack{position:fixed;top:calc(var(--top) + 120px);left:var(--left);height:42px;padding:0 14px;font:bold 13px system-ui;z-index:8;border:1px solid #ffd091;background:#652d16d9;color:white;border-radius:14px;box-shadow:0 2px 8px #0008}
@@ -503,27 +490,18 @@
   #actionBar{position:fixed;left:50%;bottom:calc(var(--low) + 2px);transform:translateX(-50%);z-index:6;
     display:flex;align-items:flex-end;gap:6px;padding:5px 7px;border-radius:15px;max-width:96vw;
     background:linear-gradient(180deg,#211637e0,#0e0820e8);border:1px solid #e8d0ff44;box-shadow:0 4px 16px #08030f88}
-  #actionWeapons{display:flex;gap:4px}
-  #actionBar .wslot{width:44px;height:44px;min-width:0;padding:0;border-radius:11px;position:relative;
-    overflow:hidden;display:grid;place-items:center;font-size:17px;line-height:1;
-    background:#2a1d44;border:1.5px solid #ffffff2b;color:#fff}
-  #actionBar .wslot.locked{opacity:.5}
-  #actionBar .wslot.equipped{border-color:#ffd76a;background:#4a3560;box-shadow:0 0 8px #ffd76a55}
-  #actionBar .wslot .price{position:absolute;right:2px;bottom:1px;font-size:7px;color:#ffd76a}
-  #actionBar .wslot .key{position:absolute;left:3px;top:1px;font-size:7px;color:#cbb6ff}
+  #actionBar #abBasic{background:#593683;border-color:#f5cf82;min-width:56px;touch-action:none}
+  #actionBar .spLabel,#actionBar .basicLabel,.touchBtns .spLabel{position:relative;z-index:1;text-shadow:0 1px 3px #130e24}
   #actionExtra{display:flex;gap:4px}
   #actionBar .actionBtn{width:46px;height:46px;padding:0;border-radius:11px;border:1.5px solid #ffffff2b;
     background:#3a2a5a;color:#fff;font-size:11px;font-weight:700;display:flex;flex-direction:column;
     align-items:center;justify-content:center;gap:1px;position:relative;overflow:hidden;cursor:pointer}
   #actionBar .actionBtn em{font-style:normal;font-size:7px;color:#cbb6ff}
   #actionBar .actionBtn:active{filter:brightness(1.3)}
-  #actionBar .wslot::after,#actionBar .actionBtn::after,.touchBtns button::after{content:"";position:absolute;
+  #actionBar .actionBtn::after,.touchBtns button::after{content:"";position:absolute;
     inset:0;border-radius:inherit;pointer-events:none;
     background:conic-gradient(from -90deg,#070412c9 calc(var(--cd,0) * 1turn),#00000000 0);
     opacity:var(--cd,0);transition:opacity .08s linear}
-  #actionBar #abSweep{background:#5a3418}
-  #actionBar #abSkill{background:#3b2a6b}
-  #actionBar #abSpecial{background:#7a2448}
   #actionExtra button.specialSkillBtn{position:relative;overflow:hidden}
   #actionExtra button.specialSkillBtn[data-skill="aforce"]{background:#7a2b12}
   #actionBar .actionBtn.locked{opacity:.45}
@@ -562,7 +540,6 @@
   @media (pointer:coarse){
     #actionBar{bottom:calc(var(--low) + 2px);padding:4px 5px;gap:3px}
     #actionBar #actionExtra{display:none}
-    #actionBar .wslot{width:39px;height:39px;font-size:15px}
     #door.exit,#tableAction{bottom:calc(var(--low) + 54px)}
   }
   @media (pointer:coarse) and (orientation:landscape){
@@ -570,10 +547,7 @@
     #wish{bottom:calc(var(--low) + 64px)}
   }
   @media (pointer:coarse) and (orientation:portrait){
-    /* 竖向：动作条改成 2×2 小格，放到摇杆正上方，避开右侧原神式拇指区。 */
     #actionBar{left:var(--left);bottom:calc(var(--low) + 148px);transform:none;padding:4px}
-    #actionWeapons{display:grid;grid-template-columns:repeat(2,auto);gap:3px}
-    #actionBar .wslot{width:clamp(30px,9vw,36px);height:clamp(30px,9vw,36px);font-size:14px}
     #tableAction{bottom:calc(var(--low) + 100px)}
     body:has(#targetFrame:not([hidden])) #toast.panel{top:calc(var(--top) + 162px)}
     body:has(#targetFrame:not([hidden])) #locationAction{top:calc(var(--top) + 154px)}
@@ -590,7 +564,6 @@
     #targetFrame[data-rank="boss"]{top:calc(var(--top) + 78px)}
   }
   .magicIcon{display:inline-block;width:1.18em;height:1.18em;vertical-align:-.22em;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
-  #actionWeapons .magicIcon,#weaponSlots .magicIcon{width:1.35em;height:1.35em;color:#ffdfa0}
   #quality{font:inherit;color:#ffefd2;background:#38254c;border:1px solid #b594ca;border-radius:8px;padding:5px}
   #hitEdge{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0}
   #hitEdge.flash{animation:hitFlash .34s ease-out}
@@ -598,7 +571,36 @@
   @media(prefers-reduced-motion:reduce){#hitEdge.flash{animation-duration:.12s}.touchBtns button:active{scale:1}}
   :is(#profile,#chatBox,#oracle,#shop,#creation,#accountDialog) :is(input,select,button):focus-visible{outline:2px solid #ffdc91;outline-offset:2px}
   :is(#profile,#chatBox,#oracle,#shop,#creation){font-family:system-ui,sans-serif}
+  #toast.panel{pointer-events:none;line-height:1.6;overflow-wrap:anywhere}
+  #toast>div+div{opacity:.82;font-size:.93em}
+  #combatHint{position:fixed;top:60%;left:50%;transform:translateX(-50%);max-width:75vw;
+    color:#fff0bb;background:#171024d9;padding:5px 12px;border-radius:12px;font:600 13px/1.5 system-ui;
+    z-index:12;text-align:center;pointer-events:none}
+  #soundControls{display:flex;align-items:center;gap:10px}
+  #soundControls #soundVolume{min-width:0;flex:1;accent-color:#e8bc68}
+  #soundControls #soundToggle{min-height:38px;min-width:84px;width:auto}
+  #soundControls output{width:3.3em;text-align:right;font-variant-numeric:tabular-nums}
+  #skillGuide{font-size:12px;color:#e7d7fa;line-height:1.65}
+  #skillGuide summary{cursor:pointer;color:#ffd894}
+  #skillGuide div{padding-top:4px}
+  @media(pointer:coarse){
+    #actionBar{display:none}
+    #classBtns{right:0;bottom:0;display:block}
+    #classBtns button{position:absolute;width:54px;height:54px;padding:0;overflow:hidden}
+    #classBtns button:nth-child(1){bottom:102px;right:6px}
+    #classBtns button:nth-child(2){bottom:96px;right:68px}
+    #classBtns button:nth-child(3){bottom:54px;right:114px}
+    #classBtns button:nth-child(4){bottom:0;right:141px}
+    #btnJump{bottom:162px;right:12px}
+    #specialBtns{right:202px;bottom:0}
+    #classBtns .spLabel{white-space:normal;font-size:11px;max-width:46px;line-height:1.2}
+  }
+  @media(pointer:coarse) and (orientation:portrait){
+    #specialBtns{bottom:161px;right:78px}
+  }
+  #btnCast{font-variant-numeric:tabular-nums}
 </style>
+<link rel="stylesheet" href="/panels.css?v=4">
 </head>
 <body>
 <div id="app"></div>
@@ -618,7 +620,7 @@
   <span id="interactKey" aria-hidden="true">E</span>
 </button>
 <div id="questTracker" class="panel" hidden>
-  <div class="questHead"><span>任务追踪</span><button id="collapseQuest" type="button" aria-label="收起任务追踪">–</button></div>
+  <div class="questHead"><button type="button" id="qHead">生日任务</button><button id="collapseQuest" type="button" aria-label="收起任务追踪">–</button></div>
   <div id="questTitle">任务</div>
   <div id="questDesc"></div>
   <div id="questRoom"></div>
@@ -629,15 +631,15 @@
 <div id="hud" class="panel">
   <h1><span class="spark">✦</span> 魔术世界</h1>
   <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 走动 · <kbd>空格</kbd> 跳 · <kbd>Shift</kbd> 奔跑</p>
-  <p class="keys">左键拖动转镜头 · 按住 <kbd>F</kbd> 或鼠标右键连续施法（可边走边打、边跳边打）· <kbd>B</kbd> 商店 · <kbd>R</kbd> 药水 · <kbd>1-4</kbd> 切换武器</p>
-  <p>手机：左摇杆走，右手按住施法键连发、拖动转视角。</p>
+  <p class="keys">左键拖动转镜头 · 按住 <kbd>F</kbd> 或鼠标右键连续施法（可边走边打、边跳边打）· <kbd>B</kbd> 商店 · <kbd>R</kbd> 药水</p>
+  <p>手机：左摇杆走，右手按住普攻键连发、拖动转视角。</p>
   <span id="badge">✦ 多人对战版 · 自由混战</span>
-  <p class="keys">V 横扫 · Q / Shift+1-4 职业技能 · X 特殊技能 · 回车 聊天</p>
+  <p class="keys">1–4 职业技能 · Q 第一技能 · X 特殊技能 · 回车 聊天</p>
   <button id="btnChat" aria-label="聊天" title="聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h14q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 2-3Z"/><path d="M7 10h11M7 14h7"/></svg></button>
   <button id="menuButton" aria-label="角色与装备" title="角色与装备"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-  <button id="btnQuestLog" aria-label="任务日志" title="任务日志" style="font-size:19px">📜</button>
-  <button id="btnBoards" aria-label="排行榜" title="金币榜 · 在线时间榜" style="font-size:19px">🏆</button>
-  <button id="btnPets" aria-label="牌灵馆" title="牌灵馆" style="font-size:19px">🐾</button>
+  <button id="btnQuestLog" aria-label="任务日志" title="任务日志"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h13a1 1 0 0 1 1 1v17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 17h15M8 7h7M8 11h4M15 3v6l2-1 2 1"/></svg></button>
+  <button id="btnBoards" aria-label="排行榜" title="金币榜 · 在线时间榜"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2v2a5 5 0 0 0 5 5M18 5h4v2a5 5 0 0 1-5 5M12 14v6M7 21h10"/></svg></button>
+  <button id="btnPets" aria-label="牌灵馆" title="牌灵馆"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h10a1 1 0 0 1 1 1v16H10ZM7 5 2 7l5 14M15.5 8l3 3.5-3 3.5-3-3.5Z"/></svg></button>
   <button id="ptt" hidden>按住说话</button>
   <button id="askFan" hidden>闲聊</button>
 <button id="askOracle" hidden>请教</button>
@@ -648,16 +650,23 @@
 <button id="inviteBtn" hidden>📨 兑换邀请函</button>
 <button id="coinBtn" hidden>🪙 资深硬币玩家 · 换银币</button>
 <dialog id="questLog">
-  <header><div><b>任务日志</b><small>主线任务 · 点“设为追踪”显示当前目标</small></div><button id="closeQuestLog" aria-label="关闭任务日志">✕</button></header>
+  <header><div><b>胖虎的四十岁 · 任务簿</b><small id="journalStats">任务进度</small></div><button id="closeQuestLog" aria-label="关闭任务日志">✕</button></header>
   <div class="dreamBody">
     <div class="questTabs">
-      <button type="button" data-journalline="card40">第40张牌</button>
-      <button type="button" data-journalline="party">给胖虎办场大的</button>
-      <button type="button" data-journalline="sideDress">试衣间</button>
-      <button type="button" data-journalline="sideBox">开错的箱子</button>
+      <button type="button" data-journalline="card40">♠ 消失的底牌</button>
+      <button type="button" data-journalline="party">♥ 一桌老朋友</button>
+      <button type="button" data-journalline="sideDress">♣ 鸽子的返场</button>
+      <button type="button" data-journalline="sideBox">♦ 给未来的信</button>
+      <button type="button" data-journalline="final">✦ 终场与签到</button>
     </div>
     <div id="questLogBody"><div class="qHint">正在读取任务……</div></div>
   </div>
+</dialog>
+<dialog id="birthdayCurtain" aria-label="第 40 张牌">
+  <div class="qTicket"><small>♠　♥　♣　♦</small><strong>40</strong><b>胖虎，生日快乐！</b>
+    <p>最后一张牌，是我们一起变出来的。</p></div>
+  <div id="birthdayCast"></div><div id="birthdayWishes"></div>
+  <button id="birthdayClose" type="button">回到舞台</button>
 </dialog>
 <dialog id="boardDialog">
   <header><div><b>排行榜</b><small>金币榜 · 在线时间榜（前 20 名）</small></div><button id="closeBoards" aria-label="关闭排行榜">✕</button></header>
@@ -672,17 +681,24 @@
   </div>
 </dialog>
 <dialog id="petDialog">
-  <header><div><b>牌灵馆</b><small>打怪开红牌盒 · 养出一只跟随战斗的牌灵</small></div><button id="closePets" aria-label="关闭牌灵馆">✕</button></header>
+  <header><div><b>牌灵馆</b><small>飞牌助战 · 伙伴拾取</small></div><button id="closePets" aria-label="关闭牌灵馆">✕</button></header>
   <div class="dreamBody">
     <div id="petCounts" style="font-size:14px;color:#ffe6b0;margin-bottom:8px">读取中……</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
       <button id="petOpenBtn" type="button">📦 开红牌盒</button>
       <button id="petRedeemBtn" type="button">🧩 碎片兑换高级牌灵（12）</button>
     </div>
+    <section class="petTactics" aria-label="出战设置">
+      <div class="petModes"><button data-mode="active">主动</button><button data-mode="passive">被动</button><button data-mode="follow">跟随</button></div>
+      <label><input id="petPvp" type="checkbox"> 允许攻击玩家</label>
+      <small id="petModeHelp"></small>
+    </section>
     <div class="petLayout">
-      <div id="petStageWrap" title="点一下摸摸它" style="position:relative;text-align:center;background:#221830;border:1px solid #5b8a80;border-radius:14px;padding:10px;cursor:pointer;overflow:hidden">
+      <div id="petStageWrap" title="点一下摸摸它" style="position:relative;text-align:center;padding:10px;cursor:pointer;overflow:hidden">
         <img id="petPreviewImg" alt="牌灵" style="width:min(180px,52vw);height:auto;display:block;margin:0 auto;pointer-events:none">
-        <div id="petReveal" hidden style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(23,15,38,.92);border-radius:14px;cursor:pointer">
+        <div id="petBond"></div>
+        <div id="petWalk"></div>
+        <div id="petReveal" hidden style="position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;background:rgba(23,15,38,.92);border-radius:14px;cursor:pointer">
           <img id="petRevealImg" style="width:min(150px,42vw);height:auto" alt="红牌盒">
           <div id="petRevealText" style="color:#ffe6b0;font-weight:800;margin-top:8px"></div>
           <div style="color:#9fe8da;font-size:12px">点一下直接揭晓</div>
@@ -696,11 +712,17 @@
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
           <button id="petFeedBtn" type="button">🍬 喂星糖</button>
           <button id="petPatBtn" type="button">摸摸</button>
+          <button data-care="bath">洗澡</button>
+          <button data-care="play">逗牌</button>
+          <button data-care="call">呼唤</button>
+        </div>
+        <div id="petFeedback" role="status" aria-live="polite"></div>
+        <div class="petManage">
           <button id="petLockBtn" type="button">🔒 锁定</button>
           <button id="petEquipBtn" type="button">召唤出战</button>
           <button id="petSplitBtn" type="button">分解</button>
         </div>
-        <div style="font-size:12px;color:#cdbfe8;margin-top:8px">点舞台上的牌灵也能摸摸。首次摸摸 +5 成长，喂一颗星糖 +10，最多 70。</div>
+        <div style="font-size:12px;color:#cdbfe8;margin-top:8px">首次摸摸 +5 成长，喂糖 +10。带出门步行 100 米 +1 亲密。互动有奖励间隔，久别不扣属性。</div>
       </div>
     </div>
     <div id="petGrid" style="margin-top:12px"></div>
@@ -748,26 +770,18 @@
   <div id="dreamVideoNote">点播放开始观看。</div>
 </dialog>
 <dialog id="clothShop">
-  <header><div><b>魔术服饰</b><small>奥莱街 · 带属性装备</small></div><button id="closeClothShop" aria-label="关闭魔术服饰">✕</button></header>
-  <div class="dreamBody">
-    <div class="dreamIntro">魔术棒、帽子、长袍三件装备：带属性，也换外观。死亡不掉装备，只掉金币。点每件的「试穿」会在身上预览，关店后自动换回已装备的样子。</div>
-    <canvas id="gearPreviewCanvas" width="300" height="240" style="display:block;width:min(82vw,300px);height:auto;margin:0 auto 10px;border:1px solid #5b8a80;border-radius:14px;background:#221830"></canvas>
-    <div id="gearList"></div>
-    <div class="gearRow" style="border-bottom:0"><span>虚拟产品，售出后概不退款。</span></div>
-  </div>
+  <header><div><b>奥莱街服饰店</b><small id="shopPurse"></small></div><button id="closeClothShop" aria-label="关闭魔术服饰">✕</button></header>
+  <div class="dreamBody"><div id="gearList"></div></div>
 </dialog>
 <dialog id="bagDialog">
-  <header><div><b>背包</b><small id="bagStats">装备 · 武器 · 消耗品</small></div><button id="closeBag" aria-label="关闭背包">✕</button></header>
+  <header><div><b>随身行囊</b><small id="bagStats">装备 · 消耗品</small></div><button id="closeBag" aria-label="关闭背包">✕</button></header>
   <div class="dreamBody">
     <div class="bagTabs">
-      <button data-bagtab="gear" class="active">👕 装备</button>
-      <button data-bagtab="weapons">🃏 武器</button>
-      <button data-bagtab="items">🧪 消耗品</button>
-      <button data-bagtab="coins">🪙 银币</button>
+      <button data-bagtab="gear" class="active">装备</button>
+      <button data-bagtab="items">消耗品</button>
+      <button data-bagtab="coins">银币</button>
     </div>
-    <div id="bagPreviewText" style="font-size:12px;color:#9fe8da;margin:0 4px 8px"></div>
     <div id="bagGearList"></div>
-    <div id="bagWeapons" hidden></div>
     <div id="bagItems" hidden></div>
     <div id="bagCoins" hidden></div>
   </div>
@@ -864,10 +878,15 @@
   <div id="whoInvite">📨 推荐信 0/2</div>
   <div id="netStatus">● 正在进入魔术世界…</div>
   <div id="roomInfo">🌍 所有人都在同一个世界，打开链接自动汇合</div>
-  <div id="weaponSlots"></div>
+  <div id="soundControls">
+    <button id="soundToggle" type="button" aria-pressed="true">音效开</button>
+    <input id="soundVolume" type="range" min="0" max="100" value="55" aria-label="游戏音效音量">
+    <output id="soundPercent" for="soundVolume">55%</output>
+  </div>
+  <details id="skillGuide"><summary>普攻与职业技能</summary><div id="skillInfo"></div></details>
   <label>镜头距离 <input id="zoom" type="range" min="6" max="22" step="0.1" value="14"></label>
   <label>画质 <select id="quality"><option value="low">流畅</option><option value="balanced">均衡</option><option value="high">精细</option></select></label>
-  <label>拖动画面瞄准 · Q 技能 · V 横扫 · 回车聊天</label>
+  <label>拖动画面瞄准 · F 普攻 · 1–4 职业技能 · 回车聊天</label>
   <label>以喷泉为中心：12 点魔术城堡，城堡右侧有停车场；6 点培根魔术；9 点胖虎四十大寿庆典。</label>
   <div id="recoveryInfo" class="hidden"></div>
   <button id="btnRecoveryCode" class="hidden" type="button">查看 / 重置恢复码</button>
@@ -881,7 +900,7 @@
     <button id="btnCloth">👕 魔术服饰（奥莱街）</button>
   </div>
   <div class="multiRow">
-    <button id="btnBagProfile">🎒 背包（装备·武器·消耗品）</button>
+    <button id="btnBagProfile">🎒 背包（装备·消耗品）</button>
   </div>
   <div class="multiRow">
     <button id="btnCopy">复制世界链接（发给朋友）</button>
@@ -899,7 +918,7 @@
     <span class="stat" id="goldText">🪙 50</span>
     <span class="stat" id="killText">💀 0</span>
     <button id="btnPotion">🧪 药水×0</button>
-    <button id="btnBag">🎒 背包</button>
+    <button id="btnBag" aria-label="装备与背包">装备</button>
   </div>
 </div>
 
@@ -914,7 +933,7 @@
 <div id="creation" class="overlay hidden">
   <div class="sheet panel">
     <h2>✨ 建立你的魔术师</h2>
-    <p class="sub">选好就锁定啦。死亡只会清空金币，倒计时结束后，同一个角色会在出生点复活。等级最高 10 级，击杀和探索得经验，血量与伤害小幅成长，死亡不掉级。</p>
+    <p class="sub">选好就锁定啦。死亡随机掉落 10%～20% 金币，不足 10 金不掉，倒计时结束后，同一个角色会在出生点复活。等级最高 10 级，击杀和探索得经验，血量与伤害小幅成长，死亡不掉级。</p>
     <button class="ghostBtn" id="btnCreateAccountLogin" type="button">登录已有账号（换手机不丢号）</button>
     <label for="createName">名字（头顶会显示）</label>
     <input type="text" id="createName" maxlength="12" placeholder="小巫师" autocomplete="off" />
@@ -941,7 +960,7 @@
       <span id="shopGold">🪙 0</span>
       <button id="btnCloseShop">✕</button>
     </div>
-    <p class="sub">金币来源：击杀对手 +100、地上捡金币 +10。买下武器进背包，随时切换；打不过就喝药水（R）。</p>
+    <p class="sub">金币来源：击杀对手 +100、地上捡金币 +10。按 R 喝药水。法杖在奥莱街魔术服饰店选购。</p>
     <div id="shopList"></div>
   </div>
 </div>
@@ -949,13 +968,14 @@
 <div id="deathOverlay" class="overlay hidden">
   <div class="sheet panel">
     <h2>💀 你被击败了</h2>
-    <p class="sub" id="deathInfo">金币掉了一地……</p>
+    <p class="sub" id="deathInfo">正在结算掉落……</p>
     <div id="deathCount">10</div>
-    <p class="sub" style="margin:0">秒后在出生点复活（只掉金币，武器、药水和击杀数保留）</p>
+    <p class="sub" style="margin:0">秒后在出生点复活（只掉金币，装备、药水和击杀数保留）</p>
   </div>
 </div>
 
-<div id="toast" class="panel"></div>
+<div id="toast" class="panel" role="status"></div>
+<div id="combatHint" role="status" hidden></div>
 <div id="stunBadge" class="panel" hidden>😵 被定住 <b id="stunSec">5</b> 秒</div>
 <div id="quizOverlay" class="hidden" role="dialog" aria-label="法考小测">
   <div class="quizCard">
@@ -972,9 +992,9 @@
 <div id="hitEdge" aria-hidden="true"></div>
 
 <div id="actionBar" class="panel" aria-label="动作条">
-  <div id="actionWeapons"></div>
+
   <div id="actionExtra">
-    <button class="actionBtn desktopOnly" id="abSweep" type="button" aria-label="横扫"><span>横扫</span><em>V</em></button>
+    <button class="actionBtn" id="abBasic" type="button" aria-label="普攻"><span class="basicLabel">普攻</span><em>F</em></button>
     <span id="abClassSkills" style="display:contents"></span>
     <span id="abSpecials" style="display:contents"></span>
     <button class="actionBtn desktopOnly" id="abPotion" type="button" aria-label="喝药水"><span>药水</span><em>R</em></button>
@@ -985,18 +1005,22 @@
 <div id="joy"><div id="joyKnob"></div></div>
 <div class="touchBtns">
   <button id="btnJump">跳</button>
-  <button id="btnCast">施法</button>
-  <button id="btnSweep">横扫</button>
+  <button id="btnCast">普攻</button>
+
   <div id="classBtns"></div>
   <div id="specialBtns"></div>
 </div>
 
+<script src="/combat.js?v=4"></script>
+<script src="/sounds.js?v=5"></script>
 <script type="importmap">
 { "imports": { "three": "/three.module.js" } }
 </script>
 
 <script type="module">
 import * as THREE from 'three';
+import {cardView} from '/flying-card.js?v=4';
+import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=6';
 import {decorate, batchScenery, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature} from '/art.js';
 
 /* 入口统一：所有人只用 IP 入口（http://107.174.42.43:8000/）。
@@ -3268,7 +3292,6 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
     const bottle = new THREE.Mesh(new THREE.CylinderGeometry(.09, .11, .5, 8), std(0x2e7d5b));
     bottle.position.set(.45, .75, .1); bottle.rotation.z = .5; g.add(bottle);
     partyCleanPiles.push(g);
-    addObstacle(x, z, .9);
   });
   const mouseMat = std(0x8f8a94), earMat = std(0xd9a7b8);
   PARTY_MICE_SPOTS_CLIENT.forEach(([x, z], i) => {
@@ -3334,6 +3357,14 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
     bulb.position.set(x, y, 10.4); frontLights.add(bulb);
   }
   partyDecor.lights = frontLights;
+  // Four strings of ten lamps follow the four shared stage cues.
+  const arch=new THREE.InstancedMesh(new THREE.SphereGeometry(.145,10,7),new THREE.MeshBasicMaterial(),40);
+  for(let i=0;i<40;i++){
+    const angle=i*Math.PI*2/40;
+    arch.setMatrixAt(i,new THREE.Matrix4().makeTranslation(-64+Math.cos(angle)*8,4.35+.32*Math.cos(angle*4),Math.sin(angle)*8));
+    arch.setColorAt(i,new THREE.Color(0x665570));
+  }
+  arch.visible=false;outside.add(arch);partyDecor.arch=arch;
   // 奥莱街不再摆菜摊：采购统一去东南魔术菜市场（见外圈新区），街面恢复商店通行
 }
 
@@ -4186,7 +4217,12 @@ function makeInteractMarker(icon){
   sp.scale.set(.95,.95,1);
   return sp;
 }
-function createWizard(robeColor, name, isLocal){
+function createWizard(robeColor, name, isLocal, playable=isLocal){
+  if(playable){
+    const w=performer(robeColor,makeNameSprite(name),isLocal);
+    scene.add(w.root);
+    return w;
+  }
   const root = new THREE.Group();          // 世界位置/朝向
   const body = new THREE.Group(); root.add(body); // 走路起伏/施法动作
   const robeMat = new THREE.MeshStandardMaterial({color:robeColor,map:robePrint,roughness:.72});
@@ -4245,6 +4281,7 @@ function createWizard(robeColor, name, isLocal){
   return { root, body, arm, offArm, boots, beard, trim, robeMat, orbMat, label,hat,brim,hatBand, orb, stick };
 }
 function outfit(w,id,gender){
+  if(w.performer){w.outfit=id;w.gender=gender;return;}
   if(!id) return;
   const g = gender === 'female' ? 'female' : 'male';
   const key = id + ':' + g;
@@ -4284,85 +4321,18 @@ function outfit(w,id,gender){
   w.genderGroup = g === 'female' ? femaleAdorn(w.robeMat, w.trim) : maleAdorn(w.robeMat, w.trim);
   w.body.add(w.genderGroup);
 }
-/* 装备外观：长袍改袍色、帽子换帽型、魔术棒换法球颜色；卸下恢复职业装。重复同步靠 gearKey 跳过。 */
-function applyGearVisual(w, g){
-  if(!w || !g) return;
-  const key = `${g.robeId || ''}|${g.hatId || ''}|${g.wandId || ''}|${g.robeColor}`;
-  const force = g.force===true;
-  if(!force && w.gearKey === key) return;
-  if(force && w.gearKey === key) w.outfit=null;
-  w.gearKey = key;
-  const robeItem = GEAR_CATALOG.find(i => i.id === g.robeId);
-  if(robeItem?.color) w.robeMat.color.set(robeItem.color);
-  else if(g.robeColor !== undefined && g.robeColor !== null) w.robeMat.color.set(g.robeColor);
-  const hatItem = GEAR_CATALOG.find(i => i.id === g.hatId);
-  if(hatItem){
-    w.outfit = '__gearHat';
-    w.hat.geometry.dispose();
-    if(hatItem.hatStyle === 'wide'){
-      w.hat.geometry = new THREE.CylinderGeometry(.34,.36,.5,16);
-      w.hat.position.set(0,2.28,0); w.brim.scale.set(1.5,1,1.5); w.brim.position.y = 2.04; w.brim.visible = true;
-    } else if(hatItem.hatStyle === 'star'){
-      w.hat.geometry = new THREE.ConeGeometry(.38,1.15,12);
-      w.hat.position.set(0,2.5,0); w.brim.scale.set(1,1,1); w.brim.visible = true;
-    } else {
-      w.hat.geometry = new THREE.ConeGeometry(.36,.8,12);
-      w.hat.position.set(0,2.32,0); w.brim.scale.set(1,1,1); w.brim.visible = true;
-    }
-    w.hat.rotation.z = 0;
-    w.hatBand.visible = hatItem.hatStyle === 'star';
-  } else if(w.outfit === '__gearHat'){
-    w.outfit = null;
-    w.brim.scale.set(1,1,1);
-    outfit(w, g.classId || 'card', g.gender);
-  }
-  const wandItem = GEAR_CATALOG.find(i => i.id === g.wandId);
-  if(w.orbMat){
-    if(wandItem){
-      w.orbMat.color.set(wandItem.orb || '#b48cff');
-      w.orbMat.emissive.set(wandItem.glow || '#8a3dff');
-      if(w.orb) w.orb.scale.setScalar(wandItem.orbScale || 1);
-    } else {
-      w.orbMat.color.set('#b48cff');
-      w.orbMat.emissive.set('#8a3dff');
-      if(w.orb) w.orb.scale.setScalar(1);
-    }
-  }
+function applyGearVisual(w,g){
+  outfit(w,g.classId,g.gender);
+  dress(w,g);
 }
 
 const ROBE_COLORS = [0x6d4fa3, 0x2f6fd0, 0xc23b6e, 0x2f9e6e, 0xd0742f];
 
-/* ---------- 职业 / 武器 / 身份 (建角色时选定并锁定, 死亡重生才可重选并清零记录) ---------- */
-const CLASSES = {
-  card:      { id:'card',      emoji:'🃏', name:'纸牌魔术师', hp:100, speedMul:1.10, cdMul:0.80, dmgMul:1.0,  jumpV:8.2,
-               desc:'近景战士：双翻20%双倍、开扇180°、拉牌拉人、强选下次300%。攻速+20%，移速+10%。' },
-  mentalist: { id:'mentalist', emoji:'🔮', name:'心灵魔术师', hp:100, speedMul:1.0,  cdMul:1.0,  dmgMul:1.0,  jumpV:8.2,
-               desc:'心灵道士：读心易伤、预言20%闪避、通灵灵体三形态、催眠3秒。' },
-  stage:     { id:'stage',     emoji:'🎩', name:'舞台幻象师', hp:140, speedMul:0.95, cdMul:1.0,  dmgMul:1.1,  jumpV:10.6,
-               desc:'舞台法师：射牌、出鸽砸头、火盆灼烧、雪花纸群体。血量140，伤害+10%。' },
-  escape:    { id:'escape',    emoji:'⛓️', name:'逃脱术士',   hp:90,  speedMul:1.05, cdMul:1.0,  dmgMul:1.0,  jumpV:8.2,
-               desc:'胡迪尼传人：免疫减速束缚，死亡等待只需 5 秒。' },
-};
-const WEAPONS = {
-  cards:  { id:'cards',  emoji:'🃏', name:'魔术飞牌', price:0,   dmg:10, cd:0.40, speed:26, color:'#ffffff', effect:'人人初始的扑克飞牌' },
-  coin:   { id:'coin',   emoji:'🪙', name:'硬币手炮', price:120, dmg:16, cd:0.50, speed:30, color:'#ffd76a', effect:'硬币消失术：命中偷走对方 10 金币', steal:10 },
-  rings:  { id:'rings',  emoji:'⭕', name:'连环铁环', price:180, dmg:12, cd:0.45, speed:28, color:'#7ef0ff', effect:'锁链束缚：命中减速 30%，持续 2 秒', slow:0.3, slowDur:2000 },
-  vanish: { id:'vanish', emoji:'🎩', name:'消失魔杖', price:350, dmg:28, cd:1.00, speed:48, color:'#c99dff', effect:'消失即命中：极快的弹道，高额伤害' },
-};
-const WEAPON_ORDER = ['cards','coin','rings','vanish'];
-/* 魔术服饰店装备（与服务端 GEAR 对齐）：带属性，也改变外观 */
-const GEAR_CATALOG = [
-  { id:'wand-wood', slot:'wand', name:'枫木魔术棒', price:80, atk:2, orb:'#c98a4b', glow:'#7a4a1f', desc:'攻击 +2' },
-  { id:'wand-silver', slot:'wand', name:'银头魔术棒', price:180, atk:4, orb:'#dfe8f2', glow:'#9fb6cc', desc:'攻击 +4' },
-  { id:'wand-star', slot:'wand', name:'星芒法杖', price:350, atk:7, orb:'#ffd76a', glow:'#ffbf2e', orbScale:1.35, desc:'攻击 +7' },
-  { id:'hat-apprentice', slot:'hat', name:'学徒尖顶帽', price:100, def:2, hatStyle:'cone', desc:'防御 2' },
-  { id:'hat-wide', slot:'hat', name:'宽檐礼帽', price:220, def:4, hatStyle:'wide', desc:'防御 4' },
-  { id:'hat-star', slot:'hat', name:'星纹法帽', price:450, def:7, hatStyle:'star', desc:'防御 7' },
-  { id:'robe-coarse', slot:'robe', name:'粗布长袍', price:90, hp:20, color:'#8a7a5f', desc:'生命上限 +20' },
-  { id:'robe-tail', slot:'robe', name:'燕尾长袍', price:200, hp:45, color:'#4a3566', desc:'生命上限 +45' },
-  { id:'robe-star', slot:'robe', name:'星纹法袍', price:420, hp:80, color:'#26327a', desc:'生命上限 +80' },
-];
-const GEAR_SLOT_NAMES = { wand:'魔术棒', hat:'帽子', robe:'长袍' };
+/* ---------- 职业 / 装备 / 身份 (建角色时选定并锁定, 死亡重生才可重选并清零记录) ---------- */
+const Rules=globalThis.MagicCombat;
+const {classes:CLASSES}=Rules;
+const sfx=globalThis.MagicSounds||{walk(){},play(){},skill(){},cast(){}};
+
 /* 等级经验（与服务端 XP_FOR_LEVEL 对齐）：index=等级，值为累计经验 */
 const LEVEL_XP = [0, 0, 15, 40, 80, 140, 225, 340, 490, 680, 910];
 const MAX_LEVEL = 10;
@@ -4477,15 +4447,20 @@ player.root.rotation.y = Math.PI; // 面向北方的喷泉/城堡
 let combat = null;
 function freshCombat(classId){
   const cls = CLASSES[classId] || CLASSES.card;
-  return { hp:cls.hp, maxHp:cls.hp, level:1, xp:0, letters:0, invite:false, gold:50, kills:0, weapon:'cards', owned:['cards'], potions:0, silver:{walking:0,morgan:0},
+  return { hp:cls.hp, maxHp:cls.hp, level:1, xp:0, letters:0, invite:false, gold:50, kills:0, wandId:'', potions:0, silver:{walking:0,morgan:0},
            dead:false, deadUntil:0, rerollShown:false, deathSeq:0,
            vulnerableUntil:0, slowUntil:0, shieldUntil:0, stunUntil:0, sleepUntil:0, forcedBoost:false, mySpecials:[], pets:null, lastAttackerId:null, lastAttackerName:'' };
 }
 combat = freshCombat(pendingClass);
-function currentWeapon(){ return WEAPONS[combat.weapon]; }
+
 function myClass(){ return CLASSES[identity?.classId] || CLASSES.card; }
 function applyServerCharacter(ch, opts = {}){
   if(!ch) return;
+  if(opts.applyPosition){
+    closet.clear();
+    closet.update([]);
+    if(bagDialog.open||clothShop.open)Multiplayer.sendEvent({type:'getGear'});
+  }
   identity = { name: ch.name, color: ch.color, classId: ch.classId, gender: ch.gender === 'female' ? 'female' : 'male', mySpecials: ch.mySpecials || [] };
   pendingColor = ch.color;
   pendingClass = ch.classId;
@@ -4498,8 +4473,8 @@ function applyServerCharacter(ch, opts = {}){
   combat.skewer = !!ch.skewer;
   combat.gold = ch.gold;
   combat.kills = ch.kills;
-  combat.weapon = ch.weaponId;
-  combat.owned = [...(ch.owned || ['cards'])];
+  combat.wandId=ch.wandId||'';
+  combat.unbindUntil=localDeadline(ch.unbindUntil);
   combat.potions = ch.potions || 0;
   combat.silver = { walking: Math.max(0, Math.floor(Number(ch.silver?.walking || 0)) || 0), morgan: Math.max(0, Math.floor(Number(ch.silver?.morgan || 0)) || 0) };
   snack.hidden=!ch.skewer;
@@ -4508,15 +4483,22 @@ function applyServerCharacter(ch, opts = {}){
   combat.vulnerableUntil = localDeadline(ch.vulnerableUntil);
   combat.slowUntil = localDeadline(ch.slowUntil);
   combat.shieldUntil = localDeadline(ch.shieldUntil);
+  combat.petShield=ch.petShield||0;combat.petShieldUntil=localDeadline(ch.petShieldUntil);
   combat.stunUntil = localDeadline(ch.stunUntil);
   combat.sleepUntil = localDeadline(ch.sleepUntil);
   combat.forcedBoost = !!ch.forcedBoost;
   quizDebuffClient = !!ch.quizDebuff;
-  if(ch.roomParty){ partyRoomState=ch.roomParty; updatePartyScene(); }
   combat.mySpecials = ch.mySpecials || [];
   if(ch.pets){ combat.pets=ch.pets; petData=ch.pets; if(document.getElementById('petDialog')?.open)renderPets(); }
   renderSpecialBtns();
   renderClassSkillBtns();
+  if(opts.applyPosition && ch.cooldowns){
+    attackUntil=localDeadline(ch.cooldowns.basic);
+    gcdUntil=localDeadline(ch.cooldowns.lock);
+    for(const id of Object.keys(CLASS_AT))delete CLASS_AT[id];
+    for(const [id,t] of Object.entries(ch.cooldowns.skills))CLASS_AT[id]=localDeadline(t);
+    firing=false;retryAttackAt=0;
+  }
   if(opts.applyPosition && Number.isFinite(ch.x) && Number.isFinite(ch.z)){
     player.root.position.set(ch.x, ch.y || 0, ch.z);
     player.root.rotation.y = Number.isFinite(ch.rot) ? ch.rot : Math.PI;
@@ -4524,17 +4506,16 @@ function applyServerCharacter(ch, opts = {}){
   }
   player.body.rotation.x = combat.dead ? -1.45 : 0;
   applyIdentityToPlayer();
-  applyWeaponVisual();
-  applyGearVisual(player, { classId: ch.classId, robeId: ch.robeId || '', hatId: ch.hatId || '', wandId: ch.wandId || '', robeColor: ch.color });
+  applyGearVisual(player, { classId: ch.classId, gender:identity.gender, robeId: ch.robeId || '', hatId: ch.hatId || '', wandId: ch.wandId || '', robeColor: ch.color });
   updateCombatHUD(); renderShop();
   if(bagDialog?.open) renderBag();
+  if(clothShop.open)renderGearList();
 }
 function resetCombatForNewCharacter(ch){
   if(ch){ applyServerCharacter(ch, { applyPosition:true }); return; }
   combat = freshCombat(identity?.classId || 'card');
   combat.shieldUntil = performance.now() + 2000;
   player.body.rotation.x = 0;
-  applyWeaponVisual();
   updateCombatHUD(); renderShop();
 }
 
@@ -4573,10 +4554,10 @@ function renderClassCards(){
 }
 function applyIdentityToPlayer(){
   outfit(player,identity.classId,identity.gender);
-  if(playerName===identity.name && player.robeMat.color.getHex()===identity.color &&
+  if(playerName===identity.name && player.baseColor===identity.color &&
     document.getElementById('whoClassText').textContent.includes(myClass().name)) return;
   playerName = identity.name;
-  player.robeMat.color.setHex(identity.color);
+  player.baseColor=identity.color;
   player.root.remove(player.label);
   disposeNameSprite(player.label);
   player.label = makeNameSprite(identity.name);
@@ -4646,14 +4627,6 @@ document.getElementById('whoClassText').textContent = '—';
 // 建角色面板只在服务器确认没有存档角色/旧角色已死亡等待结束时打开，避免重复建角色。
 
 /* ---------- 战斗 HUD / 商店 / 拾取物 / 死亡 ---------- */
-function applyWeaponVisual(){
-  const c = new THREE.Color(currentWeapon().color);
-  player.orbMat.color.copy(c); player.orbMat.emissive.copy(c);
-}
-function equipWeapon(id){
-  if(!combat.owned.includes(id)) return;
-  Multiplayer.sendEvent({ type:'equip', weaponId:id });
-}
 const iconPaths={
   cards:'<rect x="6" y="3" width="12" height="18" rx="2"/><path d="m12 7 4 5-4 5-4-5Z"/>',
   coin:'<circle cx="12" cy="12" r="8.5"/><path d="m12 7 2 3 3 2-3 2-2 3-2-3-3-2 3-2Z"/>',
@@ -4670,7 +4643,7 @@ function updateCombatHUD(){
   const bar = document.getElementById('hpBar');
   bar.style.width = pct + '%';
   bar.style.background = pct > 50 ? '#7ee787' : pct > 25 ? '#ffd76a' : '#ff6b6b';
-  document.getElementById('hpText').textContent = `${Math.max(0, Math.ceil(combat.hp))}/${combat.maxHp}`;
+  document.getElementById('hpText').textContent = `${Math.max(0, Math.ceil(combat.hp))}/${combat.maxHp}${combat.petShield>0?' 🛡'+combat.petShield:''}`;
   document.getElementById('goldText').innerHTML = `${magicIcon('coin')} ${combat.gold}`;
   document.getElementById('killText').innerHTML = `${magicIcon('kills')} ${combat.kills}`;
   document.getElementById('btnPotion').innerHTML = `${magicIcon('potion')} ${combat.potions}`;
@@ -4690,18 +4663,7 @@ function updateCombatHUD(){
     document.getElementById('classGlyph').innerHTML=magicIcon(classIcons[identity.classId]||'cards');
   }
   renderActionBar();
-  const slots = document.getElementById('weaponSlots');
-  slots.innerHTML = WEAPON_ORDER.map(id=>{
-    const w = WEAPONS[id], owned = combat.owned.includes(id), eq = combat.weapon === id;
-    return `<button class="wslot${eq?' equipped':''}${owned?'':' locked'}" data-weapon="${id}" title="${w.name}">
-      ${magicIcon(id)}${owned ? '' : `<span style="display:block;font-size:9px">${w.price}金</span>`}</button>`;
-  }).join('');
 }
-document.getElementById('weaponSlots').addEventListener('click', e=>{
-  const btn = e.target.closest('[data-weapon]'); if(!btn) return;
-  const id = btn.dataset.weapon;
-  if(combat.owned.includes(id)) equipWeapon(id); else setShopOpen(true);
-});
 function usePotion(){
   if(combat.dead || creationOpen || combat.potions <= 0 || combat.hp >= combat.maxHp || performance.now() < combat.stunUntil || performance.now() < (combat.sleepUntil||0)) return;
   Multiplayer.sendEvent({ type:'potion' });
@@ -4709,7 +4671,7 @@ function usePotion(){
 document.getElementById('btnPotion').addEventListener('click', usePotion);
 
 /* ---------- 魔兽式目标框 / 动作条 ---------- */
-let gcdUntil = 0, sweepReadyAt = 0;
+let gcdUntil=0, attackUntil=0, retryAttackAt=0;
 const SPECIAL_CD_MS={taunt:5000,aforce:20000,muscle:1000};
 let quizOpen=false, quizEndsAt=0, quizTotalMs=15000, quizDebuffClient=false;
 let quizAttemptId=null, quizExpiry=null, quizAnswerRetry=null;
@@ -4767,6 +4729,10 @@ function updateMinimap(nowMs){
     if(r.deadSync) continue;
     dot(r.wizard.root.position.x, r.wizard.root.position.z, 4, '#ffffff');
   }
+  if(qPoint){
+    const [x,y]=dot(qPoint[0],qPoint[1],7,'#492819');
+    g.fillStyle='#ffcf68';g.font='bold 17px system-ui';g.textAlign='center';g.fillText('◆',x,y+5);
+  }
   g.restore();
   g.strokeStyle='rgba(255,214,140,.6)'; g.lineWidth=3;
   g.beginPath(); g.arc(C,C-2,C-3,0,Math.PI*2); g.stroke();
@@ -4792,6 +4758,9 @@ function updateTargetFrame(){
       castLeft = Math.max(0, (n.castLeft || 0) - (performance.now() - (n.castRecvAt || 0)));
     }
     if(n.marked) status.push('易伤');
+    if(n.ribbon)status.push('虚弱');
+    if(n.asleep)status.push('睡眠');
+    if(n.slowed)status.push('减速');
     if(n.windup) status.push('正在施法');
   } else {
     const r = Multiplayer.remotes.get(softTarget.id);
@@ -4801,6 +4770,7 @@ function updateTargetFrame(){
     const cls = CLASSES[r.classId];
     if(cls) status.push(cls.name.replace('魔术师','').replace('术士',''));
     if(r.vuln) status.push('易伤');
+    if(r.ribbon)status.push('虚弱');
   }
   document.getElementById('tfName').textContent = name;
   document.getElementById('tfHpText').textContent = `${Math.max(0, Math.ceil(hp))}/${maxHp}`;
@@ -4820,47 +4790,46 @@ function updateTargetFrame(){
   targetFrame.hidden = mobilePointer.matches && rankCls!=='boss';
 }
 function renderActionBar(){
-  const box = document.getElementById('actionWeapons');
-  if(!box) return;
-  box.innerHTML = WEAPON_ORDER.map((id,i)=>{
-    const w = WEAPONS[id], owned = combat.owned.includes(id), eq = combat.weapon === id;
-    return `<button class="wslot${eq?' equipped':''}${owned?'':' locked'}" data-weapon="${id}"
-       aria-label="${w.name}" title="${w.name}"><span>${magicIcon(id)}</span><em class="key">${i+1}</em>
-      ${owned?'':`<span class="price">${w.price}</span>`}</button>`;
-  }).join('');
+  const name=Rules.basicName(myClass().id);
+  const fx=Rules.effects[Rules.effectFor(myClass().id,combat.wandId)].name;
+  const info=name+' · '+fx+'特效 · '+Rules.basic.range+' 米 · '+Rules.attackMs(myClass())/1000+' 秒';
+  document.getElementById('abBasic').title=info+' · F 连发';
+  const guide=document.getElementById('skillInfo');
+  if(guide.dataset.current===info+myClass().id)return;
+  guide.dataset.current=info+myClass().id;
+  guide.replaceChildren();
+  for(const line of [info,...Rules.skills[myClass().id].map((d,i)=>(i+1)+' '+d.name+' · '+d.cd/1000+' 秒 · '+d.tip)]){
+    const item=document.createElement('div');item.textContent=line;guide.append(item);
+  }
 }
 document.getElementById('actionBar').addEventListener('click', e=>{
   const cs = e.target.closest('[data-class-skill]:not([disabled])');
   if(cs){ useClassSkill(cs.dataset.classSkill); return; }
-  const slot = e.target.closest('[data-weapon]');
-  if(slot){
-    const id = slot.dataset.weapon;
-    if(combat.owned.includes(id)) equipWeapon(id); else setShopOpen(true);
-    return;
-  }
   const btn = e.target.closest('button'); if(!btn) return;
-  if(btn.id === 'abSweep') sweep();
-  else if(btn.id === 'abSpecial') useSpecial();
+  if(btn.id==='abBasic' && e.detail===0)castSpell();
+
   else if(btn.id === 'abPotion') usePotion();
   else if(btn.id === 'abJump') tryJump();
 });
 function updateActionCooldowns(){
   const now = performance.now();
-  const w = currentWeapon(), cd = Math.max(1, w.cd * myClass().cdMul * 1000);
-  const wcd = Math.max(0, Math.min(1, spellCooldown * 1000 / cd));
-  const gcd = Math.max(0, Math.min(1, (gcdUntil - now) / 500));
-  const ratio = Math.max(wcd, gcd);
-  const slots = document.querySelectorAll('#actionWeapons .wslot');
-  slots.forEach(s=>s.style.setProperty('--cd', s.classList.contains('equipped') ? ratio.toFixed(3) : 0));
-  const sweepCd = Math.max(0, Math.min(1, (sweepReadyAt - now) / 1200));
-  document.getElementById('abSweep').style.setProperty('--cd', Math.max(sweepCd, gcd).toFixed(3));
+  const cd=Rules.attackMs(myClass());
+  const ratio=Math.min(1,Math.max(0,(attackUntil-now)/cd));
+  const gcd=Math.min(1,Math.max(0,(gcdUntil-now)/Rules.skillLock));
+  const left=ratio?(Math.ceil((attackUntil-now)/100)/10).toFixed(1):'';
+  const desktop=document.getElementById('abBasic');
+  desktop.style.setProperty('--cd',ratio.toFixed(3));
+  const caption=left||Rules.basicName(myClass().id);
+  for(const label of [desktop.querySelector('.basicLabel'),document.getElementById('btnCast')]){
+    if(label.textContent!==caption)label.textContent=caption;
+  }
   document.querySelectorAll('[data-class-cd]').forEach(el=>{
     const id=el.dataset.classCd, def=classSkillDef(id);
     const until=CLASS_AT[id]||0;
     const ratio=def?.cd ? Math.max(0,Math.min(1,(until-now)/def.cd)) : 0;
-    el.style.setProperty('--cd', ratio.toFixed(3));
+    el.style.setProperty('--cd',Math.max(ratio,gcd).toFixed(3));
     const lbl=el.querySelector('.spLabel');
-    if(lbl) lbl.textContent = until>now ? Math.ceil((until-now)/1000)+'秒' : (def?.passive ? def.name+'·被动' : classSkillName(id));
+    if(lbl){ const txt=until>now ? (Math.ceil((until-now)/100)/10)+'秒' : classSkillName(id); if(lbl.textContent!==txt)lbl.textContent=txt; }
   });
   document.querySelectorAll('[data-special-cd]').forEach(el=>{
     const id=el.dataset.specialCd;
@@ -4873,21 +4842,15 @@ function updateActionCooldowns(){
   document.getElementById('abJump').style.setProperty('--cd', '0');
   // 手机右侧圆键也显示同样的冷却扫圈。
   document.getElementById('btnCast').style.setProperty('--cd', ratio.toFixed(3));
-  document.getElementById('btnSweep').style.setProperty('--cd', sweepCd.toFixed(3));
+
 }
 
 function renderShop(){
   document.getElementById('shopGold').innerHTML = `${magicIcon('coin')} ${combat.gold}`;
-  const row = (name, desc, btnLabel, act, disabled, equipped=false) =>
+  const row = (name, desc, btnLabel, act, disabled) =>
     `<div class="shopItem"><div class="info"><b>${magicIcon(act)} ${name}</b><span>${desc}</span></div>
-     <button data-act="${act}" ${disabled?'disabled':''} class="${equipped?'equipped':''}">${btnLabel}</button></div>`;
-  let html = WEAPON_ORDER.map(id=>{
-    const w = WEAPONS[id], owned = combat.owned.includes(id), eq = combat.weapon === id;
-    const label = eq ? '已装备' : owned ? '装备' : `买 ${w.price} 金`;
-    const desc = `伤害 ${w.dmg} · 冷却 ${w.cd}s — ${w.effect}`;
-    return row(w.name, desc, label, id, eq || (!owned && combat.gold < w.price), eq);
-  }).join('');
-  html += row('治疗药水', `回复最大生命 40% 的血（背包里有 ${combat.potions} 瓶，按 R 或点 HUD 喝）`, '买 40 金', 'potion', combat.gold < 40);
+     <button data-act="${act}" ${disabled?'disabled':''}>${btnLabel}</button></div>`;
+  const html = row('治疗药水', `回复最大生命 40% 的血（背包里有 ${combat.potions} 瓶，按 R 或点 HUD 喝）`, '买 40 金', 'potion', combat.gold < 40);
   const list = document.getElementById('shopList');
   list.innerHTML = html;
   list.querySelectorAll('button[data-act]').forEach(btn=>{
@@ -4897,8 +4860,6 @@ function renderShop(){
         if(combat.gold >= 40) Multiplayer.sendEvent({ type:'buy', act });
         return;
       }
-      if(combat.owned.includes(act)){ equipWeapon(act); return; }
-      if(combat.gold >= WEAPONS[act].price) Multiplayer.sendEvent({ type:'buy', act });
     });
   });
 }
@@ -4973,7 +4934,7 @@ function damageNumber(pos, dmg, crit=false){
   } else {
     g.font = '900 62px system-ui, sans-serif';
     g.fillStyle = dmg >= 20 ? '#ffd76a' : '#ff6b6b';
-    g.fillText('-' + dmg, 128, 48);
+    g.fillText(typeof dmg==='string'?dmg:'-'+dmg, 128, 48);
   }
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(c), transparent:true, depthWrite:false }));
   sp.scale.set(crit ? 1.9 : 1.5, crit ? 0.71 : 0.56, 1);
@@ -4982,7 +4943,7 @@ function damageNumber(pos, dmg, crit=false){
   dmgSprites.push({ sp, life:0 });
 }
 
-/* 地上拾取物： 金币 (环境刷新 + 死亡掉落) 与 掉落武器 */
+/* 地上拾取物： 金币 (环境刷新 + 死亡掉落) 与 药水 */
 const pickups = [];
 const pendingPickupRequests = new Map();
 function makeCoinMesh(){
@@ -5006,18 +4967,6 @@ function makePotionMesh(){
   }
   return g;
 }
-function makeWeaponPickupMesh(weaponId){
-  const w = WEAPONS[weaponId] || WEAPONS.cards;
-  const g = new THREE.Group();
-  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.7, 8), std(0x7a5230));
-  stick.rotation.z = 0.5; g.add(stick);
-  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12),
-    new THREE.MeshStandardMaterial({ color:w.color, emissive:w.color, emissiveIntensity:1.6 }));
-  orb.position.set(-0.42, 0.78, 0); g.add(orb);
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTex, color:w.color, transparent:true, opacity:0.7, depthWrite:false, blending:THREE.AdditiveBlending }));
-  glow.scale.setScalar(2.0); glow.position.copy(orb.position); g.add(glow);
-  return g;
-}
 function addPickup(item){
   const existing = pickups.find(p => p.id === item.id);
   if(existing){
@@ -5028,8 +4977,8 @@ function addPickup(item){
     return;
   }
   item.taken = false;
-  item.mesh = item.type === 'weapon' ? makeWeaponPickupMesh(item.weaponId) : item.type==='potion' ? makePotionMesh() : makeCoinMesh();
-  item.mesh.position.set(item.x, item.type === 'weapon' ? 1.05 : 0.6, item.z);
+  item.mesh = item.type==='potion' ? makePotionMesh() : makeCoinMesh();
+  item.mesh.position.set(item.x, 0.6, item.z);
   scene.add(item.mesh);
   pickups.push(item);
 }
@@ -5060,7 +5009,6 @@ function checkPickups(){
   for(const item of [...pickups]){
     if(item.taken) continue;
     if(Math.hypot(p.x - item.x, p.z - item.z) > 1.25) continue;
-    if(item.type === 'weapon' && combat.owned.includes(item.weaponId)) continue;
     const lastSent = pendingPickupRequests.get(item.id) || 0;
     if(performance.now() - lastSent < 1500) continue;
     collectPickup(item);
@@ -5079,21 +5027,22 @@ function applyRemotePickup(itemId){
 }
 function handlePickupResult(data){
   pendingPickupRequests.delete(data.itemId);
-  if(data.pickupType === 'weapon' && WEAPONS[data.weaponId]){
-    showToast(`${WEAPONS[data.weaponId].emoji} 捡到了「${WEAPONS[data.weaponId].name}」！`);
-    burst(player.root.position.clone().add(new THREE.Vector3(0,2,0)), 0xffd76a, 24, 3, 0.7, 0.35, 2);
-  } else if(data.pickupType === 'potion'){
+  if(data.pickupType === 'potion'){
+    sfx.play('heal',.6);
     showToast('🧪 捡到治疗药水 ×1');
     burst(player.root.position,0xff72bb,16,2,0.6);
   } else if(data.pickupType === 'coin'){
+    sfx.play('coin',.48);
     burst(player.root.position.clone().add(new THREE.Vector3(0,1,0)), 0xffd76a, 12, 1.8, 0.5, 0.3, 1.2);
   }
 }
 
-/* 死亡与重生由服务器结算：掉光金币，等待结束后回出生点。 */
+/* 死亡与重生由服务器结算：随机掉落部分金币，等待结束后回出生点。 */
+let deathBalance=null;
 function handleServerDeath(data){
   if(combat.dead) return;
   gossip.close();profile.close();social?.stop();
+  for(const d of document.querySelectorAll('dialog[open]'))d.close();
   chatBox.close();
   combat.dead = true;
   combat.hp = 0;
@@ -5101,10 +5050,10 @@ function handleServerDeath(data){
   closeQuiz();
   combat.deadUntil = localDeadline(data.deadUntil);
   const dropTotal = (data.coins || []).reduce((s, c) => s + (c.value || 10), 0);
-  const WEAPON_CAUSE={taunt:'嘲讽',aforce:'啊Force',baton:'警棍',car:'开车撞倒',spirit:'灵体攻击',fan:'开扇',shootCard:'射牌',dove:'出鸽',bonfire:'火盆灼烧',snowfall:'雪花纸',sweep:'横扫',npc:'敌人围攻',boss:'首领攻击',camp:'营地自卫',quiz:'愧对于人民，羞愧自杀'};
-  const causeName = WEAPONS[data.weaponId]?.name || WEAPON_CAUSE[data.weaponId||''] || '';
+  const WEAPON_CAUSE={pet:'飞牌',taunt:'嘲讽',aforce:'啊Force',baton:'警棍',car:'开车撞倒',spirit:'灵体攻击',fan:'开扇',dove:'出鸽',bonfire:'吞火灼烧',knot:'飞结',snowfall:'雪花纸',cards:'普攻',npc:'敌人围攻',boss:'首领攻击',camp:'营地自卫',quiz:'愧对于人民，羞愧自杀'};
+  const causeName = WEAPON_CAUSE[data.weaponId||''] || '';
   document.getElementById('deathInfo').textContent =
-    `${data.weaponId === 'quiz' ? '愧对于人民，羞愧自杀。' : data.killerName ? data.killerName + ' 用' + (causeName || '攻击') + '把你击败了。' : '你倒下了。 '}身上的 ${dropTotal} 金币掉在原地，别人可以捡走；武器、药水和击杀数保留。`;
+    `${data.weaponId === 'quiz' ? '愧对于人民，羞愧自杀。' : data.killerName ? data.killerName + ' 用' + (causeName || '攻击') + '把你击败了。' : '你倒下了。 '}${dropTotal?'掉落 '+dropTotal+' 金，45 秒内所有人都能捡。':'不足 10 金，本次没有损失。'}还剩 ${deathBalance?.deathId===data.deathId?deathBalance.gold:Math.max(0,combat.gold-dropTotal)} 金。装备、药水和牌灵都保留。`;
   setShopOpen(false);
   document.getElementById('deathOverlay').classList.remove('hidden');
   updateCombatHUD();
@@ -5124,12 +5073,14 @@ function receiveDeath(data){
   } else if(data.killerId && data.killerId === Multiplayer.myId){
     showToast('💀 击杀成功！+100 金币');
   } else {
-    showToast(`💀 ${data.victimName || '有人'} 被击败了，掉了一地金币`);
+    showToast(`💀 ${data.victimName || '有人'} 被击败了${data.lost?'，掉落 '+data.lost+' 金':''}`);
   }
 }
 function receiveHit(data){
   if(combat.dead) return;
-  const dmg = data.dmg || 10;
+  const dmg=data.dmg??10;
+  if(data.dodged)sfx.play('dodge');
+  else if(dmg>0)sfx.play('hurt',1,.94+Math.random()*.12);
   if(data.dodged){
     const dp = player.root.position.clone(); dp.y += 2.4;
     damageNumber(dp, '闪避');
@@ -5143,12 +5094,12 @@ function receiveHit(data){
   if(Number.isFinite(data.stunnedUntil)){
     const wasStunned = performance.now() < combat.stunUntil;
     combat.stunUntil = localDeadline(data.stunnedUntil);
-    if(!wasStunned) showToast(data.text || '你被定住了！');
+    if(!wasStunned) combatHint(data.text || '你被定住了！');
   }
   if(Number.isFinite(data.sleepUntil)){
     const wasAsleep = performance.now() < (combat.sleepUntil||0);
     combat.sleepUntil = localDeadline(data.sleepUntil);
-    if(!wasAsleep && combat.sleepUntil) showToast(data.text || '💤 你被催眠了！');
+    if(!wasAsleep && combat.sleepUntil) combatHint(data.text || '💤 你被催眠了！');
   }
   combat.lastAttackerId = data.from; combat.lastAttackerName = data.name || '';
   const attacker=npcViews.get(data.from)?.wizard.root.position||Multiplayer.remotes.get(data.from)?.wizard.root.position;
@@ -5164,10 +5115,11 @@ function receiveHit(data){
   hitEdge.classList.add('flash');
   const hitPos = player.root.position.clone(); hitPos.y += 2.4;
   if(dmg>0) damageNumber(hitPos, dmg, !!data.crit || !!data.doubleFlip || !!data.forced);
-  burst(hitPos, new THREE.Color(data.weaponId === 'taunt' ? '#ff5c8a' : data.weaponId === 'aforce' ? '#ffb03a' : (WEAPONS[data.weaponId]?.color || '#ffffff')).getHex(), 16, 2.6, 0.5, 0.32, 1);
+  burst(hitPos, new THREE.Color(data.weaponId === 'taunt' ? '#ff5c8a' : data.weaponId === 'aforce' ? '#ffb03a' : (Rules.effects[data.fx]?.color || '#ffffff')).getHex(), 16, 2.6, 0.5, 0.32, 1);
   updateCombatHUD();
 }
 function receiveStrike(data){
+  sfx.play(data.dodged?'dodge':data.crit||data.forced||data.doubleFlip?'critical':'hit',.83,.96+Math.random()*.08);
   let pos = null;
   const npc = npcViews.get(data.targetId);
   if(npc){ pos = npc.wizard.root.position.clone(); pos.y += 2.2; }
@@ -5176,8 +5128,10 @@ function receiveStrike(data){
     if(r){ pos = r.wizard.root.position.clone(); pos.y += 2.2; }
   }
   if(!pos) return;
-  damageNumber(pos, data.dmg || 0, !!data.crit);
-  const tint=data.crit?0xffd76a:data.vulnerable?0xe3a1ff:new THREE.Color(WEAPONS[data.weaponId]?.color||'#ffffff').getHex();
+  damageNumber(pos,data.dodged?'闪避':data.dmg||0,!!data.crit);
+  if(data.dodged)return;
+  if(data.doubleFlip||data.forced) combatHint((data.forced?'强选':'双翻')+' · '+data.dmg+' 伤害');
+  const tint=data.crit?0xffd76a:data.vulnerable?0xe3a1ff:new THREE.Color(Rules.effects[data.fx]?.color||'#ffffff').getHex();
   burst(pos,tint,data.crit?35:14,data.crit?4.4:2.6,.5,.3,1);
 }
 let wasInSafeZone=false;
@@ -5185,7 +5139,7 @@ function updateCombatWorld(dt, t){
   const now = performance.now();
   {
     const pp=player.root.position;
-    const inSafeNow = Math.hypot(pp.x,pp.z-28)<=15 || Math.hypot(pp.x,pp.z)<=12;
+    const inSafeNow=Rules.inSafeZone(pp.x,pp.z);
     if(inSafeNow && !wasInSafeZone && !combat.dead && sessionStatus==='alive') showToast('✦ 安全区：禁止打斗');
     wasInSafeZone=inSafeNow;
   }
@@ -5230,7 +5184,6 @@ function updateCombatWorld(dt, t){
     const item = pickups[i];
     if(item.mesh){
       item.mesh.rotation.y += dt * 2.2;
-      if(item.type === 'weapon') item.mesh.position.y = 1.05 + Math.sin(t * 2.2 + i) * 0.12;
     }
     const serverNow = Date.now() + serverClockOffset;
     if(item.expiresAt && serverNow > item.expiresAt){ removePickup(item); continue; }
@@ -5247,10 +5200,9 @@ function updateCombatWorld(dt, t){
 }
 function netState(){
   return { hp: Math.max(0, Math.ceil(combat.hp)), maxHp: combat.maxHp, gold: combat.gold,
-           kills: combat.kills, weaponId: combat.weapon, potions: combat.potions,
+           kills: combat.kills, potions: combat.potions,
            dead: combat.dead, vuln: performance.now() < combat.vulnerableUntil };
 }
-applyWeaponVisual();
 updateCombatHUD();
 renderShop();
 // 环境金币和死亡掉落由服务器统一生成，登录后通过 pickups 同步。
@@ -5272,16 +5224,54 @@ function burst(pos, color, count=42, speed=4.5, life=0.9, size=0.35, up=2.2){
   scene.add(pts);
   bursts.push({ pts, v, life:0, max:life });
 }
-let spellCooldown = 0, castAnim = 0, firing = false;
-// 生成一发魔法弹 (本地施法与远端玩家施法共用); opts 决定伤害/弹速/是否由本机判定命中
+let castAnim=0, firing=false;
+addEventListener('blur',()=>{firing=false;});
+// Cached local meshes. A cast carries only its cosmetic key, never a different damage model.
+const boltShapes=new Map();
+function boltShape(key){
+  if(!key || key==='card' || !Rules.effects[key])return spellShapes.cards;
+  if(boltShapes.has(key))return boltShapes.get(key);
+  const group=new THREE.Group(),color=Rules.effects[key].color;
+  if(['white','blue','red'].includes(key)){
+    const ball=new THREE.Mesh(new THREE.SphereGeometry(.285,16,12),new THREE.MeshBasicMaterial({color}));
+    const spark=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffffff,transparent:true,opacity:.95,depthWrite:false}));
+    spark.position.set(-.04,.045,.285);spark.scale.setScalar(.48);
+    const aura=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color,transparent:true,opacity:.88,depthWrite:false,blending:THREE.AdditiveBlending}));
+    aura.scale.setScalar(1.65);aura.position.z=-.1;
+    group.add(ball,spark,aura);boltShapes.set(key,group);return group;
+  }
+  const shape=key==='mind'?new THREE.Shape():emblem(key);
+  if(key==='mind'){
+    shape.moveTo(-.51,0);shape.quadraticCurveTo(0,.56,.51,0);shape.quadraticCurveTo(0,-.56,-.51,0);shape.closePath();
+  }
+  const geo=new THREE.ShapeGeometry(shape,16);
+  const rim=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}));
+  group.add(rim);
+  const core=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xfff7dd,side:THREE.DoubleSide}));
+  core.scale.setScalar(key==='heart'?.66:.72);core.position.z=.01;group.add(core);
+  if(key==='mind'){
+    const iris=new THREE.Mesh(new THREE.CircleGeometry(.155,24),new THREE.MeshBasicMaterial({color:0x7435cb}));
+    iris.position.z=.02;group.add(iris);
+  }
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color,transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending}));
+  glow.scale.setScalar(1.7);glow.position.z=-.03;group.add(glow);
+  boltShapes.set(key,group);return group;
+}
+function audibleLevel(d){
+  if(d.from===Multiplayer.myId)return 1;
+  const p=player.root.position;
+  const q=Multiplayer.remotes.get(d.from)?.wizard.root.position||d;
+  const distance=Rules.range(p,q);
+  return Number.isFinite(distance)?Math.max(0,1-distance/17)*.28:0;
+}
 function spawnSpell(start, dir, colorHex, opts = {}){
   const col = colorHex ? new THREE.Color(colorHex) : new THREE.Color(0xd9b3ff);
-  const orb = (spellShapes[opts.weaponId] || spellShapes.cards).clone();
+  const orb=boltShape(opts.fx).clone();
   orb.position.copy(start); scene.add(orb);
   projectiles.push({
-    mesh:orb, vel:dir.clone().normalize().multiplyScalar(opts.speed || 26), life:0, trail:0,
-    trailColor: col.getHex(), weaponId: opts.weaponId || 'cards', dmg: opts.dmg || 10,
-    fromId: opts.fromId || null, local: !!opts.local, castId: opts.castId || null,
+    mesh:orb,fx:opts.fx,origin:start.clone(),targetId:opts.targetId,startAt:performance.now(),
+    end:start.clone().addScaledVector(dir,(opts.flightMs||0)*opts.speed/1000),
+    flightMs:Math.max(16,opts.flightMs||0),trail:0,trailColor:col.getHex()
   });
   burst(start, col.getHex(), 14, 1.6, 0.4, 0.3, 0.6);
 }
@@ -5293,7 +5283,7 @@ function updateAim(){
   camera.getWorldDirection(sight);
   let nearest=Infinity, found=null;
   function check(root,type,id){
-    if(!root.visible)return;
+    if(!root.visible||!Number.isFinite(targetScore(type,id)))return;
     offset.copy(root.position).sub(camera.position);offset.y+=1.55;
     const along=offset.dot(sight);
     if(along<camDist || along>nearest)return;
@@ -5305,78 +5295,54 @@ function updateAim(){
   for(const [id,n] of npcViews)if(n.hostile)check(n.wizard.root,'npc',id);
   if(!found)for(const [id,r] of Multiplayer.remotes)if(!r.deadSync)check(r.wizard.root,'player',id);
   if(found){ softTarget=found; softUntil=performance.now()+800; }
-  else if(performance.now()>softUntil) softTarget=null;
+  else if(performance.now()>softUntil || (softTarget&&!Number.isFinite(targetScore(softTarget.type,softTarget.id)))) softTarget=null;
   aim.classList.toggle('lock',!!softTarget);
   if(!Number.isFinite(nearest)){
     const dist=sight.y<-.01?(camera.position.y-player.root.position.y-1.5)/-sight.y:camDist+36;
     aimPoint.copy(camera.position).addScaledVector(sight,THREE.MathUtils.clamp(dist,camDist+2,camDist+40));
   }
 }
-// 自动选敌：镜头前方最近的敌人。NPC 优先；没有 NPC 时也能自动锁定附近的玩家。
-function autoAimTarget(maxDist=30, maxAngle=60){
-  const p=player.root.position;
-  const fx=-Math.sin(camYaw), fz=-Math.cos(camYaw);
-  let best=null;
-  function consider(type,id,x,z,limit,angle,penalty){
-    const dx=x-p.x, dz=z-p.z, d=Math.hypot(dx,dz);
-    if(d<0.8 || d>Math.min(maxDist,limit)) return;
-    const dot=(dx*fx+dz*fz)/d;
-    const ang=Math.acos(Math.max(-1,Math.min(1,dot)))*180/Math.PI;
-    if(ang>Math.min(maxAngle,angle)) return;
-    const score=d+ang*0.4+penalty;
-    if(!best || score<best.score) best={type,id,x,z,d,score};
+function combatView(type,id){
+  if(type==='npc'){
+    const n=npcViews.get(id);
+    return n?.hostile && n.hp>0 && n.wizard.root.visible?n:null;
   }
-  for(const [id,n] of npcViews){
-    if(!n.hostile || !(n.hp>0) || !n.wizard.root.visible) continue;
-    consider('npc',id,n.x,n.z,maxDist,maxAngle,0);
+  const r=Multiplayer.remotes.get(id);
+  if(!r || r.deadSync || r.shielded || !r.wizard.root.visible)return null;
+  const v=r.wizard.root.position;
+  return Rules.inSafeZone(v.x,v.z) ? null : v;
+}
+function targetScore(type,id){
+  const v=combatView(type,id);
+  if(!v)return Infinity;
+  const p=player.root.position,cost=Rules.score(p,v,camYaw+Math.PI,Rules.basic.range);
+  return Number.isFinite(cost)&&!Rules.sightBlocked(p.x,p.z,v.x,v.z)?cost:Infinity;
+}
+function autoAimTarget(){
+  let best=null, bestScore=Infinity;
+  function consider(type,id){
+    const cost=targetScore(type,id)+(type==='player'?6:0);
+    if(cost<bestScore){const v=combatView(type,id);best={type,id,x:v.x,z:v.z,d:Rules.range(v,player.root.position)};bestScore=cost;}
   }
-  for(const [id,r] of Multiplayer.remotes){
-    if(r.deadSync) continue;
-    const pos=r.wizard.root.position;
-    consider('player',id,pos.x,pos.z,20,50,6);
-  }
+  for(const id of npcViews.keys()) consider('npc',id);
+  for(const id of Multiplayer.remotes.keys()) consider('player',id);
   return best;
 }
-function castSpell(){
-  if(inHall || driving || chatBox.open || profile.open || oracle.open) return;
-  if(performance.now() < combat.stunUntil || performance.now() < (combat.sleepUntil||0)) return;
-  if(performance.now() < gcdUntil) return;
-  if(spellCooldown > 0 || combat.dead || creationOpen || shopOpen || sessionStatus !== 'alive') return;
-  const w = currentWeapon(), cls = myClass();
-  spellCooldown = w.cd * cls.cdMul; gcdUntil = performance.now() + 500; castAnim = 0.45;
-  // 原神式手感：不必先用准星对准，自动打面前最近的敌人；准星已锁定的目标优先。
-  let locked=null;
-  if(softTarget && softTarget.type==='npc'){
-    const n=npcViews.get(softTarget.id);
-    if(n && n.hp>0 && n.wizard.root.visible) locked={x:n.x,z:n.z};
-  }else if(softTarget && softTarget.type==='player'){
-    const r=Multiplayer.remotes.get(softTarget.id);
-    if(r && !r.deadSync){ const q=r.wizard.root.position; locked={x:q.x,z:q.z}; }
-  }
-  if(!locked && !softTarget){
-    const auto = autoAimTarget(w.range||30, 60);
-    if(auto){ locked={x:auto.x,z:auto.z}; softTarget={type:auto.type,id:auto.id}; softUntil=performance.now()+6000; }
-  }
-  const start=player.root.position.clone();start.y+=2;
-  let dir;
-  if(locked){
-    dir=new THREE.Vector3(locked.x,1.45,locked.z).sub(start);
-    const flight=Math.hypot(dir.x,dir.z)/w.speed;
-    dir.y+=(w.id==='vanish'?.1:.8)*flight*flight;
-    dir.normalize();
-  }else{
-    dir=aimPoint.clone().sub(start);
-    const flight=Math.hypot(dir.x,dir.z)/w.speed;
-    dir.y+=(w.id==='vanish'?.3:1.6)*flight*flight;
-    dir.normalize();
-  }
-  start.addScaledVector(dir,.45);
-  const dmg = Math.max(1, Math.round(w.dmg * cls.dmgMul));
-  const castId = (crypto.randomUUID ? crypto.randomUUID() : 'cast-' + Date.now() + '-' + Math.random().toString(36).slice(2));
-  spawnSpell(start, dir, w.color, { weaponId:w.id, dmg, speed:w.speed, local:true, fromId:Multiplayer.myId, castId });
-  Multiplayer.sendEvent({ type:'cast', castId, x:start.x, y:start.y, z:start.z,
-    dx:dir.x, dy:dir.y, dz:dir.z, color: w.color, weaponId: w.id, dmg, speed: w.speed, classId: cls.id });
+function attackTarget(){
+  return softTarget && Number.isFinite(targetScore(softTarget.type,softTarget.id))?softTarget:autoAimTarget();
 }
+function castSpell(){
+  const now=performance.now();
+  if(inHall || driving || chatBox.open || profile.open || oracle.open || combat.dead || creationOpen || shopOpen || sessionStatus!=='alive')return;
+  if(now<combat.stunUntil || now<combat.sleepUntil || now<attackUntil || now<retryAttackAt)return;
+  const target=attackTarget();
+  if(!target){retryAttackAt=now+200;combatHint('正面 '+Rules.basic.range+' 米内没有目标');return;}
+  softTarget={type:target.type,id:target.id};softUntil=now+650;
+  sendPosition();
+  attackUntil=now+Rules.attackMs(myClass());
+  Multiplayer.sendEvent({type:'cast',targetId:target.id,angle:camYaw+Math.PI});
+}
+
 function robeColorHex(){ return '#' + player.robeMat.color.getHexString(); }
 
 /* ---------- 输入 ---------- */
@@ -5453,84 +5419,39 @@ function updateBubbles(){
     b.el.style.top=`${(1-projected.y)*50}%`;
   }
 }
-const sweepButton=document.getElementById('btnSweep');
 const sweeps=[];
-function sweep(){
-  if(inHall||driving) return;
-  if(sweepButton.disabled || combat.dead || creationOpen || shopOpen || chatBox.open || sessionStatus!=='alive' || performance.now() < combat.stunUntil || performance.now() < (combat.sleepUntil||0)) return;
-  if(performance.now() < gcdUntil) return;
-  const {x,y,z}=player.root.position;
-  Multiplayer.sendEvent({type:'move',x,y,z,rot:player.root.rotation.y,moving:false});
-  Multiplayer.sendEvent({type:'sweep'});
-  sweepButton.disabled=true;
-  sweepReadyAt=performance.now()+1200; gcdUntil=performance.now()+500;
-  setTimeout(()=>sweepButton.disabled=false,1200);
-}
-sweepButton.onpointerdown=e=>{e.preventDefault();sweep();};
-function drawSweep(data){
-  const arc=new THREE.Mesh(new THREE.RingGeometry(.85,1,48,1,0,Math.PI*1.8),
-    new THREE.MeshBasicMaterial({color:0xffdb76,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
-  arc.position.set(data.x,data.y+1,data.z);
-  arc.rotation.x=-Math.PI/2;
-  scene.add(arc);
-  sweeps.push({arc,radius:data.radius,age:0});
-  burst(arc.position,0xffd76a,24,5,.4,.28);
-  if(data.from===Multiplayer.myId) castAnim=.45;
-  else {
-    const r=Multiplayer.remotes.get(data.from);
-    if(r) r.castUntil=performance.now()+450;
-  }
-}
-const CLASS_SKILL_DEFS={
-  card:[{id:'doubleFlip',name:'双翻',cd:0,passive:true},{id:'fan',name:'开扇',cd:3000},{id:'pull',name:'拉牌',cd:8000},{id:'forced',name:'强选',cd:12000}],
-  stage:[{id:'shootCard',name:'射牌',cd:5000},{id:'dove',name:'出鸽',cd:12000},{id:'bonfire',name:'火盆',cd:15000},{id:'snowfall',name:'雪花纸',cd:20000}],
-  mentalist:[{id:'psychic',name:'读心',cd:0,passive:true},{id:'foretell',name:'预言',cd:0,passive:true},{id:'summon',name:'通灵',cd:500},{id:'hypnosis',name:'催眠',cd:10000}],
-  escape:[{id:'smoke',name:'烟幕',cd:10000}],
-};
+const CLASS_SKILL_DEFS=Rules.skills;
 const CLASS_AT={};
-let spiritMode='follow', spiritActive=false;
+let spiritMode='attack', spiritActive=false;
 const SPIRIT_MODE_NAMES={follow:'跟随',attack:'攻击',stop:'停止'};
 const SPIRIT_MODE_ORDER=['follow','attack','stop'];
 function classSkillDef(id){ for(const arr of Object.values(CLASS_SKILL_DEFS)){ const d=arr.find(x=>x.id===id); if(d) return d; } return null; }
 function classSkillName(id){
-  if(id==='summon') return '通灵·'+(SPIRIT_MODE_NAMES[spiritMode]||'跟随');
+  if(id==='summon') return spiritActive?'通灵·'+SPIRIT_MODE_NAMES[spiritMode]:'通灵';
   return classSkillDef(id)?.name || '技能';
 }
 function activeClassSkills(){
-  const arr=CLASS_SKILL_DEFS[identity?.classId]||[];
-  return arr.filter(x=>!x.passive);
+  return CLASS_SKILL_DEFS[identity?.classId]||[];
 }
 function renderClassSkillBtns(){
   const actives=activeClassSkills();
-  const all=CLASS_SKILL_DEFS[identity?.classId]||[];
-  const abMount=document.getElementById('abClassSkills');
-  if(abMount){
-    abMount.replaceChildren();
-    for(const d of all){
+  for(const [mount,mobile] of [['abClassSkills',false],['classBtns',true]]){
+    const box=document.getElementById(mount);
+    // 受击、拾取也会刷新角色状态。保留按下中的技能键，避免松手时丢失点击。
+    const job=identity?.classId||'';
+    if(box.dataset.job===job)continue;
+    box.dataset.job=job;
+    box.replaceChildren();
+    actives.forEach((d,i)=>{
       const b=document.createElement('button');
-      b.type='button';
-      b.className='actionBtn classSkillBtn desktopOnly'+(d.passive?' passive':'');
-      b.dataset.classSkill=d.id; b.dataset.classCd=d.id;
-      b.setAttribute('aria-label',(d.passive?'被动：':'职业技能：')+d.name);
-      const idx=actives.findIndex(x=>x.id===d.id);
-      const keyHint=d.passive?'被动':(idx===0?'Q':'⇧'+idx);
-      b.innerHTML=`<span class="spLabel">${d.passive?d.name+'·被动':classSkillName(d.id)}</span><em>${keyHint}</em>`;
-      if(d.passive) b.disabled=true;
-      else b.addEventListener('click',()=>useClassSkill(d.id));
-      abMount.appendChild(b);
-    }
-  }
-  const mMount=document.getElementById('classBtns');
-  if(mMount){
-    mMount.replaceChildren();
-    for(const d of actives){
-      const b=document.createElement('button');
-      b.type='button'; b.dataset.classSkill=d.id; b.dataset.classCd=d.id;
-      b.setAttribute('aria-label','职业技能：'+d.name);
-      b.innerHTML=`<span class="spLabel">${classSkillName(d.id)}</span>`;
-      b.addEventListener('pointerdown',e=>{e.preventDefault();useClassSkill(d.id);});
-      mMount.appendChild(b);
-    }
+      b.type='button';b.title=d.tip;
+      b.setAttribute('aria-label',d.name+' · '+d.tip);
+      b.dataset.classSkill=d.id;b.dataset.classCd=d.id;
+      if(!mobile)b.className='actionBtn classSkillBtn desktopOnly';
+      b.innerHTML='<span class="spLabel">'+classSkillName(d.id)+'</span>'+(mobile?'':'<em>'+(i+1)+'</em>');
+      if(mobile)b.addEventListener('pointerdown',e=>{e.preventDefault();useClassSkill(d.id);});
+      box.appendChild(b);
+    });
   }
 }
 const SPECIAL_SKILLS={taunt:{name:'嘲讽',shout:'没人管你叫老公'},aforce:{name:'啊Force',shout:'之前没这么多啊'},muscle:{name:'穿肌肉装',shout:''}};
@@ -5578,21 +5499,18 @@ function useSpecial(skillId){
 }
 function useClassSkill(id){
   if(inHall||driving||creationOpen||combat.dead||shopOpen||chatBox.open||sessionStatus!=='alive')return;
-  if(performance.now()<combat.stunUntil)return showToast('被定住了，动不了');
-  if(performance.now()<(combat.sleepUntil||0))return showToast('💤 睡眠中，动不了');
-  if((CLASS_AT[id]||0)>performance.now())return showToast((classSkillDef(id)?.name||'技能')+'冷却中');
-  if(performance.now()<gcdUntil)return;
-  gcdUntil=performance.now()+500;
+  const at=performance.now();
+  if(at<combat.stunUntil||at<combat.sleepUntil)return combatHint('暂时无法行动');
+  if(at<(CLASS_AT[id]||0))return combatHint(classSkillDef(id).name+'冷却中');
+  if(at<gcdUntil)return combatHint('技能准备中');
   sendPosition();
   const msg={type:'skill',skillId:id,angle:camYaw+Math.PI};
-  if(['bonfire','pull','shootCard','dove','snowfall','hypnosis'].includes(id) && typeof aimPoint!=='undefined'){ msg.aimX=aimPoint.x; msg.aimZ=aimPoint.z; }
-  if(id==='summon'){
-    if(spiritActive){
-      const i=SPIRIT_MODE_ORDER.indexOf(spiritMode);
-      spiritMode=SPIRIT_MODE_ORDER[(i+1)%SPIRIT_MODE_ORDER.length];
-    }
-    msg.mode=spiritMode;
+  if(['pull','dove','snowfall','hypnosis','knot','ribbon','summon','bonfire'].includes(id)){
+    const target=id==='bonfire'?softTarget:attackTarget();
+    if(target)msg.targetId=target.id;
+    if(id==='bonfire'){msg.aimX=aimPoint.x;msg.aimZ=aimPoint.z;}
   }
+  if(id==='summon') msg.mode=spiritActive?SPIRIT_MODE_ORDER[(SPIRIT_MODE_ORDER.indexOf(spiritMode)+1)%3]:'attack';
   Multiplayer.sendEvent(msg);
 }
 function useSkill(){
@@ -5609,7 +5527,7 @@ function fan(x,z,angle,show=false){
     const f=(performance.now()-start)/(show?2300:550);
     cards.forEach((o,i)=>{
       if(f>=1||map!==inHall){o.removeFromParent();return;}
-      const a=angle+(i-5)*.21+(show?f*6:0),r=show?Math.sin(f*Math.PI)*3:f*10;
+      const a=angle+(i-5)*(show?.21:Math.PI/10)+(show?f*6:0),r=show?Math.sin(f*Math.PI)*3:f*6;
       o.position.set(x+Math.sin(a)*r,1.6+Math.sin(f*Math.PI)*(show?4:.6),z+Math.cos(a)*r);
       o.rotation.set(f*5,a,f*9);
     });
@@ -5692,6 +5610,7 @@ function quizResultFx(d){
   else burst(player.root.position.clone().add(new THREE.Vector3(0,2,0)),0xff5c8a,26,3,.8,.4,1.1);
 }
 function specialSkillFx(d){
+  sfx.skill(d.id,audibleLevel(d));
   const sk=SPECIAL_SKILLS[d.id]||{name:'特殊技能',shout:d.text||''};
   if(d.from===Multiplayer.myId){
     SPECIAL_AT[d.id]=performance.now()+(d.cd||(SPECIAL_CD_MS[d.id]||5000));
@@ -5729,7 +5648,7 @@ function spiritsFx(list){
     let entry=spiritFx.get(sp.ownerId);
     if(!entry){ entry={mesh:makeSpiritMesh(),x:sp.x,z:sp.z,angle:sp.angle||0,mode:sp.mode}; spiritFx.set(sp.ownerId,entry); }
     entry.x=sp.x; entry.z=sp.z; entry.angle=sp.angle||0; entry.mode=sp.mode;
-    if(sp.ownerId===Multiplayer.myId){ spiritActive=true; spiritMode=sp.mode||spiritMode; renderClassSkillBtns(); }
+    if(sp.ownerId===Multiplayer.myId){ spiritActive=true; spiritMode=sp.mode||spiritMode; }
     if(sp.ownerId===Multiplayer.myId && sp.mode==='stop') spiritActive=true;
   }
   for(const [oid,entry] of [...spiritFx]){
@@ -5747,30 +5666,28 @@ function skillTargetPos(d){
   return new THREE.Vector3(d.x||0,1.6,d.z||0);
 }
 function skillFx(d){
+  sfx.skill(d.id,audibleLevel(d));
   const ownFx=d.from===Multiplayer.myId;
   if(ownFx){
-    if(d.cd) CLASS_AT[d.id]=performance.now()+d.cd;
+    if(d.cd) CLASS_AT[d.id]=localDeadline(d.until);
+    if(d.id==='hypnosis' && d.asleep) firing=false;
+    gcdUntil=localDeadline(d.lockUntil);
     if(d.id==='summon'){ spiritActive=true; if(d.mode) spiritMode=d.mode; renderClassSkillBtns(); }
-    const msgs={fan:'🃏 开扇！',pull:'🪝 拉牌！',forced:'🃏 强选就绪：下次攻击 300%',shootCard:'🃏 射牌！',dove:'🕊 出鸽！',bonfire:'🔥 火盆点燃！',snowfall:'❄️ 雪花纸！',summon:'🔮 通灵：'+(SPIRIT_MODE_NAMES[d.mode]||''),hypnosis:d.asleep?'🔮 催眠成功！':'催眠失败',smoke:'💨 烟幕脱身！'};
-    if(msgs[d.id]) showToast(msgs[d.id]);
+    if(d.id==='unbind')combat.unbindUntil=localDeadline(d.speedUntil);
+    const msgs={doubleFlip:'双翻 · 4 秒内双倍概率提高到 50%',foretell:'预言 · 3 秒内闪避一次',ribbon:'彩带 · 目标伤害降低 30%',suggestion:'暗示 · 生命 +'+d.healed,unbind:'脱缚 · 移速提高 35%',fan:'🃏 开扇！',pull:'🪝 拉牌！',forced:'🃏 强选就绪：下次攻击 300%',dove:'🕊 出鸽！',bonfire:'🔥 吞火',knot:'飞结 · 减速',substitute:'替身 · 3 秒内抵挡一次攻击',snowfall:'❄️ 雪花纸！',summon:'🔮 通灵：'+(SPIRIT_MODE_NAMES[d.mode]||''),hypnosis:d.asleep?'🔮 催眠成功！':'催眠失败',smoke:'💨 烟幕脱身！'};
+    if(msgs[d.id]) combatHint(msgs[d.id]);
   }
   const casterPos = ownFx ? player.root.position : (Multiplayer.remotes.get(d.from)?.wizard.root.position || new THREE.Vector3(d.x||0,0,d.z||0));
   const tp=skillTargetPos(d);
   switch(d.id){
+    case 'ribbon': burst(tp,0xff81bc,36,3.8,.7,.35,1);break;
+    case 'doubleFlip': case 'foretell': case 'suggestion': case 'unbind':
+      burst(casterPos.clone().add(new THREE.Vector3(0,1.4,0)),{doubleFlip:0xffd56a,foretell:0xb392fc,suggestion:0x82fbd5,unbind:0x9eeaff}[d.id],32,3,.65,.33,1.5);break;
     case 'fan': fan(d.x,d.z,d.angle||0); break;
     case 'pull': burst(new THREE.Vector3(d.tx??d.x,2,d.tz??d.z),0xff9a3c,40,4,.7,.4,1.2); burst(casterPos.clone().setY(2),0xff9a3c,18,3,.5,.35,1); break;
     case 'forced': burst(casterPos.clone().setY(2),0xffd76a,42,4,.9,.4,1.4); break;
-    case 'shootCard': {
-      burst(tp,0xffd76a,26,3,.6,.38,1);
-      if(typeof spawnSpell==='function'){
-        try{
-          const from=casterPos.clone(); from.y+=2;
-          const dir=tp.clone().sub(from); dir.y+=.6; dir.normalize();
-          spawnSpell(from,dir,'#ffd76a',{weaponId:'shootCard',dmg:0,speed:34,local:false,fromId:d.from,castId:null});
-        }catch(e){}
-      }
-      break;
-    }
+    case 'knot': burst(tp,0x77e7ff,28,3,.6,.35,1);break;
+    case 'substitute': burst(casterPos.clone().setY(1.5),0xffe1a9,32,3,.65,.45,1);break;
     case 'dove': {
       const grp=new THREE.Group();
       const white=new THREE.MeshBasicMaterial({color:0xffffff});
@@ -5778,11 +5695,11 @@ function skillFx(d){
       for(const sx of [-1,1]){ const w=new THREE.Mesh(new THREE.ConeGeometry(.16,.7,6),white); w.position.set(sx*.42,.12,-.05); w.rotation.z=sx*1.25; grp.add(w); }
       grp.position.set(tp.x,9,tp.z);
       scene.add(grp);
-      fallingFx.push({obj:grp,from:new THREE.Vector3(tp.x,9,tp.z),to:new THREE.Vector3(tp.x,1.8,tp.z),start:performance.now(),dur:560});
+      fallingFx.push({obj:grp,from:new THREE.Vector3(tp.x,9,tp.z),to:new THREE.Vector3(tp.x,1.8,tp.z),start:performance.now(),dur:d.delay||360});
       break;
     }
     case 'bonfire': {
-      const id=d.from+':'+Math.round(d.x*10)+':'+Math.round(d.z*10)+':'+performance.now();
+      const id=d.zoneId;
       const grp=new THREE.Group();
       const outer=new THREE.Mesh(new THREE.CylinderGeometry(d.radius||2,(d.radius||2)*1.05,.9,20,1,true),
         new THREE.MeshBasicMaterial({color:0xff7a2a,transparent:true,opacity:.32,side:THREE.DoubleSide,depthWrite:false}));
@@ -5790,7 +5707,7 @@ function skillFx(d){
       const flame=new THREE.Mesh(new THREE.ConeGeometry((d.radius||2)*.55,1.5,12),
         new THREE.MeshBasicMaterial({color:0xffc94d,transparent:true,opacity:.55,depthWrite:false}));
       flame.position.y=.8; grp.add(flame);
-      grp.position.set(d.x,0,d.z);
+      grp.position.set(d.x,terrainHeight(d.x,d.z),d.z);
       scene.add(grp);
       bonfireFx.set(id,{mesh:grp,radius:d.radius||2,until:performance.now()+(d.dur||4000),seed:Math.random()*10});
       burst(new THREE.Vector3(d.x,1.2,d.z),0xff8a2a,36,3.5,.7,.4,1.2);
@@ -6116,219 +6033,29 @@ tigerVideo.addEventListener('error',()=>{ document.getElementById('tigerVideoNot
 
 /* ---------- 魔术服饰（奥莱街）· 带属性装备 ---------- */
 const clothShop=document.getElementById('clothShop'), clothBtn=document.getElementById('clothBtn'), rentBtn=document.getElementById('rentBtn'), inviteBtn=document.getElementById('inviteBtn');
-let gearItems=[];
 function nearClothPos(){ return !inHall && Math.hypot(player.root.position.x + 15, player.root.position.z - 63) < 7.5; }
-function gearStatText(it){
-  return [it.atk ? `攻击 +${it.atk}` : '', it.def ? `防御 ${it.def}` : '', it.hp ? `生命上限 +${it.hp}` : ''].filter(Boolean).join(' · ');
-}
-let gearPreview=null;   // {slot,itemId} 正在试穿的部位
-function gearById(id){ return GEAR_CATALOG.find(i=>i.id===id) || null; }
-function currentGearState(){
-  let robeId='',hatId='',wandId='';
-  for(const it of gearItems){
-    if(it.equipped){ if(it.slot==='robe')robeId=it.id; else if(it.slot==='hat')hatId=it.id; else if(it.slot==='wand')wandId=it.id; }
+const closet=wardrobe({
+  createWizard,outfit,identity:()=>identity,gold:()=>combat.gold,near:nearClothPos,
+  send(msg){
+    if(msg.type==='questInteract'&&questState?.lines?.sideDress?.current?.id!=='tryOn')return;
+    Multiplayer.sendEvent(msg);
   }
-  if(gearPreview){
-    const cat=gearById(gearPreview.itemId);
-    if(cat){ if(cat.slot==='robe')robeId=cat.id; else if(cat.slot==='hat')hatId=cat.id; else wandId=cat.id; }
-  }
-  return {robeId,hatId,wandId};
-}
-function applyPreviewToPlayer(){
-  const g=currentGearState();
-  applyGearVisual(player, { classId: identity?.classId || 'card', robeId:g.robeId, hatId:g.hatId, wandId:g.wandId,
-    robeColor: identity?.color ?? player.robeMat.color.getHex(), force:true });
-  drawGearPreview();
-}
-// 示意图：按当前组合画人物小像，给在等候区用
-function drawGearPreview(){
-  const cv=document.getElementById('gearPreviewCanvas'); if(!cv) return;
-  const dpr=Math.min(2, window.devicePixelRatio||1);
-  const W=300,H=240;
-  if(cv.width!==Math.round(W*dpr)){ cv.width=W*dpr; cv.height=H*dpr; }
-  const g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
-  g.clearRect(0,0,W,H);
-  g.fillStyle='#221830'; g.fillRect(0,0,W,H);
-  const grad=g.createRadialGradient(W/2,H*.42,10,W/2,H*.42,150);
-  grad.addColorStop(0,'rgba(255,233,180,.16)'); grad.addColorStop(1,'rgba(255,233,180,0)');
-  g.fillStyle=grad; g.fillRect(0,0,W,H);
-  const cx=W/2;
-  const g0=currentGearState();
-  const robe=gearById(g0.robeId);
-  const robeCol=robe?.color || '#6d4fa3';
-  // 长袍
-  g.fillStyle=robeCol;
-  g.beginPath();
-  g.moveTo(cx-34,86); g.lineTo(cx+34,86); g.lineTo(cx+52,214); g.lineTo(cx-52,214); g.closePath(); g.fill();
-  g.fillStyle='rgba(255,255,255,.14)'; g.fillRect(cx-4,90,8,118);
-  g.fillStyle='#ffd76a'; g.fillRect(cx-30,120,60,7);
-  // 头与脸
-  g.fillStyle='#f2c9a0'; g.beginPath(); g.arc(cx,66,24,0,Math.PI*2); g.fill();
-  g.fillStyle='#221a33';
-  g.beginPath(); g.arc(cx-8,64,2.6,0,Math.PI*2); g.fill();
-  g.beginPath(); g.arc(cx+8,64,2.6,0,Math.PI*2); g.fill();
-  // 帽子
-  const hat=gearById(g0.hatId);
-  g.fillStyle=robeCol;
-  if(hat?.hatStyle==='wide'){
-    g.fillRect(cx-38,50,76,7);
-    g.beginPath(); g.moveTo(cx-22,50); g.lineTo(cx-18,16); g.lineTo(cx+18,16); g.lineTo(cx+22,50); g.closePath(); g.fill();
-    g.fillStyle='#ffd76a'; g.fillRect(cx-20,42,40,6);
-  }else if(hat?.hatStyle==='star'){
-    g.fillRect(cx-27,50,54,6);
-    g.beginPath(); g.moveTo(cx,10); g.lineTo(cx+26,52); g.lineTo(cx-26,52); g.closePath(); g.fill();
-    g.fillStyle='#ffd76a'; g.fillRect(cx-25,43,50,6);
-    g.fillStyle='#fff3b8'; g.beginPath(); g.arc(cx,30,4,0,Math.PI*2); g.fill();
-  }else if(hat?.hatStyle==='cone'){
-    g.fillRect(cx-27,50,54,6);
-    g.beginPath(); g.moveTo(cx+3,12); g.lineTo(cx+24,52); g.lineTo(cx-24,52); g.closePath(); g.fill();
-    g.fillStyle='#ffd76a'; g.fillRect(cx-21,43,44,5);
-  }else{
-    // 职业帽（示意）
-    g.beginPath(); g.moveTo(cx,18); g.lineTo(cx+24,52); g.lineTo(cx-24,52); g.closePath(); g.fill();
-    g.fillRect(cx-28,50,56,6);
-  }
-  // 魔术棒（举向右上）
-  const wand=gearById(g0.wandId);
-  const baseX=cx+30, baseY=150;
-  const tipX=cx+62, tipY=92;
-  g.strokeStyle='#7a5230'; g.lineWidth=5; g.lineCap='round';
-  g.beginPath(); g.moveTo(baseX,baseY); g.lineTo(tipX,tipY); g.stroke();
-  const orbCol=wand?.orb||'#b48cff', glowCol=wand?.glow||'#8a3dff';
-  const or=wand&&(wand.orbScale>1)?13:10;
-  const rg=g.createRadialGradient(tipX,tipY,1,tipX,tipY,or*2.2);
-  rg.addColorStop(0,orbCol); rg.addColorStop(.55,glowCol); rg.addColorStop(1,'rgba(0,0,0,0)');
-  g.fillStyle=rg; g.beginPath(); g.arc(tipX,tipY,or*2.2,0,Math.PI*2); g.fill();
-  g.fillStyle=orbCol; g.beginPath(); g.arc(tipX,tipY,or,0,Math.PI*2); g.fill();
-  g.fillStyle='rgba(255,255,255,.85)'; g.beginPath(); g.arc(tipX-or*.35,tipY-or*.35,or*.3,0,Math.PI*2); g.fill();
-  // 装备名
-  const names=[robe?.name,hat?.name,wand?.name].filter(Boolean);
-  g.font='bold 12px system-ui, sans-serif'; g.fillStyle='rgba(255,240,210,.85)'; g.textAlign='center';
-  g.fillText(names.length?names.join(' · '):'职业默认装',cx,H-8);
-  // 试穿高亮角标
-  if(gearPreview){
-    const cat=gearById(gearPreview.itemId);
-    if(cat){
-      g.fillStyle='#ffd76a'; g.font='bold 13px system-ui, sans-serif'; g.textAlign='left';
-      g.fillText('试穿中：'+cat.name,10,20);
-    }
-  }
-  const bp=document.getElementById('bagPreviewText');
-  if(bp){
-    const names=[robe?.name,hat?.name,wand?.name].filter(Boolean);
-    bp.textContent=gearPreview?('试穿中：'+(gearById(gearPreview.itemId)?.name||'')):(names.length?('当前装备：'+names.join(' · ')):'');
-  }
-}
-function initGearPreview(){ drawGearPreview(); }
-function clearGearPreview(){
-  if(!gearPreview) return;
-  gearPreview=null;
-  applyPreviewToPlayer();
-  renderGearList();
-}
-// 单件示意图（66px 小图）：按装备类型画帽子/长袍/魔术棒
-function drawGearIcon(cv, item){
-  const g=cv.getContext('2d');
-  const W=cv.width, H=cv.height;
-  g.clearRect(0,0,W,H);
-  g.fillStyle='#1c2b28'; g.fillRect(0,0,W,H);
-  g.textAlign='center'; g.textBaseline='middle';
-  if(item.slot==='robe'){
-    g.fillStyle=item.color||'#6d4fa3';
-    g.beginPath();
-    g.moveTo(W*.32,H*.18); g.lineTo(W*.68,H*.18); g.lineTo(W*.8,H*.88); g.lineTo(W*.2,H*.88); g.closePath(); g.fill();
-    g.fillStyle='rgba(255,255,255,.16)'; g.fillRect(W*.47,H*.2,W*.06,H*.64);
-    g.fillStyle='#ffd76a'; g.fillRect(W*.3,H*.48,W*.4,H*.07);
-    g.fillStyle='rgba(255,255,255,.85)'; g.font='bold 20px system-ui, sans-serif';
-    g.fillText('✦',W*.5,H*.34);
-  }else if(item.slot==='hat'){
-    g.fillStyle='#f2edda';
-    if(item.hatStyle==='wide'){
-      g.beginPath(); g.ellipse(W*.5,H*.62,W*.36,H*.09,0,0,Math.PI*2); g.fill();
-      g.fillStyle='#3a2d1e';
-      g.beginPath(); g.moveTo(W*.36,H*.6); g.lineTo(W*.4,H*.3); g.lineTo(W*.6,H*.3); g.lineTo(W*.64,H*.6); g.closePath(); g.fill();
-      g.fillStyle='#ffd76a'; g.fillRect(W*.37,H*.52,W*.26,H*.06);
-    }else if(item.hatStyle==='star'){
-      g.beginPath(); g.moveTo(W*.52,H*.1); g.lineTo(W*.74,H*.66); g.lineTo(W*.3,H*.66); g.closePath(); g.fill();
-      g.fillStyle='#ffd76a'; g.fillRect(W*.31,H*.58,W*.42,H*.07);
-      g.fillStyle='#fff3b8'; g.beginPath(); g.arc(W*.52,H*.32,W*.055,0,Math.PI*2); g.fill();
-    }else{
-      g.beginPath(); g.moveTo(W*.58,H*.12); g.lineTo(W*.74,H*.66); g.lineTo(W*.3,H*.66); g.closePath(); g.fill();
-      g.fillStyle='#ffd76a'; g.fillRect(W*.32,H*.58,W*.4,H*.06);
-    }
-  }else{
-    g.strokeStyle='#7a5230'; g.lineWidth=9; g.lineCap='round';
-    g.beginPath(); g.moveTo(W*.28,H*.82); g.lineTo(W*.66,H*.36); g.stroke();
-    const orb=item.orb||'#b48cff', glow=item.glow||'#8a3dff';
-    const tx=W*.68, ty=H*.3, r=item.orbScale>1?17:13;
-    const rg=g.createRadialGradient(tx,ty,2,tx,ty,r*1.9);
-    rg.addColorStop(0,orb); rg.addColorStop(.6,glow); rg.addColorStop(1,'rgba(0,0,0,0)');
-    g.fillStyle=rg; g.beginPath(); g.arc(tx,ty,r*1.9,0,Math.PI*2); g.fill();
-    g.fillStyle=orb; g.beginPath(); g.arc(tx,ty,r,0,Math.PI*2); g.fill();
-    g.fillStyle='rgba(255,255,255,.9)'; g.beginPath(); g.arc(tx-r*.35,ty-r*.35,r*.3,0,Math.PI*2); g.fill();
-    if(item.atk>=7){ g.fillStyle='#fff3b8'; g.font='bold 20px system-ui'; g.fillText('✦',W*.42,H*.3); }
-  }
-}
-function renderGearList(containerId, mode){
-  const box=document.getElementById(containerId||'gearList');
-  const isBag=mode==='bag';
-  if(!box) return;
-  box.replaceChildren();
-  if(!gearItems.length){ box.textContent='正在拿货…'; return; }
-  for(const slot of ['wand','hat','robe']){
-    const title=document.createElement('div'); title.className='gearSlotTitle'; title.textContent=GEAR_SLOT_NAMES[slot]; box.append(title);
-    let slotAny=false;
-    for(const item of gearItems.filter(i => i.slot === slot)){
-      if(isBag && !item.owned) continue;
-      slotAny=true;
-      const row=document.createElement('div'); row.className='gearRow';
-      const icon=document.createElement('div'); icon.className='gearIcon';
-      const ic=document.createElement('canvas'); ic.width=132; ic.height=132;
-      ic.style.width='56px'; ic.style.height='56px';
-      drawGearIcon(ic, item);
-      icon.append(ic);
-      const label=document.createElement('div'); label.className='gearLabel'; label.textContent=item.name;
-      const stat=document.createElement('small'); stat.textContent=gearStatText(item); label.append(stat);
-      const tryBtn=document.createElement('button'); tryBtn.className='gearTry'; tryBtn.textContent='试穿';
-      if(!isBag){
-        tryBtn.onclick=()=>{
-          gearPreview={slot:item.slot,itemId:item.id};
-          applyPreviewToPlayer();
-          Multiplayer.sendEvent({type:'questInteract',lineId:'sideDress',action:'tryOn'});
-        };
-      }
-      const btn=document.createElement('button');
-      if(item.equipped){
-        btn.textContent='已装备（卸下）'; btn.className='equipped';
-        btn.onclick=()=>Multiplayer.sendEvent({type:'equipGear',slot:item.slot,itemId:'none'});
-      } else if(item.owned){
-        btn.textContent='装备';
-        btn.onclick=()=>Multiplayer.sendEvent({type:'equipGear',slot:item.slot,itemId:item.id});
-      } else if(!isBag) {
-        btn.textContent=`${item.price} 金币购买`;
-        btn.onclick=()=>Multiplayer.sendEvent({type:'buyGear',itemId:item.id});
-      }
-      row.append(icon, label);
-      if(!isBag) row.append(tryBtn);
-      row.append(btn);
-      // 试穿高亮
-      if(gearPreview?.itemId===item.id) tryBtn.textContent='✓ 试穿中';
-      box.append(row);
-    }
-    if(isBag && !slotAny){
-      const note=document.createElement('div'); note.className='gearRow'; note.style.borderBottom='0';
-      note.textContent='尚未拥有 · 去奥莱街魔术服饰店看看';
-      box.append(note);
-    }
+});
+function clearGearPreview(){closet.clear();}
+function renderGearList(){
+  if(clothShop.open){
+    document.getElementById('shopPurse').textContent=combat.gold.toLocaleString('en-US')+' 金币';
+    closet.render(document.getElementById('gearList'),true);
+  }else if(bagDialog.open&&bagTab==='gear'){
+    closet.render(document.getElementById('bagGearList'),false);
   }
 }
 function openClothShop(){
-  firing=false; for(const k in keys)keys[k]=false;
-  Multiplayer.sendEvent({type:'getGear'});
-  renderGearList();
-  initGearPreview();
+  resetGameInput();sendPosition();clearGearPreview();
   closeOtherPanels(clothShop);
   if(!clothShop.open)clothShop.showModal();
+  renderGearList();
+  Multiplayer.sendEvent({type:'getGear'});
 }
 clothBtn.onclick=openClothShop;
 const bagDialog=document.getElementById('bagDialog');
@@ -6377,24 +6104,6 @@ function openCoinTrader(){
 }
 if(coinBtn) coinBtn.onclick=openCoinTrader;
 document.getElementById('closeCoinShop').onclick=()=>coinShop.close();
-function renderBagWeapons(){
-  const box=document.getElementById('bagWeapons'); box.replaceChildren();
-  for(const id of WEAPON_ORDER){
-    const w=WEAPONS[id], owned=combat.owned.includes(id), eq=combat.weapon===id;
-    if(!owned) continue;
-    const row=document.createElement('div'); row.className='gearRow';
-    const label=document.createElement('div'); label.className='gearLabel'; label.textContent=w.name;
-    const stat=document.createElement('small');
-    stat.textContent=`${w.effect} · 伤害 ${w.dmg}`; label.append(stat);
-    const btn=document.createElement('button');
-    if(eq){ btn.textContent='已装备'; btn.className='equipped'; }
-    else{ btn.textContent='装备'; btn.onclick=()=>equipWeapon(id); }
-    row.append(label,btn); box.append(row);
-  }
-  const note=document.createElement('div'); note.className='gearRow'; note.style.borderBottom='0';
-  note.textContent='新武器只在培根魔术店购买（奥莱街中间金圈），背包里只管换上已有的。';
-  box.append(note);
-}
 function renderBagItems(){
   const box=document.getElementById('bagItems'); box.replaceChildren();
   const rows=[
@@ -6411,7 +6120,7 @@ function renderBagItems(){
     row.append(label,btn); box.append(row);
   }
   const note=document.createElement('div'); note.className='gearRow'; note.style.borderBottom='0';
-  note.textContent='买来的道具都躺在这里：武器在「武器」，装备在「装备」，药水随身带。';
+  note.textContent='在装备栏换法杖，普攻特效也会跟着变。';
   box.append(note);
 }
 function renderBagCoins(){
@@ -6435,37 +6144,35 @@ function renderBagCoins(){
 }
 function renderBag(){
   const st=document.getElementById('bagStats');
-  if(st) st.textContent=`Lv.${combat.level||1} · 🪙 ${combat.gold} · 💀 ${combat.kills}`;
+  if(st) st.textContent=`等级 ${combat.level||1}　${combat.gold.toLocaleString('en-US')} 金币`;
   document.querySelectorAll('[data-bagtab]').forEach(b=>b.classList.toggle('active',b.dataset.bagtab===bagTab));
   document.getElementById('bagGearList').hidden=bagTab!=='gear';
-  document.getElementById('bagWeapons').hidden=bagTab!=='weapons';
   document.getElementById('bagItems').hidden=bagTab!=='items';
   document.getElementById('bagCoins').hidden=bagTab!=='coins';
-  if(bagTab==='gear') renderGearList('bagGearList','bag');
-  if(bagTab==='weapons') renderBagWeapons();
+  if(bagTab==='gear') renderGearList();
   if(bagTab==='items') renderBagItems();
   if(bagTab==='coins') renderBagCoins();
 }
 function openBag(){
-  firing=false; for(const k in keys)keys[k]=false;
-  Multiplayer.sendEvent({type:'getGear'});
-  renderBag();
+  resetGameInput();bagTab='gear';clearGearPreview();
   closeOtherPanels(bagDialog);
   if(!bagDialog.open)bagDialog.showModal();
+  renderBag();
+  Multiplayer.sendEvent({type:'getGear'});
 }
 function closeBag(){ clearGearPreview(); bagDialog.close(); }
 document.getElementById('btnBag')?.addEventListener('click',openBag);
 document.getElementById('btnBagProfile')?.addEventListener('click',()=>{ profile.close(); openBag(); });
 document.getElementById('closeBag').onclick=closeBag;
-bagDialog.addEventListener('close',()=>clearGearPreview());
-document.querySelectorAll('[data-bagtab]').forEach(b=>b.addEventListener('click',()=>{ bagTab=b.dataset.bagtab; renderBag(); }));
+bagDialog.addEventListener('close',()=>{if(!clothShop.open)clearGearPreview();});
+document.querySelectorAll('[data-bagtab]').forEach(b=>b.addEventListener('click',()=>{ clearGearPreview();bagTab=b.dataset.bagtab; renderBag(); }));
 rentBtn.onclick=()=>showToast('🏪 招商中，敬请期待——奥莱大道虚位以待！');
 inviteBtn.onclick=()=>{
   if((combat.letters||0)<2) showToast(`📨 还差推荐信（${combat.letters||0}/2）：去商场、营地或胖虎庆典找魔术师闲聊，问他们要推荐信`);
   else Multiplayer.sendEvent({type:'exchangeInvite'});
 };
 document.getElementById('closeClothShop').onclick=()=>{ clearGearPreview(); clothShop.close(); };
-clothShop.addEventListener('close',()=>clearGearPreview());
+clothShop.addEventListener('close',()=>{if(!bagDialog.open)clearGearPreview();});
 document.getElementById('btnCloth')?.addEventListener('click',()=>{
   if(!nearClothPos()){ showToast('👕 沿喷泉南侧小径走到西边奥莱街的魔术服饰店门口'); return; }
   profile.close(); openClothShop();
@@ -6473,8 +6180,9 @@ document.getElementById('btnCloth')?.addEventListener('click',()=>{
 
 addEventListener('keydown', e=>{
   if(quizOpen) return;
-  if(gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||questLog.open||document.getElementById('sealedDialog').open)return;
+  if(gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||(questLog.open||document.getElementById('birthdayCurtain').open)||document.getElementById('sealedDialog').open)return;
   if(chatBox.open || e.isComposing || e.target.tagName==='INPUT') return;
+  if(e.code==='KeyE'&&!e.repeat&&activeInteract?.key?.startsWith('q-')){activeInteract.action();return;}
   if(e.code==='KeyE'&&!e.repeat&&!rideBtn.hidden){rideBtn.click();return;}
   if(e.code==='KeyE'&&!e.repeat&&!wish.hidden){wish.click();return;}
   if(e.code==='KeyE'&&!e.repeat&&activeInteract){activeInteract.action();return;}
@@ -6486,20 +6194,16 @@ addEventListener('keydown', e=>{
     return;
   }
   if(inHall && !['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'].includes(e.code)) return;
-  if(e.code==='KeyV' && !e.repeat) sweep();
+
   if(e.code==='KeyQ' && !e.repeat) useSkill();
-  if(e.shiftKey && /^Digit[1-4]$/.test(e.code) && !e.repeat){ const a=activeClassSkills()[Number(e.code.slice(-1))-1]; if(a){ useClassSkill(a.id); return; } }
+  if(/^Digit[1-4]$/.test(e.code) && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey){ const a=activeClassSkills()[Number(e.code.slice(-1))-1]; if(a){ useClassSkill(a.id); return; } }
   if(e.code==='KeyX' && !e.repeat) useSpecial();
   keys[e.code] = true;
   if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat) tryJump(); }
-  if(e.code === 'KeyF') firing = true; // 按住连发 (含边走边打/空中打), 松开停火在 keyup
+  if(e.code === 'KeyF' && !e.repeat){firing=true;castSpell();} // 按住连发 (含边走边打/空中打), 松开停火在 keyup
   if(e.code === 'KeyE') tryAwakenCrystal();
   if(e.code === 'KeyB') setShopOpen(!shopOpen);
   if(e.code === 'KeyR') usePotion();
-  if(e.code >= 'Digit1' && e.code <= 'Digit4'){
-    const id = WEAPON_ORDER[Number(e.code.slice(-1)) - 1];
-    if(id && combat.owned.includes(id)) equipWeapon(id);
-  }
 });
 addEventListener('keyup', e=>{
   keys[e.code] = false;
@@ -6551,7 +6255,7 @@ el.addEventListener('pointerdown', e=>{
   if(e.pointerType !== 'mouse' && pointers.size!==1)return;
   dragId = e.pointerId; lastPX = e.clientX; lastPY = e.clientY;
   // 电脑端：鼠标左键拖动只转镜头（不再自动攻击）；按住鼠标右键 = 持续开火（与 F 键一致）
-  if(e.pointerType === 'mouse' && e.button === 2){ mouseFireId = e.pointerId; firing = true; }
+  if(e.pointerType === 'mouse' && e.button === 2){ mouseFireId=e.pointerId;firing=true;castSpell(); }
 });
 el.addEventListener('contextmenu', e=>e.preventDefault());
 el.addEventListener('pointermove', e=>{
@@ -6617,10 +6321,10 @@ function bindJoystick(){
 }
 const resetJoystick=bindJoystick();
 document.getElementById('btnJump').addEventListener('pointerdown', e=>{ e.preventDefault(); tryJump(); });
-// 施法按钮: 按住连发、松开停火 (与摇杆、跳键可多指同时操作, 实现边走边打/边跳边打)
-{
-  const btn = document.getElementById('btnCast');
-  const start = e=>{ e.preventDefault(); try{ btn.setPointerCapture(e.pointerId); }catch(err){} firing = true; };
+// 按住普攻键连续施放，松手即停。
+for(const btnId of ['btnCast','abBasic']){
+  const btn = document.getElementById(btnId);
+  const start = e=>{ if(e.button!==0)return;e.preventDefault(); try{ btn.setPointerCapture(e.pointerId); }catch(err){} firing=true;castSpell(); };
   const stop = e=>{ firing = false; };
   btn.addEventListener('pointerdown', start);
   btn.addEventListener('pointerup', stop);
@@ -6645,42 +6349,36 @@ function tryJump(){
   if(driving)return;
   if(!grounded || combat.dead || creationOpen || sessionStatus !== 'alive' || performance.now() < combat.stunUntil || performance.now() < (combat.sleepUntil||0)) return;
   vy = myClass().jumpV; grounded = false;
+  sfx.play('jump',.96,.98+Math.random()*.05);
   burst(player.root.position.clone().add(new THREE.Vector3(0,0.3,0)), 0xcfd8ff, 8, 1.4, 0.35, 0.25, 0.4);
 }
 
-const toast = document.getElementById('toast'); let toastTimer = null;
-const toastQueue = [];
-function toastBlocked(){
-  return document.querySelector('dialog[open]') || document.querySelector('.overlay:not(.hidden)');
+const toast=document.getElementById('toast');
+const feedback=document.getElementById('combatHint');
+let hintTimer;
+function combatHint(text){
+  if(!text)return;
+  if(feedback.textContent!==text)feedback.textContent=text;
+  feedback.hidden=false;
+  clearTimeout(hintTimer);
+  hintTimer=setTimeout(()=>feedback.hidden=true,1050);
 }
+// 所有消息立即展示，重复合并，最多三行。战斗反馈独立显示。
 function showToast(msg){
-  if(msg===undefined||msg===null||msg==='')return;
-  toastQueue.push(String(msg));
-  if(toastTimer!==null)return;
-  const showNext=()=>{
-    const text=toastQueue.shift();
-    if(text===undefined){ toastTimer=null; return; }
-    toast.textContent=text; toast.classList.add('show');
-    // 每次提示换一个随机位置：横向避开两侧边缘，纵向留出顶部状态栏和底部操作区。
-    toast.style.transform='none';
-    toast.style.left='0px'; toast.style.top='0px';
-    const w=toast.offsetWidth, h=toast.offsetHeight;
-    const vw=innerWidth, vh=innerHeight;
-    const pad=Math.max(8, Math.round(vw*.02));
-    const maxX=Math.max(pad, vw-w-pad);
-    const minY=Math.round(vh*.13), maxY=Math.round(vh*.56);
-    const spanY=Math.max(4, maxY-minY);
-    toast.style.left=Math.round(pad+Math.random()*Math.max(1,maxX-pad))+'px';
-    toast.style.top=Math.round(minY+Math.random()*Math.max(1,spanY-h))+'px';
-    const advance=()=>{
-      // 弹窗在上层时先等着，别让到账提醒在弹窗下面过期看不到。
-      if(toastBlocked()){ toastTimer=setTimeout(advance,400); return; }
-      toast.classList.remove('show'); toastTimer=null; showNext();
-    };
-    toastTimer=setTimeout(advance,3200);
-  };
-  showNext();
+  if(msg==null||msg==='')return;
+  const text=String(msg);
+  let line=Array.from(toast.children).find(el=>el.textContent===text);
+  if(!line){line=document.createElement('div');line.textContent=text;}
+  clearTimeout(line.expire);
+  toast.prepend(line);
+  toast.classList.add('show');
+  while(toast.children.length>3)toast.lastChild.remove();
+  line.expire=setTimeout(()=>{
+    line.remove();
+    if(!toast.childElementCount)toast.classList.remove('show');
+  },2900);
 }
+
 let crystalAwake = 0;
 function tryAwakenCrystal(){
   if(inHall) return;
@@ -6708,13 +6406,14 @@ function updatePlayer(dt, t){
   if(keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
   move.add(fwd.clone().multiplyScalar(-joyVec.y));
   move.add(right.clone().multiplyScalar(joyVec.x));
-  const blocked = quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || bagDialog.open || coinShop.open || questLog.open || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
+  const blocked = quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || bagDialog.open || coinShop.open || (questLog.open||document.getElementById('birthdayCurtain').open) || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
   if(blocked) move.set(0, 0, 0);
   const mag = move.length();
   const running = keys['ShiftLeft'] || keys['ShiftRight'];
   const nowMs = performance.now();
   const slowed = nowMs < combat.slowUntil && myClass().id !== 'escape';
-  const speed = (running ? 10.5 : 6) * Math.min(mag, 1) * myClass().speedMul * (slowed ? 0.7 : 1);
+  const beforeX=player.root.position.x,beforeZ=player.root.position.z;
+  const speed = (running ? 10.5 : 6) * Math.min(mag, 1) * myClass().speedMul * (nowMs<combat.unbindUntil ? 1.35 : 1) * (slowed ? 0.7 : 1);
 
   if(driving){
     const gas=blocked?0:move.dot(fwd),steer=blocked?0:move.dot(right);
@@ -6738,7 +6437,6 @@ function updatePlayer(dt, t){
   } else if(!driving && mag > 0.08){
     player.root.rotation.y = angleLerp(player.root.rotation.y, Math.atan2(move.x, move.z), Math.min(1, dt*12));
   }
-  if(!blocked && !inHall && !driving) checkPickups();
   // 边界 + 碰撞推出
   const p = player.root.position, rr = Math.hypot(p.x, p.z);
   const limit=inHall ? 11 : WORLD_R-(driving?3.2:1.5);
@@ -6750,14 +6448,21 @@ function updatePlayer(dt, t){
     const dx = p.x-o.x, dz = p.z-o.z, d = Math.hypot(dx,dz), min = o.r+(driving?2.2:.55);
     if(d > 0.0001 && d < min){ p.x = o.x + dx/d*min; p.z = o.z + dz/d*min; }
   }
+  if(!inHall)Rules.pushWalls(p,driving?2.2:.55);
+  if(!blocked && !inHall && !driving)checkPickups();
   // 跳跃重力（落点为当前地形高度）
   const groundY = inHall ? 0 : terrainHeight(p.x, p.z);
   if(!grounded || p.y > groundY + .02){
     vy -= 24*dt; p.y += vy*dt;
-    if(p.y <= groundY){ p.y = groundY; vy = 0; grounded = true; }
+    if(p.y <= groundY){
+      if(!grounded&&!combat.dead&&!driving&&sessionStatus==='alive')sfx.play('land',.72,.96+Math.random()*.07);
+      p.y = groundY; vy = 0; grounded = true;
+    }
   } else {
     p.y = groundY; vy = 0;
   }
+  const traveled=Math.hypot(p.x-beforeX,p.z-beforeZ);
+  sfx.walk(grounded && !driving && !blocked && mag>.08 && traveled>.001 ? traveled:0,running);
   // 动画: 行走起伏 / 呼吸 / 施法抬手 / 死亡倒下
   player.body.rotation.x = THREE.MathUtils.lerp(player.body.rotation.x, combat.dead ? -1.45 : 0, Math.min(1, dt*7));
   const moving = mag > 0.08 && !blocked;
@@ -6770,14 +6475,16 @@ function updatePlayer(dt, t){
   if(castAnim > 0){
     castAnim -= dt;
     const k = Math.sin((0.45-Math.max(castAnim,0))/0.45*Math.PI);
-    player.arm.rotation.z = -0.5;
-    player.arm.rotation.x = -1.25*k; // 向前抬手施法 (绕X轴), 法杖朝向身体前方
+    player.arm.rotation.z = .51;
+    player.arm.rotation.x = -.91*k;
+    player.grip.rotation.x = 1.56*k; // 向前抬手施法 (绕X轴), 法杖朝向身体前方
   } else {
     player.arm.rotation.x = 0;
-    player.arm.rotation.z = -0.5 + (moving ? Math.sin(walkPhase)*0.18 : Math.sin(t*1.7)*0.06);
+    player.grip.rotation.x = 0;
+    player.arm.rotation.z = .51 + (moving ? Math.sin(walkPhase)*.074 : Math.sin(t*1.7)*.025);
   }
-  player.orbMat.emissiveIntensity = 2.2 + Math.sin(t*3.2)*0.5 + (castAnim>0 ? 2.5 : 0);
-  player.robeMat.emissive.setHex(performance.now()<combat.vulnerableUntil?0x5e216f:0);
+  if(player.aura)player.aura.scale.setScalar(1.18+.09*Math.sin(t*3.2)+(castAnim>0?.35:0));
+  player.suitMat?.emissive.setHex(performance.now()<combat.vulnerableUntil?0x5e216f:0);
 
   // 第三人称相机
   const playing=sessionStatus==='alive' && !combat.dead && !creationOpen && !shopOpen;
@@ -6887,6 +6594,13 @@ function updatePlayer(dt, t){
       }
     }
   }
+  if(!inHall){
+    const f=Rules.wallFraction(p.x,p.z,camera.position.x,camera.position.z,.18);
+    if(f<1){
+      camera.position.x=p.x+(camera.position.x-p.x)*f;
+      camera.position.z=p.z+(camera.position.z-p.z)*f;
+    }
+  }
   const dx=camera.position.x-p.x,dz=camera.position.z-p.z;
   const f=THREE.MathUtils.clamp(-(p.x*dx+p.z*dz)/(dx*dx+dz*dz||1),0,1);
   const clear=Math.hypot(p.x+f*dx,p.z+f*dz)>1.9;
@@ -6931,10 +6645,11 @@ function updateWorld(dt, t){
     const pulse=sp.mode==='attack'?1+Math.sin(t*10)*.12:1;
     sp.mesh.scale.setScalar(pulse);
   }
+  if(combat.petShield&&performance.now()>=combat.petShieldUntil){combat.petShield=0;updateCombatHUD();}
+  updatePetViews(t,dt);
   if(!inHall){
   updateSpray(t);
   updateNpcs(t,dt);
-  updatePetViews(t,dt);
   updatePetBoxes();
   for(const s of spinners){
     if(s.speed) s.obj.rotation.y += dt*s.speed*(crystalAwake>0 ? 4 : 1);
@@ -6953,50 +6668,24 @@ function updateWorld(dt, t){
   }
   fp.needsUpdate = true;
   }
-  // 魔法弹 (本机发射的弹由本机判定命中远端玩家, 再发 hit 事件让目标扣血)
-  for(let i=projectiles.length-1; i>=0; i--){
-    const pr = projectiles[i]; pr.life += dt; pr.trail -= dt;
-    pr.mesh.rotation.z+=dt*11;
-    pr.mesh.rotation.y+=dt*6;
-    pr.vel.y -= (pr.weaponId === 'vanish' ? 0.6 : 3.2)*dt;
-    if(pr.trail <= 0){
-      const vanish=pr.weaponId==='vanish';
-      pr.trail=vanish?.055:quality.shadows?.035:.07;
-      burst(pr.mesh.position,pr.trailColor??0xb48cff,vanish?4:2,vanish?1:.4,vanish?.55:.28,vanish?.48:.2,0);
-    }
-    const pp = pr.mesh.position;
-    let hitPlayerId = null;
-    // 小步进移动 + 逐步判定: 低帧率下弹丸单步可达 1.3m+, 一步跳完会穿过判定圈 (实测踩坑, 已修)
-    const steps = Math.max(1, Math.ceil(pr.vel.length() * dt / 0.45));
-    const stepVel = pr.vel.clone().multiplyScalar(dt / steps);
-    for(let s = 0; s < steps && !hitPlayerId; s++){
-      pp.add(stepVel);
-      if(pr.local && !combat.dead){
-        for(const [rid, r] of Multiplayer.remotes){
-          if(r.deadSync) continue;
-          const tp = r.wizard.root.position;
-          if(Math.hypot(pp.x - tp.x, pp.z - tp.z) < 1.05 && pp.y > tp.y - 0.2 && pp.y < tp.y + 3.1){ hitPlayerId = rid; break; }
-        }
-        if(!hitPlayerId && pp.y>0 && pp.y<3.1){
-          for(const n of npcViews.values()){
-            if(n.hostile && n.wizard.root.visible && Math.hypot(pp.x-n.x,pp.z-n.z)<1.05){
-              hitPlayerId=n.id; break;
-            }
-          }
-        }
-      }
-    }
-    const hitGround = pp.y < 0.25;
-    const hitObs = obstacles.some(o=>Math.hypot(pp.x-o.x, pp.z-o.z) < o.r && pp.y < 6);
-    if(hitPlayerId){
-      Multiplayer.sendEvent({ type:'hitClaim', targetId: hitPlayerId, weaponId: pr.weaponId, castId: pr.castId });
-      burst(pp, pr.trailColor ?? 0xffffff, 30, 4, 0.7, 0.4, 1.6);
-      scene.remove(pr.mesh); projectiles.splice(i,1);
-    } else if(hitGround || hitObs || pr.life > 3){
-      burst(pp, pr.trailColor ?? 0xc99dff, 46, 5, 0.8, 0.38, 2);
-      scene.remove(pr.mesh); projectiles.splice(i,1);
-    }
+  // 仅渲染已获服务器确认的弹道。命中和飘字只取 strike/hit 回执。
+  for(let i=projectiles.length-1;i>=0;i--){
+    const pr=projectiles[i], pp=pr.mesh.position;
+    const k=Math.min(1,(performance.now()-pr.startAt)/pr.flightMs);
+    const n=npcViews.get(pr.targetId),r=Multiplayer.remotes.get(pr.targetId);
+    const root=n?.wizard.root||r?.wizard.root;
+    if(pr.targetId===Multiplayer.myId)pr.end.copy(player.root.position).y+=1.45;
+    else if(root?.visible)pr.end.copy(root.position).y+=1.45;
+    pp.lerpVectors(pr.origin,pr.end,k);
+    pp.y+=Math.sin(k*Math.PI)*.18;
+    pr.mesh.quaternion.copy(camera.quaternion);
+    const spin=pr.fx==='star'?7:pr.fx==='card'?11:0;
+    pr.mesh.rotateZ(spin ? k*pr.flightMs*.001*spin : Math.sin(k*6)*.15);
+    pr.trail-=dt;
+    if(pr.trail<=0){pr.trail=quality.shadows?.04:.08;burst(pp,pr.trailColor,2,.45,.26,.19,0);}
+    if(k>=1){scene.remove(pr.mesh);projectiles.splice(i,1);}
   }
+
   updateCombatWorld(dt, t);
   // 粒子爆发衰减
   for(let i=bursts.length-1; i>=0; i--){
@@ -7013,7 +6702,7 @@ function updateWorld(dt, t){
     b.pts.material.opacity = Math.max(0, 1 - b.life/b.max);
     if(b.life >= b.max){ scene.remove(b.pts); b.pts.geometry.dispose(); b.pts.material.dispose(); bursts.splice(i,1); }
   }
-  if(spellCooldown > 0) spellCooldown -= dt;
+
 }
 
 /* 远端玩家头顶血条 (动态 canvas 贴图, 血量变化时重绘) */
@@ -7042,7 +6731,7 @@ function drawHpBar(r){
    多人同步层 (Node.js WebSocket 独立服务器, SQLite 存档)
    - 打开页面自动连接同一公共世界，无房间码。
    - 客户端发送移动/施法画面/命中声明/购买/拾取/药水请求；
-     服务器负责血量、金币、武器、死亡、掉落和存档结算。
+     服务器负责血量、金币、装备、死亡、掉落和存档结算。
    - 服务端每 100ms 发送附近玩家快照，客户端用插值平滑移动。
    ============================================================ */
 // 每个演员复用一个模型；退场时隐藏，换点重返时再显示。
@@ -7131,7 +6820,7 @@ function setNpcs(items){
       n={wizard,ring,hpBar,marker,pos:new THREE.Vector3(),barkind:data.hostile?'foe':'npc'};
       npcViews.set(data.id,n);
     }
-    if(n.windup && !data.windup) burst(n.ring.position,0xff4760,26,4,0.65);
+    if(n.windup && !data.windup && !data.asleep) burst(n.ring.position,0xff4760,26,4,0.65);
     const redraw=n.hp!==data.hp;
     Object.assign(n,data);
     n.wizard.robeMat.emissive.setHex(n.marked?0x832475:0);
@@ -7171,153 +6860,237 @@ function showInteractPrompt(c){
   }
 }
 if(interactPrompt) interactPrompt.addEventListener('click',()=>{ activeInteract?.action?.(); });
-let questState=null, partyRoomState=null;
-let questCollapsed=false, journalLine=null, lastQuestDistAt=0;
-function questLineStarted(line){
-  return !!line && (line.done || (line.step||0)>0 || (line.count||0)>0 || Object.keys(line.flags||{}).length>0);
-}
-function questGiverOf(lineId, line){
-  if(line?.giver) return line.giver;
-  if(lineId==='party') return { name:'驻场魔术师·小樱', place:'胖虎庆典舞台旁', target:[-50,-8] };
-  if(lineId==='sideDress') return { name:'魔术服饰店', place:'奥莱街西段', target:[-15,63] };
-  if(lineId==='sideBox') return { name:'城堡岔路口', place:'城堡小径', target:[0,-50] };
-  return { name:'守泉人·露娜', place:'喷泉边', target:[-7,2] };
-}
+let questState=null,partyRoomState=null,journalLine=null,questCollapsed=false,lastQuestDistAt=0;
+let continueActs=false;
+let qTime=0,qMoment=0,questHand=null,questPicks=[],qPoint=null,questChoosing=false;
+const qEl=id=>document.getElementById(id),journal=qEl('questLog'),qBody=qEl('questLogBody');
+const qNow=()=>qTime+performance.now()-qMoment;
+const qSend=(lineId,action,extra={})=>Multiplayer.sendEvent({type:'questInteract',lineId,action,...extra});
+const qSeals=()=>Object.values(questState?.lines||{}).filter(l=>l.done).length;
+const qEligible=()=>qSeals()>=(partyRoomState.phase==='catchup'?1:4);
+const qGuideStage=()=>!partyRoomState.revealedAt&&qEligible()&&(!continueActs||qSeals()===4);
+const qStage=()=>['stage','catchup'].includes(partyRoomState.phase);
+const qHere=()=>!inHall&&!driving&&Math.hypot(player.root.position.x+64,player.root.position.z)<8.9;
+const qNames=['黑桃 · 切牌','红心 · 献花','梅花 · 展翅','方块 · 许愿'];
+const qRoles=[['切开牌叠','合拢牌叠'],['递出玫瑰','接住玫瑰'],['抛起礼帽','放飞白鸽'],['说出愿望','点燃烛火']];
+const qLocation=([x,z])=>Math.hypot(x-player.root.position.x,z-player.root.position.z);
+const qMarker=new THREE.Group();
+const qGem=new THREE.Mesh(new THREE.OctahedronGeometry(.39),new THREE.MeshBasicMaterial({color:0xffda78}));
+const qRing=new THREE.Mesh(new THREE.RingGeometry(.87,.94,36),new THREE.MeshBasicMaterial({color:0xffd774,side:THREE.DoubleSide}));
+qRing.rotation.x=-Math.PI/2;qRing.position.y=.14;qGem.position.y=3.5;
+qMarker.add(qRing,qGem);qMarker.visible=false;outside.add(qMarker);
 function questTargetPoint(line){
-  const cur=line?.current; if(!cur) return null;
-  const p=player.root.position;
-  const npcPos=id=>{ const n=npcViews.get(id); return n?.wizard.root.visible ? [n.x,n.z] : null; };
-  const nearest=spots=>spots.reduce((best,s)=>{ const d=Math.hypot(p.x-s[0],p.z-s[1]); return !best||d<best[2]?[s[0],s[1],d]:best; },null)?.slice(0,2) || null;
-  if(line.id==='party'){
-    if(cur.id==='accept') return npcPos('party-mage') || cur.target;
-    if(cur.id==='clean'){ const open=PARTY_CLEAN_SPOTS_CLIENT.filter((s,i)=>!(line.flags?.cleaned||[]).includes(i)); return nearest(open) || cur.target; }
-    if(cur.id==='mice'){ const open=PARTY_MICE_SPOTS_CLIENT.filter((s,i)=>!(line.flags?.mice||[]).includes(i)); return nearest(open) || cur.target; }
-    if(cur.id==='thief'){
-      let best=null;
-      for(const n of npcViews.values()) if(n.questKind==='thief' && n.hp>0){ const d=Math.hypot(p.x-n.x,p.z-n.z); if(!best||d<best[2]) best=[n.x,n.z,d]; }
-      return best?.slice(0,2) || cur.target;
-    }
-    if(cur.id==='market'){
-      const stalls=[['veg',120,86],['meat',128,93],['cake',136,99]].filter(([id])=>!line.flags?.bought?.[id]);
-      return nearest(stalls.map(s=>[s[1],s[2]])) || cur.target;
-    }
-    if(cur.id==='open' && partyRoomState && !partyRoomState.ready){
-      const r=partyRoomState;
-      if((r.clean?.length||0) < (r.cleanNeed||6)) return nearest(PARTY_CLEAN_SPOTS_CLIENT.filter((s,i)=>(r.clean||[]).includes(i)?false:true)) || cur.target;
-      if((r.mice?.length||0) < (r.miceNeed||5)) return nearest(PARTY_MICE_SPOTS_CLIENT.filter((s,i)=>(r.mice||[]).includes(i)?false:true)) || cur.target;
-      if((r.thiefKills||0) < 3){
-        let best=null;
-        for(const n of npcViews.values()) if(n.questKind==='thief' && n.hp>0){ const d=Math.hypot(p.x-n.x,p.z-n.z); if(!best||d<best[2]) best=[n.x,n.z,d]; }
-        return best?.slice(0,2) || cur.target;
-      }
-      if((r.grill||0) < 3) return [-76.5,0];
-    }
-  }
-  if(line.id==='card40'){
-    if(cur.id==='invite') return npcPos('npc-0') || cur.target;
-    if(cur.id==='cards' || cur.id==='rehearsal'){
-      let best=null;
-      for(const n of npcViews.values()){
-        if(!n.hostile || !(n.hp>0) || n.id==='boss') continue;
-        if(!String(n.id).startsWith('npc-') && !String(n.id).startsWith('card-raider')) continue;
-        const d=Math.hypot(p.x-n.x,p.z-n.z);
-        if(!best||d<best[2]) best=[n.x,n.z,d];
-      }
-      if(best) return best.slice(0,2);
-    }
-    if(cur.id==='shadow'){ const b=npcViews.get('boss'); if(b?.wizard.root.visible && b.hp>0) return [b.x,b.z]; }
-  }
-  if(line.id==='sideBox'){
-    const kind=cur.id==='boxes' ? 'box' : cur.id==='usher' ? 'usher' : null;
-    if(kind){
-      let best=null;
-      for(const n of npcViews.values()) if(n.questKind===kind && n.hp>0){ const d=Math.hypot(p.x-n.x,p.z-n.z); if(!best||d<best[2]) best=[n.x,n.z,d]; }
-      if(best) return best.slice(0,2);
-    }
-  }
-  return cur.target || null;
+  const s=line?.current;
+  if(!s)return null;
+  let targets=[];
+  if(s.kind){
+    for(const n of npcViews.values())if(n.wizard.root.visible&&n.hp>0&&
+       (n.questKind===s.kind||(s.kind==='shadowBoss'&&n.rank==='boss')))targets.push([n.x,n.z]);
+  }else if(s.spots)targets=s.spots.filter((_,i)=>!line.flags[s.id]?.includes(i));
+  return targets.sort((a,b)=>qLocation(a)-qLocation(b))[0]||s.target;
+}
+function qTimer(){
+  const r=partyRoomState,sec=t=>Math.max(0,Math.ceil((t-qNow())/1000));
+  if(r.revealedAt)return '胖虎，四十岁生日快乐！';
+  if(r.curtain)return '一起倒数 · '+sec(r.curtain)+' 秒';
+  if(r.phase==='invited')return '12 月 18 日 · 19:00 庆典 · 20:00 合演';
+  if(r.phase==='welcome')return '庆典进行中 · 20:00 合演 · 还有 '+Math.ceil(sec(r.dates.stage)/60)+' 分钟';
+  if(!r.firstAt)return '西舞台 · 至少两人合作';
+  if(sec(r.firstAt+8000))return '本轮合拍倒数 '+sec(r.firstAt+8000)+' 秒';
+  if(!r.left||!r.right)return '还缺「'+qRoles[r.wave][r.left?1:0]+'」';
+  return '等待伙伴 · '+(r.left+r.right)+' / '+r.need+' 人';
 }
 function updateQuestDistance(force=false){
-  const nowMs=performance.now();
-  if(!force && nowMs-lastQuestDistAt<300) return;
-  lastQuestDistAt=nowMs;
-  const el=document.getElementById('questDist');
-  if(!el || !questState) return;
-  const line=questState.lines?.[questState.track];
-  const tgt=questTargetPoint(line);
-  if(!tgt){ el.textContent=''; return; }
-  const d=Math.hypot(player.root.position.x-tgt[0], player.root.position.z-tgt[1]);
-  el.textContent=d<5 ? ' · 就在附近' : ` · ${Math.round(d)}m`;
+  if(!questState||!partyRoomState)return;
+  const t=performance.now();
+  if(qMarker.visible){qGem.rotation.y=t*.002;qGem.position.y=3.5+Math.sin(t*.004)*.18;}
+  if(!force&&t-lastQuestDistAt<250)return;
+  lastQuestDistAt=t;
+  const r=partyRoomState,line=questState.lines[questState.track];
+  qPoint=qGuideStage()?[-64,0]:questTargetPoint(line);
+  qMarker.visible=!!qPoint&&!inHall;
+  let label='';
+  if(qPoint){
+    const [x,z]=qPoint,p=player.root.position,d=qLocation(qPoint);
+    qMarker.position.set(x,terrainHeight(x,z),z);
+    const dir=['东','东南','南','西南','西','西北','北','东北'][(Math.round(Math.atan2(z-p.z,x-p.x)*4/Math.PI)+8)%8];
+    label=d<5?'就在附近':dir+' '+Math.round(d)+' m';
+  }
+  qEl('questRoom').textContent=[label,r.preview&&!qEligible()&&!r.revealedAt?'跟随金色菱形':qTimer()].filter(Boolean).join('  ·  ');
+  const timer=qEl('qTimer');if(timer)timer.textContent=qTimer();
 }
 function renderQuestTracker(){
-  const box=document.getElementById('questTracker'), mini=document.getElementById('questMini');
-  if(!box || !mini) return;
-  const hideAll=()=>{ box.hidden=true; mini.hidden=true; };
-  if(!questState){ hideAll(); return; }
-  const line=questState.lines?.[questState.track];
-  // 没接任务就不显示：任务只能去找任务人领取，靠近时由底部提示条负责引导。
-  // 已完成的追踪任务也不常驻，详情在任务日志里看。
-  if(!line || !questLineStarted(line) || line.done){ hideAll(); return; }
-  box.hidden=questCollapsed;
-  mini.hidden=!questCollapsed;
-  const titleEl=document.getElementById('questTitle'), descEl=document.getElementById('questDesc'), roomEl=document.getElementById('questRoom');
-  if(line.current){
-    titleEl.textContent=`${line.name} · ${line.current.name}`;
-    descEl.innerHTML=`${line.current.desc}（${Math.min(line.count||0,line.current.need||1)}/${line.current.need||1}）<span id="questDist"></span>`;
-  }
-  mini.textContent=`🎯 ${line.current?.name||line.name} ${Math.min(line.count||0,line.current?.need||1)}/${line.current?.need||1}`;
-  const r=partyRoomState || questState.room;
-  if(r && questState.track==='party'){
-    const parts=[((r.clean?.length||0)/Math.max(1,r.cleanNeed||6)),((r.mice?.length||0)/Math.max(1,r.miceNeed||5)),Math.min(1,(r.thiefKills||0)/3),((r.food?.veg>0)+(r.food?.meat>0)+(r.food?.cake>0))/3,Math.min(1,(r.grill||0)/3)];
-    const pct=Math.round(parts.reduce((a,b)=>a+b,0)/parts.length*100);
-    roomEl.textContent=`派对准备度 ${r.phase==='open'?'已开场':pct}%`;
-  } else roomEl.textContent='';
+  const box=qEl('questTracker'),mini=qEl('questMini');
+  mini.hidden=!questState||!questCollapsed;
+  box.hidden=!questState||questCollapsed;
+  if(!questState)return;
+  const r=partyRoomState,l=questState.lines[questState.track],s=l.current,n=qSeals();
+  qEl('qHead').textContent=(r.preview?'彩排':'胖虎四十岁')+' · '+n+'/4 印章';
+  mini.textContent='✦ '+(r.curtain&&!r.revealedAt?'生日倒数':n+'/4 印章');
+  const finale=qGuideStage();
+  qEl('questTitle').textContent=finale?'合演 · '+(r.wave*10)+'/40 盏灯':s?l.suit+' '+s.name+(s.need>1?' '+l.count+'/'+s.need:''):'第 40 张牌';
+  const gather=r.phase==='invited'?'四印已齐，18 日晚七点来庆祝，八点合演。':
+    '到西舞台签到，向胖虎说「生日快乐」放烟花。';
+  qEl('questDesc').textContent=finale?(r.curtain?'四十盏灯齐了，等胖虎揭牌！':qStage()?'到西舞台合作完成「'+qNames[r.wave]+'」。':gather):
+    s?s.desc:'打开终场，重看大家送给胖虎的祝福。';
   updateQuestDistance(true);
 }
+function qButtons(action){
+  return `<div class="qWrite"><input id="qLetter" aria-label="写给胖虎的公开祝福" maxlength="40" placeholder="写给胖虎，所有人可见（40 字内）"><button data-q="${action}" data-i="-1">落款</button></div>`+questState.wishes.map((w,i)=>`<button class="qWish" data-q="${action}" data-i="${i}">${w}</button>`).join('');
+}
+function qFinalHtml(){
+  const r=partyRoomState,ready=qStage()&&qEligible(),lit=r.wave*10;
+  let cta='';
+  if(r.revealedAt)cta='<button class="qTrackBtn" data-q="replay">重看生日揭牌</button>';
+  else if(r.curtain)cta=r.canReveal&&qHere()?'<button class="qTrackBtn" data-q="reveal">亲手揭开第 40 张牌</button>':'四十盏灯都亮了，等胖虎揭牌！';
+  else if(ready){
+    cta=qHere()?`<b>${qNames[r.wave]} · ${r.here} 人在台上</b><div class="qDuo">${['left','right'].map((side,i)=>`<button data-q="light" data-side="${side}" class="${r.mine===side?'active':''}">${qRoles[r.wave][i]} · ${r[side]} 人${r.mine===side?' ✓':''}</button>`).join('')}</div>每人选一边，可以换。两边都要有人，本轮至少 ${r.need} 人。选好请留在台上。`:
+      '请走到西舞台中央，和朋友们一起合演。';
+  }else cta=r.preview?'彩排已开放，集齐四枚印章后到西舞台，至少需要两位玩家。':'四幕随时可做，约需 20～30 分钟。20:00 集齐四印即可合演，20:08 起一印可补入。至少需要两位玩家。';
+  return `<div class="qSectionHead"><b>第 40 张牌</b><span>${lit} / 40 盏灯</span></div>
+    <div class="qLights" aria-hidden="true">${Array.from({length:40},(_,i)=>`<i class="${i<lit?'lit':''}"></i>`).join('')}</div>
+    <div class="qHint"><b id="qTimer">${qTimer()}</b><div>${cta}</div></div>
+    <div class="qSchedule">12 月 18 日 · 北京时间<br>19:00 庆典签到　20:00 西舞台多人合演</div>
+    ${r.phase==='welcome'?'<div class="qHint">现在可以签到、写祝福。到西舞台找胖虎说「生日快乐」，放烟花、领烤串。还没集齐印章的朋友，随时可以继续寻印。</div>':''}
+    <div class="qSectionHead"><b>给胖虎的贺卡</b><span>${r.notes.length} 份祝福</span></div>
+    ${r.phase==='invited'?(r.ownWish?'你的信已封好，将在 18 日 19:00 公开。':'18 日 19:00 开放签到。现在可先做四幕任务。'):
+      r.signed?'你已签名，方块任务可重选祝福。':(r.ownWish?'提前写的信已经公开，签到时可保留或改写。':'')+qButtons('sign')}
+    <div id="qNotes"></div>`;
+}
 function renderQuestLog(){
-  const body=document.getElementById('questLogBody');
-  if(!body || !questState) return;
-  const viewId=journalLine && questState.lines?.[journalLine] ? journalLine : questState.track;
-  journalLine=viewId;
-  document.querySelectorAll('[data-journalline]').forEach(b=>b.classList.toggle('active', b.dataset.journalline===viewId));
-  const line=questState.lines?.[viewId];
-  if(!line){ body.innerHTML='<div class="qHint">正在读取任务……</div>'; return; }
-  const started=questLineStarted(line);
-  const giver=questGiverOf(viewId, line);
-  const status=line.done ? '已完成' : started ? '进行中' : '未接单';
-  let html=`<div class="qSectionHead"><b>${line.name}</b><span>${status}</span></div>`;
-  if(!started){
-    html+=`<div class="qHint">还没接这个任务。靠近${giver.place}找<b style="color:#ffd98a">${giver.name}</b>领取，头顶有标记。</div>`;
-  } else if(!line.done){
-    html+=`<button type="button" class="qTrackBtn ${questState.track===viewId?'on':''}" data-trackline="${viewId}" ${questState.track===viewId?'disabled':''}>${questState.track===viewId?'追踪中':'设为追踪'}</button>`;
+  if(!questState||questHand)return;
+  const r=partyRoomState,id=journalLine||questState.track,l=questState.lines[id];
+  journal.classList.remove('playing');
+  qEl('journalStats').textContent=(r.preview?'彩排 · ':'')+Object.values(questState.lines).reduce((a,b)=>a+b.step,0)+' / 40 步　'+Object.values(questState.lines).map(l=>l.done?l.stamp:'◇').join(' ');
+  for(const b of journal.querySelectorAll('[data-journalline]')){
+    const k=b.dataset.journalline,line=questState.lines[k];
+    b.classList.toggle('active',k===id);
+    b.textContent=line?line.suit+' '+line.name+(line.done?' ✓':''):'✦ 终场与签到';
   }
-  html+='<div style="margin-top:8px">';
-  (line.steps||[]).forEach((s,idx)=>{
-    const st=line.done||idx<line.step ? 'done' : idx===line.step ? 'current' : 'locked';
-    const icon=st==='done'?'✓':st==='current'?'●':'○';
-    const cnt=st==='current' ? `（${Math.min(line.count||0,s.need||1)}/${s.need||1}）` : '';
-    html+=`<div class="qStep ${st}"><span class="st">${icon}</span><span><b>${s.name}${cnt}</b><small>${s.desc} · <span class="rw">奖励 ${s.xp||0}经验 ${s.gold||0}金</span></small></span></div>`;
-  });
-  html+='</div>';
-  body.innerHTML=html;
-  body.querySelectorAll('[data-trackline]').forEach(b=>b.addEventListener('click',()=>{
-    Multiplayer.sendEvent({type:'questInteract',lineId:b.dataset.trackline,action:'setTrack'});
-  }));
+  if(!l){
+    const draft=qEl('qLetter')?.value;
+    qBody.innerHTML=qFinalHtml();
+    if(qEl('qLetter'))qEl('qLetter').value=draft??r.ownWish;
+    for(const item of r.notes.slice().reverse()){
+      const row=document.createElement('p');row.textContent=item.name+'　'+item.wish;qEl('qNotes').append(row);
+    }
+    return;
+  }
+  const s=l.current;
+  let cta=l.done?'已获得「'+l.stamp+'」字印章':
+    `<button class="qTrackBtn" data-q="track">${id===questState.track?'继续追踪':'追踪这一幕'} ↗</button>`;
+  if(questChoosing&&s?.choice)cta=(r.phase==='invited'?'这封信先为你保密，18 日 19:00 公开。':'')+qButtons('promise');
+  qBody.innerHTML=`<div class="qSectionHead"><b>${l.suit} ${l.name}</b><span>${l.step} / 10 步</span></div>
+    <div class="qHint">${l.story}<div>${cta}</div></div>
+    ${l.steps.map((v,i)=>`<div class="qStep ${i<l.step?'done':i===l.step?'current':'locked'}"><span class="st">${i<l.step?'✓':i+1}</span><div><b>${v.name} ${v.need>1&&i===l.step?l.count+'/'+v.need:''}</b>
+      ${i===l.step?`<small>${v.desc}</small><span class="rw">${[v.xp&&v.xp+' 经验',v.gold&&v.gold+' 金币',v.potions&&v.potions+' 药水'].filter(Boolean).join(' · ')}</span>`:''}</div></div>`).join('')}`;
 }
-function openQuestLog(){
-  journalLine=questState?.track || 'party';
+function openQuestLog(id){
+  resetGameInput();
+  journalLine=typeof id==='string'?id:(!questState||qGuideStage()||qSeals()===4?'final':questState.track);
   renderQuestLog();
-  const d=document.getElementById('questLog');
-  if(d && !d.open) d.showModal();
+  if(questChoosing&&qEl('qLetter'))qEl('qLetter').value=partyRoomState.ownWish;
+  if(!journal.open)journal.showModal();
+  journal.querySelector('.dreamBody').scrollTop=0;
 }
+function addQuestPrompt(candidates){
+  if(!questState||!partyRoomState)return;
+  if(partyRoomState.phase==='welcome'&&qHere()&&!partyRoomState.signed){
+    candidates.push({key:'q-welcome',priority:94,dist:0,icon:'✦',title:'庆典签到',sub:'给胖虎写祝福',action:()=>openQuestLog('final')});
+  }
+  if(qStage()&&qHere()&&!partyRoomState.revealedAt&&(qEligible()||partyRoomState.canReveal&&partyRoomState.curtain)){
+    candidates.push({key:'q-final',priority:qGuideStage()?100:95,dist:0,icon:'✦',title:'第 40 张牌',sub:'上台合演',action:()=>openQuestLog('final')});
+  }
+  for(const l of Object.values(questState.lines)){
+    const s=l.current;if(!s||s.kind)continue;
+    (s.spots||[s.target]).forEach((pos,i)=>{
+      const dist=qLocation(pos);
+      if(dist>=s.radius||l.flags[s.id]?.includes(i))return;
+      candidates.push({key:'q-'+l.id+s.id+i,priority:l.id===questState.track?98:96,dist,icon:l.suit,title:s.name,
+        sub:s.game?'开始挑战':s.choice?'选择祝福':s.id==='tryOn'?'打开试衣间':l.name,
+        action:()=>{
+          if(s.id==='tryOn')return openClothShop();
+          if(s.choice){questChoosing=true;return openQuestLog(l.id);}
+          qSend(l.id,s.id,{index:i});
+        }});
+    });
+  }
+}
+function drawHand(remember=true,note=''){
+  const h=questHand,l=questState.lines[h.lineId],s=l.current;
+  const numbered=['sum','sort'].includes(h.game),peek=!numbered&&remember;
+  const symbols=h.game==='menu'?['蔬菜','烤串','蛋糕','果汁']:['♠','♥','♣','♦'];
+  const labels=numbered?h.cards.map(String):symbols;
+  const limit=h.game==='sum'?4:h.cards.length;
+  const total=questPicks.reduce((a,i)=>a+h.cards[i],0);
+  const instruction={sum:'任选四张，让点数之和等于 40。',sort:'按点数从小到大，依次选完所有牌。',memory:'记住花色，盖牌后按原顺序打出。',reverse:'记住花色，盖牌后从最后一张倒着打出。',menu:'记好点单顺序，盖牌后按原顺序上菜。'}[h.game];
+  journal.classList.add('playing');
+  qEl('journalStats').textContent=l.suit+' '+l.name;
+  qBody.innerHTML=`<div class="qSectionHead"><b>${s.name}</b><span>第 ${l.count+1} / ${s.need} 轮</span></div>
+    <div class="qHint">${instruction}</div>
+    <div class="qPicks">${peek?h.cards.map(n=>symbols[n]).join('　'):questPicks.map(i=>labels[i]).join('　')||'等待出牌'}
+      ${h.game==='sum'?' · '+total+' / 40':''}</div>
+    ${peek?'<button class="qTrackBtn" data-q="cover">记好了，盖牌</button>':`<div class="qCards">${labels.map((v,i)=>`<button data-q="pick" data-i="${i}" ${numbered&&questPicks.includes(i)||questPicks.length===limit?'disabled':''}>${v}</button>`).join('')}</div>
+      <div class="qDuo"><button data-q="again">${numbered?'重新选择':'再看一次'}</button><button data-q="answer" class="qTrackBtn" ${questPicks.length===limit?'':'disabled'}>确认出牌</button></div>`}
+    <p role="status">${note}</p>`;
+}
+journal.addEventListener('close',()=>{questChoosing=false;questHand=null;questPicks=[];journal.classList.remove('playing');});
+journal.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-q]');if(!b)return;
+  const d=b.dataset,i=Number(d.i);
+  switch(d.q){
+    case 'track':continueActs=true;qSend(journalLine,'setTrack');questCollapsed=false;journal.close();break;
+    case 'sign':
+    case 'promise':{
+      const input=qEl('qLetter');
+      if(i<0&&!input.value.trim()){input.focus();return;}
+      qSend(d.q==='sign'?'final':'sideBox',d.q,i<0?{text:input.value}:{wish:i});
+      if(d.q==='promise')journal.close();
+      break;
+    }
+    case 'light':qSend('final','light',{side:d.side,wave:partyRoomState.wave});break;
+    case 'reveal':qSend('final','reveal');break;
+    case 'replay':birthdayReveal();break;
+    case 'cover':drawHand(false);break;
+    case 'pick':questPicks.push(i);drawHand(false);break;
+    case 'again':questPicks=[];drawHand();break;
+    case 'answer':
+      b.disabled=true;
+      qSend(questHand.lineId,questHand.action,{handId:questHand.id,picks:questPicks});break;
+  }
+});
+function birthdayReveal(){
+  if(journal.open&&!questHand)journal.close();
+  const el=qEl('birthdayCurtain'),r=partyRoomState;
+  qEl('birthdayCast').textContent=r.ensemble.join(' · ');
+  qEl('birthdayWishes').textContent=r.notes.map(n=>n.name+'　'+n.wish).join('\n');
+  if(!el.open){resetGameInput();el.showModal();}
+  if(!reducedMotion&&!inHall){
+    for(let i=0;i<9;i++)setTimeout(()=>{
+      if(!el.open||inHall)return;
+      const v=player.root.position;
+      burst(new THREE.Vector3(v.x+Math.cos(i*2)*4,v.y+3+i%3,v.z+Math.sin(i*2)*4),[0xffd083,0xff6e86,0x89f4eb][i%3],38,5,1.5);
+    },i*380);
+  }
+}
+qEl('birthdayClose').onclick=()=>qEl('birthdayCurtain').close();
+qEl('qHead').onclick=openQuestLog;
 function updatePartyScene(){
-  const r=partyRoomState || { clean: [], mice: [], food: {}, grill: 0, phase: 'prep' };
-  partyCleanPiles.forEach((g,i)=>{ g.visible=!(r.clean||[]).includes(i); });
-  partyMice.forEach((g,i)=>{ g.visible=!(r.mice||[]).includes(i); });
-  if(partyDecor.cake) partyDecor.cake.visible=(r.food?.cake||0)>0;
-  if(partyDecor.balloons) partyDecor.balloons.visible=(r.clean?.length||0)>=(r.cleanNeed||6);
-  if(partyDecor.bunting) partyDecor.bunting.visible=(r.mice?.length||0)>=(r.miceNeed||5);
-  if(partyDecor.lights) partyDecor.lights.visible=(r.grill||0)>=3 || r.phase==='open';
+  const r=partyRoomState,l=questState?.lines.party;
+  if(!r)return;
+  partyCleanPiles.forEach((g,i)=>{g.visible=!!l&&l.step===1&&!l.flags.clean?.includes(i);});
+  partyMice.forEach((g,i)=>{g.visible=!!l&&l.step===2&&!l.flags.mice?.includes(i);});
+  if(partyDecor.cake)partyDecor.cake.visible=r.cake||!!r.revealedAt;
+  if(partyDecor.balloons)partyDecor.balloons.visible=r.phase!=='invited';
+  if(partyDecor.bunting)partyDecor.bunting.visible=r.phase!=='invited';
+  if(partyDecor.lights)partyDecor.lights.visible=r.phase!=='invited';
+  const arch=partyDecor.arch;
+  arch.visible=r.phase!=='invited';
+  if(arch.userData.wave!==r.wave){
+    arch.userData.wave=r.wave;
+    for(let i=0;i<40;i++)arch.setColorAt(i,new THREE.Color(i<r.wave*10?0xffda75:0x665570));
+    arch.instanceColor.needsUpdate=true;
+  }
 }
 document.getElementById('collapseQuest')?.addEventListener('click',()=>{
   questCollapsed=true;
@@ -7346,7 +7119,7 @@ function renderBoards(){
   rows.forEach((r,i)=>{
     const div=document.createElement('div');
     const mine=r.id===Multiplayer.myId;
-    div.style.cssText='display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:10px;'+(mine?'background:#5d1030;color:#ffe9a8;':'background:#2c1e44;color:#fff;')+';margin-bottom:5px;font-size:14px';
+    div.className=mine?'rankRow mine':'rankRow';
     const rank=document.createElement('b');rank.style.cssText='width:34px;text-align:center;flex:none';rank.textContent=medal(i+1);
     const nm=document.createElement('span');nm.style.cssText='flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
     nm.textContent=`${r.name||'访客'}${boardTab==='gold'&&r.level?` · Lv.${r.level}`:''}${r.online?' · ●在线':''}`;
@@ -7365,8 +7138,8 @@ document.getElementById('btnBoards')?.addEventListener('click',openBoards);
 document.getElementById('closeBoards')?.addEventListener('click',()=>document.getElementById('boardDialog')?.close());
 /* 牌灵馆 */
 const PET_SUITS_CLIENT=[['S','♠ 黑桃','一阶 · 礼帽兔'],['H','♥ 红心','二阶 · 绒尾狐'],['C','♣ 梅花','三阶 · 四叶猫'],['D','♦ 方块','四阶 · 折纸犬']];
-const PET_RANKS_CLIENT=['A','K','Q','J','10','9','8','7','6','5','4','3','2'];
-const PET_STEPS_CLIENT=[0,10,25,45,70];
+const PET_RANKS_CLIENT=Rules.petRanks.slice().reverse();
+const PET_STEPS_CLIENT=Rules.petSteps;
 const PET_SHARD_VALUE={D:3,C:5,H:8,S:10};
 let petData=null, petSelected=null, petSplitArmedAt=0, petRevealTimer=0, petRevealDone=false;
 function petSuitOf(id){return PET_SUITS_CLIENT.find(s=>s[0]===id?.[0]);}
@@ -7377,9 +7150,9 @@ function petInfoClient(id){
   const suit=petSuitOf(id);
   return {entry:entry||null,n:entry?.n||0,xp,level,next:PET_STEPS_CLIENT[level]??null,lock:!!entry?.lock,animal:suit?suit[2].split('· ')[1]:'',suitName:suit?suit[1]:''};
 }
-function petSend(action,cardId){
+function petSend(action,cardId,options={}){
   if(!petData)return showToast('牌灵数据还没加载，先等进入世界。');
-  Multiplayer.sendEvent({type:'petAction',requestId:crypto.randomUUID(),action,cardId:cardId||'',expectedRevision:petData.revision||0});
+  Multiplayer.sendEvent({type:'petAction',requestId:crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),...options,action,cardId:cardId||'',expectedRevision:petData.revision||0});
 }
 function showPetReveal(cardId){
   const rev=document.getElementById('petReveal'),img=document.getElementById('petRevealImg'),txt=document.getElementById('petRevealText');
@@ -7393,19 +7166,24 @@ function showPetReveal(cardId){
   petRevealTimer=setTimeout(flip,750);
   rev.onclick=flip;
 }
-function petPatAnim(){
+function petPatAnim(action='pat'){
   const wrap=document.getElementById('petStageWrap'),img=document.getElementById('petPreviewImg');
   if(!wrap||!img)return;
   img.classList.remove('petPat'); void img.offsetWidth; img.classList.add('petPat');
-  const heart=document.createElement('div'); heart.className='petHeart'; heart.textContent='❤';
+  for(let i=0;i<(action==='bath'?7:3);i++){
+  const heart=document.createElement('div'); heart.className='petHeart';
+  heart.textContent=({bath:'◯',feed:'✧',play:'♠',call:'♫'})[action]||'❤';
+  if(action==='bath')heart.style.color='#92e9ff';
+  heart.style.animationDelay=(i*.08)+'s';
   heart.style.left=(30+Math.random()*40)+'%'; heart.style.top='38px';
-  wrap.append(heart); setTimeout(()=>heart.remove(),1050);
+  wrap.append(heart); setTimeout(()=>heart.remove(),1700);
+  }
 }
 function renderPets(){
   const counts=document.getElementById('petCounts'); if(!counts)return;
   if(!petData){counts.textContent='进入世界后显示牌灵数据。';return;}
   const st=petData;
-  counts.textContent=`📦 红牌盒 ×${st.boxes||0}　🧩 碎片 ×${st.shards||0}　🍬 星糖 ×${st.food||0}　🐾 出战：${st.active?petSuitOf(st.active)[1]+st.active.slice(1):'无'}`;
+  counts.textContent=`🍬 星糖 ×${st.food||0}　🐾 出战 ${st.active?petSuitOf(st.active)[1]+st.active.slice(1):'无'}`;
   if(!petSelected||!PET_SUITS_CLIENT.some(s=>s[0]===petSelected[0])) petSelected=st.active||null;
   if(!petSelected){
     for(const [s] of PET_SUITS_CLIENT){ const hit=PET_RANKS_CLIENT.find(r=>st.pets[s+r]?.n); if(hit){petSelected=s+hit;break;} }
@@ -7419,10 +7197,21 @@ function renderPets(){
   const bar=document.getElementById('petXpBar');
   if(bar){ const prev=PET_STEPS_CLIENT[inf.level-1]||0, nxt=inf.next||70; bar.style.width=(inf.next?Math.min(100,Math.round((inf.xp-prev)/Math.max(1,nxt-prev)*100)):100)+'%'; }
   const line=document.getElementById('petInfoLine');
-  if(line)line.textContent=st.active===petSelected?'它正跟在你身后，过会儿替你追牌。':owned?'每次摸摸和喂糖都让它更亲近你一点。':'图鉴先亮着，开出它就能亲自带在身边。';
+  const stats=Rules.companion(petSelected,inf.xp);
+  const bonus={S:'双倍伤害',H:'为主人回复 '+stats.heal+' 点生命',C:'弹射 '+stats.chain+' 个额外目标',D:'给主人 '+stats.shield+' 点护盾，持续 5 秒'}[stats.suit];
+  line.textContent=`每 ${(stats.interval/1000).toFixed(2)} 秒攻击一次 · ${stats.reach} 米拾取\n${stats.chance}% 概率${bonus}`;
+  const {bond,mood,title}=Rules.friendship(inf.entry);
+  document.getElementById('petBond').textContent=owned?`${mood} · ${title}  ♥ ${bond}/100`:'图鉴预览';
+  document.getElementById('petWalk').textContent=owned&&st.active===petSelected?`散步 ${Math.floor(inf.entry.walk||0)} / 100 米`:'';
+  document.querySelectorAll('#petDialog [data-care]').forEach(b=>b.disabled=!owned);
+  const mode=st.mode||'passive';
+  document.querySelectorAll('#petDialog [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+  const toggle=document.getElementById('petPvp');
+  toggle.checked=!!st.vsPlayers;toggle.disabled=mode==='follow';
+  document.getElementById('petModeHelp').textContent=({active:'自动寻找 12 米内的敌人，离主人超过 20 米就返回。',passive:'优先协助你攻击，其次反击伤害你的敌人。',follow:'飞牌停止攻击，小伙伴继续拾取。'})[mode]+(mode!=='follow'&&st.vsPlayers?' 攻击玩家会解除自身保护。':'');
   const setBtn=(id,txt,dis)=>{const b=document.getElementById(id);if(b){b.textContent=txt;b.disabled=!!dis;b.style.opacity=dis?.45:1;}};
-  setBtn('petOpenBtn',`📦 开红牌盒（${st.boxes||0}）`,!(st.boxes>0));
-  setBtn('petRedeemBtn',`🧩 碎片兑换高级牌灵（${st.shards||0}/12）`,!(st.shards>=12));
+  setBtn('petOpenBtn',`📦 开盒 ×${st.boxes||0}`,!(st.boxes>0));
+  setBtn('petRedeemBtn',`🧩 换高级牌灵 ${st.shards||0}/12`,!(st.shards>=12));
   setBtn('petFeedBtn',`🍬 喂星糖（${st.food||0}）`,!owned||inf.xp>=70||!(st.food>0));
   setBtn('petPatBtn','摸摸',!owned);
   setBtn('petLockBtn',inf.lock?'🔓 解锁':'🔒 锁定',!owned);
@@ -7431,7 +7220,9 @@ function renderPets(){
   const splitDis=!owned||inf.lock||(inf.n===1&&st.active===petSelected)||totalOwned<=1;
   setBtn('petSplitBtn',Date.now()<petSplitArmedAt?'再点一次确认分解':`分解 +${PET_SHARD_VALUE[petSelected[0]]} 碎片`,splitDis);
   const grid=document.getElementById('petGrid');
-  if(grid){
+  const fingerprint=[petSelected,st.active,...Object.entries(st.pets).map(([k,e])=>k+e.n)].join('|');
+  if(grid&&grid.dataset.state!==fingerprint){
+    grid.dataset.state=fingerprint;
     grid.replaceChildren();
     for(const [skey,sname] of PET_SUITS_CLIENT){
       const head=document.createElement('div'); head.style.cssText='font-weight:800;color:#ffe6b0;margin:6px 0 3px;font-size:13px'; head.textContent=sname; grid.append(head);
@@ -7444,25 +7235,36 @@ function renderPets(){
         const im=document.createElement('img'); im.src=`/cardspirit/sprites/${id}.png`; im.alt=id; im.loading='lazy';
         const lab=document.createElement('div'); lab.textContent=r+(n?`×${n}`:'');
         cell.append(im,lab);
-        cell.addEventListener('click',()=>{petSelected=id;petSplitArmedAt=0;renderPets();});
+        cell.addEventListener('click',()=>{petFeedback('');petSelected=id;petSplitArmedAt=0;renderPets();});
         row.append(cell);
       }
       grid.append(row);
     }
   }
 }
+const careText={pat:'它蹭了蹭你的手。',bath:'洗好啦！它甩了你一身水。',play:'它接住了你抛出的牌。',call:'它听见了，朝你跑过来。',feed:'星糖吃光了，成长 +10。',equip:'出战伙伴已更新。',split:'碎片已收好。',mode:'出战设置已保存。'};
+function petFeedback(text){document.getElementById('petFeedback').textContent=text;}
+document.querySelectorAll('#petDialog [data-mode]').forEach(b=>b.onclick=()=>petSend('mode','',{mode:b.dataset.mode,vsPlayers:!!petData?.vsPlayers}));
+document.getElementById('petPvp').onchange=e=>petSend('mode','',{mode:petData?.mode||'passive',vsPlayers:e.target.checked});
+document.querySelectorAll('#petDialog [data-care]').forEach(b=>b.onclick=()=>petSend(b.dataset.care,petSelected));
 function openPets(){
+  petFeedback('');
+  Multiplayer.sendEvent({type:'getPets'});
   const d=document.getElementById('petDialog'); if(!d)return;
   renderPets();
   if(!d.open)d.showModal();
 }
 document.getElementById('btnPets')?.addEventListener('click',openPets);
-document.getElementById('closePets')?.addEventListener('click',()=>{clearTimeout(petRevealTimer);document.getElementById('petDialog')?.close();});
+document.getElementById('closePets')?.addEventListener('click',()=>document.getElementById('petDialog').close());
+document.getElementById('petDialog').addEventListener('close',()=>{
+  clearTimeout(petRevealTimer);
+  document.getElementById('petReveal').hidden=true;
+});
 document.getElementById('petOpenBtn')?.addEventListener('click',()=>petSend('open'));
 document.getElementById('petRedeemBtn')?.addEventListener('click',()=>petSend('redeem'));
 document.getElementById('petFeedBtn')?.addEventListener('click',()=>petSend('feed',petSelected));
-document.getElementById('petPatBtn')?.addEventListener('click',()=>{petPatAnim();petSend('pat',petSelected);});
-document.getElementById('petStageWrap')?.addEventListener('click',e=>{ if(e.target.id==='petReveal'||e.target.closest('#petReveal'))return; if(petInfoClient(petSelected).n>0){petPatAnim();petSend('pat',petSelected);} });
+document.getElementById('petPatBtn')?.addEventListener('click',()=>{petSend('pat',petSelected);});
+document.getElementById('petStageWrap')?.addEventListener('click',e=>{ if(e.target.id==='petReveal'||e.target.closest('#petReveal'))return; if(petInfoClient(petSelected).n>0){petSend('pat',petSelected);} });
 document.getElementById('petLockBtn')?.addEventListener('click',()=>petSend('lock',petSelected));
 document.getElementById('petEquipBtn')?.addEventListener('click',()=>petSend('equip',petSelected));
 document.getElementById('petSplitBtn')?.addEventListener('click',()=>{
@@ -7598,7 +7400,7 @@ document.getElementById('libFontBtn')?.addEventListener('click',()=>{
 });
 document.querySelectorAll('[data-boardtab]').forEach(b=>b.addEventListener('click',()=>{boardTab=b.dataset.boardtab;renderBoards();}));
 document.querySelectorAll('[data-journalline]').forEach(b=>{
-  b.addEventListener('click',()=>{ journalLine=b.dataset.journalline; renderQuestLog(); });
+  b.addEventListener('click',()=>{ questChoosing=false;openQuestLog(b.dataset.journalline); });
 });
 const PREP_NPC_LINES={
   'wedding-host':'别跟我说话，我背词呢，马上上场了！',
@@ -7620,26 +7422,32 @@ const PREP_NPC_LINES={
 /* 出战牌灵（3D）：跟在主人身后右 0.8 米、后 1.2 米；揭晓时抱牌鞠躬 */
 const petViews=new Map();
 let petBowUntil=0;
-const petTexCache=new Map();
-function petCardSpriteTex(cardId){
-  if(!petTexCache.has(cardId)){
-    const tex=new THREE.TextureLoader().load(`/cardspirit/sprites/${cardId}.png`);
-    tex.colorSpace=THREE.SRGBColorSpace;
-    petTexCache.set(cardId,tex);
+function petMotion(d){
+  const v=petViews.get(d.from);
+  if(!v||v.cardId!==d.cardId)return;
+  if(d.type==='petLaunch')v.card.launch(d);
+  if(d.type==='petCare'){
+    v.action=d.action;v.excited=performance.now()+1600;
+    burst(v.root.position.clone().add(new THREE.Vector3(0,.6,0)),d.action==='bath'?0x9bedff:0xffabc5,8,1,.7,.21,.8);
   }
-  return petTexCache.get(cardId);
+  if(d.type==='petFetch')v.fetch={...d,start:performance.now(),from:v.root.position.clone()};
+}
+function petPositionOf(id){
+  return id===Multiplayer.myId?player.root.position:(npcViews.get(id)||Multiplayer.remotes.get(id))?.wizard.root.position;
+}
+function disposePet(v){
+  v.card.dispose();scene.remove(v.root);
+  v.root.traverse(o=>{o.geometry?.dispose();o.material?.dispose?.();});
 }
 function makePetView(cardId){
   let w;
-  if(cardId[0]==='S'){ w=makeRabbitCreature(); w.root.scale.setScalar(.5); }
+  if(cardId[0]==='S'){ w=makeRabbitCreature(); w.root.scale.setScalar(.77); }
   else if(cardId[0]==='H'){ w=makeFoxCreature(); w.root.scale.setScalar(.72); }
   else if(cardId[0]==='C'){ w=makeCatCreature(); w.root.scale.setScalar(.72); }
   else { w=makeDogCreature(); w.root.scale.setScalar(.72); }
-  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:petCardSpriteTex(cardId),transparent:true,depthWrite:false}));
-  spr.scale.set(.85,1.05,1); spr.position.y=1.25; spr.visible=false; w.root.add(spr);
   w.root.traverse(o=>{ o.castShadow=true; });
   scene.add(w.root);
-  return {...w,cardSprite:spr};
+  return {...w,card:cardView(cardId,scene,glowTex)};
 }
 function updatePetViews(t,dt){
   const targets=new Map();
@@ -7648,29 +7456,48 @@ function updatePetViews(t,dt){
   const prevX=updatePetViews._px??pNow.x, prevZ=updatePetViews._pz??pNow.z;
   const myMoving=dt>0&&Math.hypot(pNow.x-prevX,pNow.z-prevZ)/dt>.6;
   updatePetViews._px=pNow.x; updatePetViews._pz=pNow.z;
-  if(myCard&&sessionStatus==='alive'&&!combat.dead)targets.set(Multiplayer.myId||'self',{card:myCard,x:pNow.x,y:pNow.y,z:pNow.z,rot:player.root.rotation.y,moving:myMoving});
+  if(!inHall&&!driving&&!combat.muscleSuit&&myCard&&sessionStatus==='alive'&&!combat.dead)targets.set(Multiplayer.myId||'self',{card:myCard,x:pNow.x,y:pNow.y,z:pNow.z,rot:player.root.rotation.y,moving:myMoving});
   for(const [id,r] of Multiplayer.remotes){
-    if(r.petCard&&!r.petDead)targets.set(id,{card:r.petCard,x:r.wizard.root.position.x,y:r.wizard.root.position.y,z:r.wizard.root.position.z,rot:r.targetRot||0,moving:r.moving});
+    if(!inHall&&r.petCard&&!r.petDead&&r.wizard.root.visible)targets.set(id,{card:r.petCard,bond:r.petBond,x:r.wizard.root.position.x,y:r.wizard.root.position.y,z:r.wizard.root.position.z,rot:r.targetRot||0,moving:r.moving});
   }
-  for(const [oid,v] of [...petViews])if(!targets.has(oid)){scene.remove(v.root);petViews.delete(oid);}
+  for(const [oid,v] of petViews)if(!targets.has(oid)){disposePet(v);petViews.delete(oid);}
   const bowing=performance.now()<petBowUntil;
   for(const [oid,tg] of targets){
     let v=petViews.get(oid);
     if(!v||v.cardId!==tg.card){
-      if(v)scene.remove(v.root);
+      if(v)disposePet(v);
       v={...makePetView(tg.card),cardId:tg.card,phase:Math.random()*6};
       petViews.set(oid,v);
       v.root.position.set(tg.x,tg.y,tg.z);
+      if(oid===Multiplayer.myId&&combat.pets.pets[tg.card]?.bond>=80){v.action='greet';v.excited=performance.now()+1900;}
     }
     const fx=Math.sin(tg.rot),fz=Math.cos(tg.rot),rx=Math.cos(tg.rot),rz=-Math.sin(tg.rot);
-    const dx=tg.x-fx*1.2+rx*.8, dz=tg.z-fz*1.2+rz*.8;
+    const now=performance.now(),excited=now<v.excited;
+    const bond=oid===Multiplayer.myId?combat.pets.pets[tg.card].bond||0:tg.bond;
+    const close=excited&&(v.action==='call'||bond>=40);
+    const cycle=(t+v.phase)%18;
+    const idle=!tg.moving&&!excited&&bond>=60&&cycle<4;
+    const theta=idle?cycle*Math.PI/2:0;
+    const back=close?.46:1.2*Math.cos(theta)-1.37*Math.sin(theta);
+    const side=close?.46:1.37*Math.cos(theta)+1.2*Math.sin(theta);
+    let dx=tg.x-fx*back+rx*side, dz=tg.z-fz*back+rz*side;
     const cur=v.root.position;
+    if(v.fetch&&now>v.fetch.start+v.fetch.ms+100)v.fetch=null;
+    if(v.fetch){dx=v.fetch.x;dz=v.fetch.z;}
     const dist=Math.hypot(dx-cur.x,dz-cur.z);
-    if(dist>8){cur.x=dx;cur.z=dz;}
-    else{const k=Math.min(1,dt*(dist>2?3.5:9));cur.x+=(dx-cur.x)*k;cur.z+=(dz-cur.z)*k;}
-    cur.y=THREE.MathUtils.damp(cur.y,tg.y||0,10,dt);
-    const desiredYaw=tg.moving&&dist>.4?Math.atan2(dx-cur.x,dz-cur.z):tg.rot;
+    if(v.fetch){
+      const k=Math.min(1,(now-v.fetch.start)/v.fetch.ms);
+      cur.x=THREE.MathUtils.lerp(v.fetch.from.x,dx,k);cur.z=THREE.MathUtils.lerp(v.fetch.from.z,dz,k);
+    }else if(dist>10){cur.x=dx;cur.z=dz;}
+    else{const k=1-Math.exp(-dt*9);cur.x+=(dx-cur.x)*k;cur.z+=(dz-cur.z)*k;}
+    Rules.pushWalls(cur,.14);
+    cur.y=THREE.MathUtils.damp(cur.y,terrainHeight(cur.x,cur.z),12,dt);
+    const desiredYaw=dist>.28?Math.atan2(dx-cur.x,dz-cur.z):(excited||!tg.moving)?Math.atan2(tg.x-cur.x,tg.z-cur.z):tg.rot;
     v.root.rotation.y=angleLerp(v.root.rotation.y,desiredYaw,Math.min(1,dt*8));
+    v.card.update(t,dt,camera,tg,v.phase,bowing,reducedMotion,petPositionOf);
+    if(bond===100&&idle&&now>(v.sparkAt||0)){
+      v.sparkAt=now+760;burst(cur.clone().add(new THREE.Vector3(0,.8,0)),0xffcf75,4,.6,.64,.16,.8);
+    }
     const moving=tg.moving||dist>.5;
     const ph=t*9+v.phase;
     const P=v.animParts||{};
@@ -7679,7 +7506,10 @@ function updatePetViews(t,dt){
     if(P.tail)P.tail.rotation.y=moving?.25*Math.sin(ph*.5):.18*Math.sin(t*2.2+v.phase);
     if(tg.card[0]==='S')v.body.position.y=moving?Math.abs(Math.sin(ph*1.15))*.1:Math.sin(t*1.7+v.phase)*.015;
     else v.body.position.y=moving?Math.abs(Math.sin(ph))*.05:.02*Math.sin(t*2+v.phase);
-    v.cardSprite.visible=bowing;
+    if(excited&&!reducedMotion){
+      if(bond>=20||v.action==='play')v.body.position.y+=Math.abs(Math.sin(t*8))*.31;
+      v.body.rotation.z=Math.sin(t*(v.action==='bath'?26:8))*.18;
+    }else v.body.rotation.z=0;
     v.body.rotation.x=bowing?.38+Math.sin(t*4)*.08:(moving?.08:0);
   }
 }
@@ -7728,8 +7558,16 @@ function updatePetBoxes(){
   }
 }
 function petHitFx(d){
-  const color={S:0xffd23f,H:0xff8fb3,C:0x81e4bd,D:0x86cdfa}[d.cardId?.[0]]||0xffd76a;
-  burst(new THREE.Vector3(d.x,1.1,d.z),color,14,2.2,.45,.3,1.1);
+  const color={S:0x9b6aff,H:0xff8fb3,C:0x55e49d,D:0xffc455}[d.cardId?.[0]]||0xffd76a;
+  if(d.source)for(let j=1;j<7;j++){
+    const k=j/7;
+    burst(new THREE.Vector3(THREE.MathUtils.lerp(d.source.x,d.x,k),1.1+Math.sin(k*Math.PI),THREE.MathUtils.lerp(d.source.z,d.z,k)),color,2,.1,.26,.19,0);
+  }
+  if(d.effect==='H'||d.effect==='D'){
+    const pos=petPositionOf(d.from);
+    if(pos)burst(pos.clone().add(new THREE.Vector3(0,1,0)),color,12,1.3,.62,.3,1);
+  }
+  burst(new THREE.Vector3(d.x,terrainHeight(d.x,d.z)+1.1,d.z),color,d.effect==='crit'?26:14,2.2,.45,.3,1.1);
   const ring=new THREE.Mesh(new THREE.RingGeometry(.3,.38,24),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false}));
   ring.rotation.x=-Math.PI/2; ring.position.set(d.x,(terrainHeight(d.x,d.z)||0)+.15,d.z);
   scene.add(ring); sweeps.push({arc:ring,radius:1.6,age:0});
@@ -7798,7 +7636,7 @@ function updateNpcs(t,dt){
       n.marker.scale.set(ms,ms,1);
     }
     if(n.hpBar){
-      n.hpBar.visible=d<21;
+      n.hpBar.visible=d<=Rules.basic.range||softTarget?.id===n.id;
       n.hpBar.material.color.setHex(softTarget?.id===n.id?0xffcd72:0xffffff);
     }
     if((n.fan||n.id==='camp-f1'||n.id==='camp-f2'||n.id==='camp-healer') && d<n.radius && sessionStatus==='alive' && !combat.dead)nearbyFan=n;
@@ -7851,7 +7689,7 @@ function updateNpcs(t,dt){
   if(coinBtn) coinBtn.hidden=!nearCoinTrader||shopOpen||chatBox.open||profile.open||oracle.open||clothShop.open||coinShop.open||bagDialog.open||creationOpen;
   const nearGatekeeperPrompt=sessionStatus==='alive'&&!combat.dead&&!creationOpen&&!inHall&&!driving&&Math.hypot(p.x-2,p.z+60)<4.6;
   const promptBlocked=quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
-    gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||questLog.open||chatBox.open||document.getElementById('sealedDialog').open;
+    gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||(questLog.open||document.getElementById('birthdayCurtain').open)||chatBox.open||document.getElementById('sealedDialog').open;
   if(promptBlocked){
     hideInteractPrompt();
   } else {
@@ -7863,28 +7701,10 @@ function updateNpcs(t,dt){
     if(nearDream) candidates.push({key:'dream',priority:70,dist:distTo(13.5,66),icon:'🎬',title:'造梦工厂',sub:'啊Force教学 · 10000金币',action:()=>dreamBtn.click()});
     if(nearDragon) candidates.push({key:'dragon',priority:70,dist:distTo(-79.5,2.2),icon:'🎬',title:'龙龙',sub:'摊位 · 私密视频',action:()=>tigerBtn.click()});
     if(nearCloth) candidates.push({key:'cloth',priority:75,dist:distTo(-15,63),icon:'👕',title:'魔术服饰',sub:'装备店 · 试穿购买',action:()=>clothBtn.click()});
-    if(nearShop()) candidates.push({key:'shop',priority:80,dist:distTo(0,63),icon:'🛒',title:'培根魔术',sub:'购物 · 武器与药水',action:()=>locationAction.click()});
+    if(nearShop()) candidates.push({key:'shop',priority:80,dist:distTo(0,63),icon:'🛒',title:'培根魔术',sub:'购买治疗药水',action:()=>locationAction.click()});
     if(nearCoinTrader) candidates.push({key:'coin',priority:90,dist:distTo(8.2,60.5),icon:'🪙',title:'资深硬币玩家',sub:'换银币 · 行走 / 摩根',action:()=>coinBtn.click()});
     if(nearGatekeeperPrompt) candidates.push({key:'invite',priority:90,dist:distTo(2,-60),icon:'📨',title:'守门人·陆伯',sub:(combat.letters||0)>=2?'兑换邀请函':`邀请函 · 推荐信 ${combat.letters||0}/2`,action:()=>inviteBtn.click()});
-    const qParty=questState?.lines?.party, qCard=questState?.lines?.card40;
-    const partyStep=qParty?.current?.id, cardStep=qCard?.current?.id;
-    const nearNpcView=(id,r)=>{ const n=npcViews.get(id); return !!n?.wizard.root.visible && Math.hypot(p.x-n.x,p.z-n.z)<r; };
-    const sideDressStep=questState?.lines?.sideDress?.current?.id;
-    const sideBoxStep=questState?.lines?.sideBox?.current?.id;
-    if(sideDressStep==='accept' && nearCloth) candidates.push({key:'q-dress-accept',priority:96,dist:distTo(-15,63),icon:'👕',title:'魔术服饰店',sub:'接下支线 · 试衣间的秘密',action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'sideDress',action:'accept'})});
-    if(sideDressStep==='bow' && nearCloth) candidates.push({key:'q-dress-bow',priority:96,dist:distTo(-15,63),icon:'👕',title:'魔术服饰店门口',sub:'谢幕鞠躬',action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'sideDress',action:'bow'})});
-    if(sideBoxStep==='accept' && distTo(0,-50)<5) candidates.push({key:'q-box-accept',priority:96,dist:distTo(0,-50),icon:'📦',title:'城堡岔路口',sub:'接下支线 · 开错的箱子',action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'sideBox',action:'accept'})});
-    if(cardStep==='invite' && nearNpcView('npc-0',5)) candidates.push({key:'q-card-accept',priority:96,dist:0,icon:'✦',title:'守泉人·露娜',sub:'收下第40张盖牌',action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'card40',action:'accept'})});
-    if(partyStep==='accept' && nearNpcView('party-mage',5)) candidates.push({key:'q-party-accept',priority:96,dist:0,icon:'🎂',title:'驻场魔术师·小樱',sub:'领取派对筹备单',action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'party',action:'accept'})});
-    if(qParty && (qParty.step||0)>=1 && !qParty.done) PARTY_CLEAN_SPOTS_CLIENT.forEach(([x,z],id)=>{ if(distTo(x,z)<4.5 && !(qParty.flags?.cleaned||[]).includes(id)) candidates.push({key:'q-clean-'+id,priority:96,dist:distTo(x,z),icon:'🧹',title:'后场垃圾',sub:(partyRoomState?.clean||[]).includes(id)?'补打扫一下':'打扫一下',action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'party',action:'clean',id})}); });
-    if(qParty && (qParty.step||0)>=1 && !qParty.done) PARTY_MICE_SPOTS_CLIENT.forEach(([x,z],id)=>{ if(distTo(x,z)<4.5 && !(qParty.flags?.mice||[]).includes(id)) candidates.push({key:'q-mice-'+id,priority:96,dist:distTo(x,z),icon:'🐭',title:'偷吃的鼠洞',sub:(partyRoomState?.mice||[]).includes(id)?'再检查一遍':'抓老鼠',action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'party',action:'mice',id})}); });
-    if(partyStep==='market') for(const st of [{id:'veg',x:120,z:86,name:'蔬菜'},{id:'meat',x:128,z:93,name:'串肉'},{id:'cake',x:136,z:99,name:'蛋糕坯'}]){
-      if(!qParty.flags?.bought?.[st.id] && distTo(st.x,st.z)<5.5) candidates.push({key:'q-buy-'+st.id,priority:96,dist:distTo(st.x,st.z),icon:'🛒',title:st.name+'摊位',sub:`买${st.name}`,action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'party',action:'buy',itemId:st.id})});
-    }
-    if(partyStep==='deliver' && distTo(-74.3,3.6)<6) candidates.push({key:'q-deliver',priority:96,dist:distTo(-74.3,3.6),icon:'📦',title:'后场供串桌',sub:'送回食材',action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'party',action:'deliver'})});
-    if((partyStep==='grill' || (partyStep==='open' && (partyRoomState?.grill||0)<3)) && (distTo(-76.5,0)<6 || distTo(-74.3,3.6)<6)) candidates.push({key:'q-grill',priority:96,dist:Math.min(distTo(-76.5,0),distTo(-74.3,3.6)),icon:'🍢',title:'烤架',sub:'帮忙烤串',action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'party',action:'grill'})});
-    if(partyStep==='open' && distTo(-64,0)<10) candidates.push({key:'q-open',priority:96,dist:distTo(-64,0),icon:'🎂',title:'庆典舞台',sub:partyRoomState?.ready||partyRoomState?.phase==='open'?'大家一起祝寿':'还差筹备进度',action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'party',action:'open'})});
-    if(cardStep==='reveal' && partyRoomState?.phase==='open' && distTo(-64,0)<10) candidates.push({key:'q-reveal',priority:97,dist:distTo(-64,0),icon:'🃏',title:'第40张牌',sub:'揭晓一下',action:()=>Multiplayer.sendEvent({type:'questInteract',lineId:'card40',action:'reveal'})});
+    addQuestPrompt(candidates);
     candidates.sort((a,b)=>b.priority-a.priority || a.dist-b.dist);
     if(candidates.length) showInteractPrompt(candidates[0]); else hideInteractPrompt();
   }
@@ -7900,6 +7720,10 @@ function closeOtherPanels(keep){
     d.close();
   }
 }
+function outsideDialog(d,e){
+  const r=d.getBoundingClientRect();
+  return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;
+}
 // 全局：任何时刻只允许一个对话框开着，后开的立刻把旧的关掉（杜绝叠层把 ✕ 挡住）
 document.addEventListener('toggle',e=>{
   const d=e.target;
@@ -7912,11 +7736,11 @@ document.addEventListener('toggle',e=>{
 },true);
 for(const id of SHOP_PANEL_IDS){
   const d=document.getElementById(id);
-  if(d) d.addEventListener('pointerdown',e=>{ if(e.target===d) d.close(); });
+  if(d) d.addEventListener('pointerdown',e=>{ if(e.target===d && outsideDialog(d,e)) d.close(); });
 }
 document.addEventListener('pointerdown',e=>{
   const d=e.target;
-  if(!d||d.tagName!=='DIALOG') return;
+  if(!d||d.tagName!=='DIALOG'||!outsideDialog(d,e)) return;
   if(d.id==='clothShop'||d.id==='bagDialog'){ try{clearGearPreview()}catch(_){} }
   d.close();
 },true);
@@ -8076,13 +7900,13 @@ const Multiplayer = {
       document.getElementById('deathOverlay').classList.add('hidden');
       creatingCharacter = false;
       setCreateButtonBusy(false);
-      if(data.created) showToast(`✨ ${myClass().emoji} ${identity.name} 进入魔术世界！按住施法键开打`);
+      if(data.created) showToast(`✨ ${myClass().emoji} ${identity.name} 进入魔术世界！按住${Rules.basicName(myClass().id)}键开打`);
       this.setStatus('● 已进入世界');
       myAccountBound=!!data.accountBound; syncLogoutBtn();
       const accInfo=document.getElementById('accountInfo');
       if(accInfo)accInfo.textContent=data.accountBound?('账号：'+data.accountUsername):'未绑定账号（建议设置用户名密码）';
       if(!data.accountBound){
-        setTimeout(()=>{ if(sessionStatus==='alive'&&!accountReminderDismissed&&!profile.open)openAccountDialog(); },900);
+        setTimeout(()=>{ if(sessionStatus==='alive'&&!accountReminderDismissed&&!document.querySelector('dialog[open],.overlay:not(.hidden)'))openAccountDialog(); },900);
       }
       if(!localStorage.getItem('mw-orient-tip') && matchMedia('(pointer:coarse)').matches && innerHeight>innerWidth){
         localStorage.setItem('mw-orient-tip','1');
@@ -8094,7 +7918,7 @@ const Multiplayer = {
       applyServerCharacter(data.character, { applyPosition:true });
       setCreationOpen(false);
       myAccountBound=!!data.accountBound; syncLogoutBtn();
-      document.getElementById('deathInfo').textContent = '倒计时结束后复活（奥莱内死亡在医院复活），金币留在倒下处。';
+      document.getElementById('deathInfo').textContent = `复活后保留 ${combat.gold} 金。奥莱内倒下会在医院复活。`;
       document.getElementById('deathOverlay').classList.remove('hidden');
       creatingCharacter = false;
       setCreateButtonBusy(false);
@@ -8152,7 +7976,7 @@ const Multiplayer = {
       return;
     }
     if(data.type==='gearState'){
-      gearItems=data.items||[];renderGearList();
+      closet.update(data.items||[]);renderGearList();
       if(typeof bagDialog!=='undefined' && bagDialog.open) renderBag();
       return;
     }
@@ -8164,24 +7988,55 @@ const Multiplayer = {
       return;
     }
     if(data.type==='leaderboard'){boardData=data;renderBoards();return;}
-    if(data.type==='petsState'){petData=data.state;combat.pets=data.state;renderPets();return;}
-    if(data.type==='petsResult'){petData=data.state;combat.pets=data.state;if(data.ok&&data.drawnId)showPetReveal(data.drawnId);else if(!data.ok)showToast(data.message||'操作失败');renderPets();return;}
+    if(data.type==='petsState'||data.type==='petsResult'){
+      if(data.state?.revision<petData?.revision)return;
+      const before=petData?.pets?.[petSelected]?.bond||0;
+      petData=combat.pets=data.state;
+      if(data.ok&&data.drawnId){petSelected=data.drawnId;petFeedback('');showPetReveal(data.drawnId);}
+      else if(data.ok){
+        if(data.cardId&&data.cardId!==petSelected){renderPets();return;}
+        const gain=(petData.pets[petSelected]?.bond||0)-before;
+        if(['feed','pat','play','bath','call'].includes(data.action))petPatAnim(data.action);
+        petFeedback((careText[data.action]||'')+(gain>0?' 亲密 +'+gain:''));
+      }else if(data.message)petFeedback(data.message);
+      if(data.walked)showToast('🐾 一起走了 100 米，伙伴很开心！');
+      renderPets();return;
+    }
+    if(['petLaunch','petCare','petFetch'].includes(data.type)){petMotion(data);return;}
     if(data.type==='petBoxFx'){spawnPetBox(data.x,data.z);return;}
     if(data.type==='petHit'){petHitFx(data);return;}
     if(data.type==='petRevealMoment'){petBowUntil=performance.now()+3500;showToast('🐾 牌灵们一起亮牌，向胖虎鞠躬——生日快乐！');return;}
-    if(data.type==='questState'){
-      questState=data;
-      if(data.room){ partyRoomState=data.room; updatePartyScene(); }
-      renderQuestTracker();
-      if(document.getElementById('questLog')?.open) renderQuestLog();
+    if(data.type==='questState'||data.type==='partyState'){
+      const prev=partyRoomState;
+      if(data.type==='questState'){
+        questState=data;
+        if(questHand&&data.lines[questHand.lineId].current?.id!==questHand.action){
+          questHand=null;journal.close();
+        }
+      }
+      if(prev?.phase!==data.room.phase)continueActs=false;
+      if(prev?.phase==='invited'&&data.room.phase==='welcome'&&!inHall&&!reducedMotion){
+        for(const [i,color] of [0xff508e,0xffcf54,0x69fff0,0xac80ff].entries()){
+          setTimeout(()=>{if(!inHall)burst(new THREE.Vector3(-65,6+i%3*2,(i-2)*3),color,60,6,1.7,.52,3);},i*240);
+        }
+      }
+      partyRoomState=data.room;qTime=data.serverTime;qMoment=performance.now();
+      updatePartyScene();renderQuestTracker();
+      const writing=document.activeElement===qEl('qLetter')&&!data.room.signed;
+      if(journal.open&&(data.type==='questState'||journalLine==='final')){
+        if(!writing||data.room.curtain||prev?.wave!==data.room.wave||prev?.phase!==data.room.phase)renderQuestLog();
+      }
+      if(prev&&prev.wave<data.room.wave&&qHere()&&!data.room.revealedAt)burst(new THREE.Vector3(-64,4,0),0xffcd67,50);
       return;
     }
-    if(data.type==='partyState'){
-      partyRoomState=data.room;
-      updatePartyScene();
-      renderQuestTracker();
-      return;
+    if(data.type==='questHand'){
+      questHand=data.hand;questPicks=[];
+      openQuestLog(questHand.lineId);drawHand();return;
     }
+    if(data.type==='questRetry'&&questHand?.id===data.handId){
+      questPicks=[];drawHand(true,'再试一次，前面过的关都保留。');return;
+    }
+    if(data.type==='birthdayReveal'){birthdayReveal();return;}
     if(data.type==='tigerVideos'){
       tigerItems=data.items||[];renderTigerList();
       return;
@@ -8201,7 +8056,7 @@ const Multiplayer = {
       return;
     }
     if(data.type==='classSkill'){skillFx(data);return;}
-    if(data.type==='skill'){skillFx({...data,id:data.id==='card'?'fan':data.id==='mentalist'?'hypnosis':data.id==='stage'?'shootCard':data.id});return;}
+
     if(data.type==='spirits'){spiritsFx(data.spirits||[]);return;}
     if(data.type==='bonfireEnd'){bonfireEndFx(data);return;}
     if(data.type==='quizQuestion'){quizQuestionFx(data);return;}
@@ -8228,17 +8083,32 @@ const Multiplayer = {
     if(data.type==='npcList'){ setNpcs(data.items); return; }
     if(data.type==='npcLoot'){ showToast('击退对手！靠近战利品自动拾取'); return; }
     if(data.type==='chat'){ receiveChat(data); return; }
-    if(data.type==='sweep'){ drawSweep(data); return; }
+    if(data.type==='action'){
+      if(data.action==='basic'){
+        attackUntil=localDeadline(data.until);
+        if(!attackUntil)retryAttackAt=performance.now()+240;
+      }else if(data.action==='lock')gcdUntil=localDeadline(data.until);
+
+      else if(data.action!=='miss')CLASS_AT[data.action]=localDeadline(data.until);
+      combatHint(data.message);return;
+    }
     if(data.type==='npcHeal'){ burst(player.root.position,0x65ffbc,16,1.5,0.8); return; }
     if(data.type==='nurseHeal'){ burst(new THREE.Vector3(data.x||0,1.8,data.z||0),0x7dff9a,12,1.8,0.6,0.35,1); return; }
-    if(data.type === 'session'){ this._handleSession(data); return; }
+    if(data.type === 'session'){
+      if(journal.open)journal.close();
+      questState=null;partyRoomState=null;qPoint=null;qMarker.visible=false;continueActs=false;
+      renderQuestTracker();
+      this._handleSession(data);return;
+    }
     if(data.type === 'combat'){ syncServerClock(data.serverTime); applyServerCharacter(data.character); return; }
     if(data.type === 'snapshot'){ this._handleSnapshot(data); return; }
     if(data.type === 'cast'){
+      sfx.cast(data.fx,audibleLevel(data));
+      if(data.from===this.myId){attackUntil=Math.min(performance.now()+Rules.attackMs(myClass()),localDeadline(data.until));castAnim=.45;}
       const start = new THREE.Vector3(data.x, data.y, data.z);
       const dir = new THREE.Vector3(data.dx, data.dy, data.dz);
       if(dir.lengthSq() > 0) spawnSpell(start, dir, data.color, {
-        weaponId:data.weaponId, dmg:data.dmg, speed:data.speed, fromId:data.from,
+        fx:data.fx,speed:data.speed,targetId:data.targetId,flightMs:data.flightMs,
       });
       const rr = this.remotes.get(data.from);
       if(rr) rr.castUntil = performance.now() + 450;
@@ -8252,6 +8122,7 @@ const Multiplayer = {
       burst(pos, data.from?.startsWith('party') ? 0xff8ad8 : 0xffd76a, 14, 2.2, 0.5, 0.3, 1);
       return;
     }
+    if(data.type==='deathBalance'){deathBalance=data;return;}
     if(data.type === 'death'){ receiveDeath(data); return; }
     if(data.type === 'respawn'){ this._handleRespawn(data); return; }
     if(data.type === 'pickups'){
@@ -8281,11 +8152,7 @@ const Multiplayer = {
       return;
     }
     if(data.type === 'shopResult'){
-      if(data.ok && data.act && WEAPONS[data.act] && !data.equipped){
-        const w = WEAPONS[data.act];
-        showToast(`${w.emoji} 买到了「${w.name}」！`);
-        burst(player.root.position.clone().add(new THREE.Vector3(0,2,0)), 0xffd76a, 30, 3, 0.8, 0.35, 2);
-      }
+      if(data.ok && data.act==='potion')showToast('已购买治疗药水 ×1');
       return;
     }
     if(data.type === 'awaken'){
@@ -8306,6 +8173,12 @@ const Multiplayer = {
       return;
     }
     if(data.type === 'error'){
+      if(data.code==='quest'&&journal.open){journal.close();showToast(data.message);return;}
+      if(data.code==='gear'){
+        const note=document.querySelector('dialog[open] .mwDetail small');
+        if(note){note.textContent=data.message;return;}
+      }
+      if(['hit','skill'].includes(data.code)){combatHint(data.message);return;}
       if(data.code==='chat'){
         pendingChat=null;
         chatError.textContent=data.message;
@@ -8327,12 +8200,12 @@ const Multiplayer = {
     let r = this.remotes.get(id);
     if(!r){
       const col = data.color ? parseInt(data.color.slice(1), 16) : 0x6d4fa3;
-      const wizard = createWizard(col, `Lv.${data.level || 1} ${data.name || '访客'}`, false);
+      const wizard = createWizard(col, `Lv.${data.level || 1} ${data.name || '访客'}`, false,true);
       const hpBar = makeHpBarSprite();
       wizard.root.add(hpBar);
       r = { wizard, hpBar, targetPos: wizard.root.position.clone(), targetRot: data.rot || 0,
             moving:false, name:data.name || '', level:data.level || 1, phase: Math.random()*6,
-            hp: data.hp ?? 100, maxHp: data.maxHp || 100, deadSync: !!data.dead, weaponId: data.weaponId || 'cards',
+            hp: data.hp ?? 100, maxHp: data.maxHp || 100, deadSync: !!data.dead,
             classId: data.classId || 'card', barkind:'player', hurtAt:0 };
       drawHpBar(r);
       this.remotes.set(id, r);
@@ -8340,21 +8213,15 @@ const Multiplayer = {
     }
     r.targetPos.set(data.x || 0, data.y || 0, data.z || 0);
     if(data.classId) r.classId = data.classId;
-    if(!data.hatId) outfit(r.wizard,data.classId,data.gender);
     r.targetRot = data.rot || 0;
-    r.petCard = data.pet || ''; r.petDead = !!data.dead;
+    r.petCard = data.pet || ''; r.petBond=data.petBond||0; r.petDead = !!data.dead;
     r.moving = !!data.moving;
-    if(data.color) r.wizard.robeMat.color.set(data.color);
     if(data.robeId !== undefined || data.hatId !== undefined || data.wandId !== undefined)
-      applyGearVisual(r.wizard, { classId: data.classId || r.classId, robeId: data.robeId || '', hatId: data.hatId || '', wandId: data.wandId || '', robeColor: data.color });
+      applyGearVisual(r.wizard, { gender:data.gender||r.wizard.gender,classId: data.classId || r.classId, robeId: data.robeId || '', hatId: data.hatId || '', wandId: data.wandId || '', robeColor: data.color });
     if(data.hp !== undefined && data.hp !== r.hp){ if(data.hp < r.hp) r.hurtAt = performance.now(); r.hp = data.hp; if(data.maxHp) r.maxHp = data.maxHp; drawHpBar(r); }
     if(data.dead !== undefined) r.deadSync = !!data.dead;
-    if(data.weaponId && data.weaponId !== r.weaponId){
-      r.weaponId = data.weaponId;
-      const wc = new THREE.Color(WEAPONS[data.weaponId]?.color || '#b48cff');
-      r.wizard.orbMat.color.copy(wc); r.wizard.orbMat.emissive.copy(wc);
-    }
-    if(data.vuln !== undefined) r.wizard.robeMat.emissive.setHex(data.vuln ? 0x771111 : 0x000000);
+    r.shielded=!!data.shielded;r.ribbon=!!data.ribbon;
+    if(data.vuln !== undefined) r.wizard.suitMat?.emissive.setHex(data.vuln ? 0x771111 : 0x000000);
     if(data.level && data.level !== r.level){
       r.level = data.level;
       r.wizard.root.remove(r.wizard.label);
@@ -8373,7 +8240,9 @@ const Multiplayer = {
     if(r){
       scene.remove(r.wizard.root);
       disposeNameSprite(r.wizard.label);
+      r.wizard.suitMat?.dispose();
       r.wizard.root.traverse(o=>{
+        if(o.userData.sharedPart)return;
         if(o.geometry) o.geometry.dispose();
         if(o.material){
           for(const m of (Array.isArray(o.material) ? o.material : [o.material])) m.dispose();
@@ -8398,8 +8267,8 @@ const Multiplayer = {
       r.wizard.body.rotation.x = THREE.MathUtils.lerp(r.wizard.body.rotation.x, r.deadSync ? -1.45 : 0, Math.min(1, dt*7));
       if(r.castUntil && nowMs < r.castUntil){
         const k = Math.sin((1 - (r.castUntil - nowMs) / 450) * Math.PI);
-        r.wizard.arm.rotation.x = -1.25 * k; r.wizard.arm.rotation.z = -0.5;
-      } else r.wizard.arm.rotation.x = 0;
+        r.wizard.arm.rotation.x = -.91*k;r.wizard.grip.rotation.x=1.56*k;
+      } else { r.wizard.arm.rotation.x=0;r.wizard.grip.rotation.x=0; }
       if(r.hpBar) r.hpBar.visible = !r.deadSync && (r.hp < r.maxHp || nowMs < (r.hurtAt || 0) + 4000);
     }
   },
@@ -8485,7 +8354,7 @@ import('/club.js').then(({setup})=>{
   }});
 }).catch(()=>showToast('社交模块加载失败，请刷新页面'));
 window.MagicWorld = {
-  Multiplayer, createWizard, burst, scene, camera, player, castSpell, equipWeapon, usePotion, setShopOpen, setCameraZoom,
+  Multiplayer, createWizard, burst, scene, camera, player, castSpell, usePotion, setShopOpen, setCameraZoom,
   get camDist(){ return camDist; },
   get worldZoom(){ return worldZoom; },
   get firing(){ return firing; },
@@ -8505,7 +8374,7 @@ window.MagicWorld = {
     clear(){ softTarget = null; hideTargetFrame(); },
   },
   Aim: {
-    auto(){ const t=autoAimTarget(30,60); return t ? { type:t.type, id:t.id, x:+t.x.toFixed(2), z:+t.z.toFixed(2), d:+t.d.toFixed(2) } : null; },
+    auto(){ const t=autoAimTarget(); return t ? { type:t.type, id:t.id, x:+t.x.toFixed(2), z:+t.z.toFixed(2), d:+t.d.toFixed(2) } : null; },
     npcs(){ return [...npcViews].filter(([,n])=>n.hostile&&n.hp>0).map(([id,n])=>({ id, name:n.name, x:+n.x.toFixed(2), z:+n.z.toFixed(2), hp:n.hp })); },
   },
   get camYaw(){ return camYaw; },
