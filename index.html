@@ -901,7 +901,7 @@
   </div>
   <details id="skillGuide"><summary>普攻与职业技能</summary><div id="skillInfo"></div></details>
   <label>镜头距离 <input id="zoom" type="range" min="6" max="22" step="0.1" value="14"></label>
-  <label>画质 <select id="quality"><option value="low">流畅</option><option value="balanced">均衡</option><option value="high">精细</option></select></label>
+  <label>画质 <select id="quality"><option value="balanced">均衡</option><option value="high">精细</option></select></label>
   <label>拖动画面瞄准 · F 普攻 · 1–4 职业技能 · 回车聊天</label>
   <label>以喷泉为中心：12 点魔术城堡，城堡右侧有停车场；6 点培根魔术；9 点胖虎四十大寿庆典。</label>
   <div id="recoveryInfo" class="hidden"></div>
@@ -1063,11 +1063,10 @@ const app = document.getElementById('app');
 const mobilePointer=matchMedia('(pointer:coarse)');
 const phoneLike=mobilePointer.matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 const qualitySelect=document.getElementById('quality');
-const defaultQuality=phoneLike?'low':'balanced';
+const defaultQuality='balanced';
 try{qualitySelect.value=localStorage.getItem('mw-quality')||defaultQuality;}catch{}
 if(!qualitySelect.value)qualitySelect.value=defaultQuality;
 const qualityLevels={
-  low:{pixels:600000,ratio:1,shadows:false,particles:.35},
   balanced:{pixels:1800000,ratio:1.75,shadows:true,particles:1},
   high:{pixels:3600000,ratio:2.75,shadows:true,particles:1.25},
 };
@@ -1080,12 +1079,13 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.28;
 app.appendChild(renderer.domElement);
+window.__mwRenderer=renderer; // 性能验收探针（只读 draw calls/三角数）
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x241547);
 scene.fog = new THREE.Fog(0x594579, 85, 330);
 
-const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.1, 600);
+const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.1, qualitySelect.value==='high'?420:300);
 
 /* ---------- 工具 ---------- */
 function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
@@ -7949,6 +7949,7 @@ function updateNpcs(t,dt){
   for(const n of npcViews.values()){
     if(!n.wizard.root.visible) continue;
     const d=Math.hypot(p.x-n.x,p.z-n.z);
+    if(n.wizard.body) n.wizard.body.visible=d<=60; // 60m 外停画模型本体，数据与根可见性不变
     n.wizard.root.position.lerp(n.pos,Math.min(1,dt*10));
     const yaw=n.hostile||n.windup||n.moving?n.angle:d<10?Math.atan2(p.x-n.x,p.z-n.z):0;
     n.wizard.root.rotation.y=angleLerp(n.wizard.root.rotation.y,yaw,Math.min(1,dt*8));
@@ -8641,8 +8642,9 @@ const Multiplayer = {
   tick(dt, pos, rot, moving){
     this._lastPos = { x:pos.x, y:pos.y, z:pos.z, rot, moving: !!moving,hall:inHall,driving };
     const t = performance.now()/1000, nowMs = performance.now();
-    for(const [, r] of this.remotes){
+    for(const [rid, r] of this.remotes){
       r.wizard.root.position.lerp(r.targetPos, Math.min(1, dt*10));
+      { const rd=Math.hypot(pos.x-r.wizard.root.position.x,pos.z-r.wizard.root.position.z), show=rd<=60; if(r.wizard.body)r.wizard.body.visible=show; const pv=petViews.get(rid); if(pv)pv.root.visible=show; }
       r.wizard.root.rotation.y = angleLerp(r.wizard.root.rotation.y, r.targetRot, Math.min(1, dt*10));
       r.wizard.body.position.y = r.moving ? Math.abs(Math.sin(t*9 + r.phase))*0.12 : Math.sin(t*2 + r.phase)*0.03;
       const stride=r.moving?Math.sin(t*9+r.phase):0;
@@ -8804,7 +8806,7 @@ function animate(now){
   if(document.hidden) return;              // 切到后台不再空转渲染
   now = now === undefined ? performance.now() : now;
   // 高刷屏也封顶 60 帧；手机流畅档封顶 30 帧，少一半发热
-  const minFrameMs=(phoneLike&&quality===qualityLevels.low)?31:14;
+  const minFrameMs=14;
   if(now-lastRenderAt<minFrameMs) return;
   lastRenderAt=now;
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -8851,11 +8853,43 @@ qualitySelect.addEventListener('change',()=>{
   scene.traverse(o=>{ if(o.material){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true); } });
   fireflies.geometry.setDrawRange(0,Math.round(420*quality.particles));
   try{localStorage.setItem('mw-quality',qualitySelect.value);}catch{}
+  camera.far=qualitySelect.value==='high'?420:300; camera.updateProjectionMatrix();
   applyViewport();
 });
 fireflies.geometry.setDrawRange(0,Math.round(420*quality.particles));
 camera.position.set(0, 6, 26);
 applyViewport();
+/* ---------- 远景分块剔除：顶层分块按距离显隐（纯视觉，碰撞/交互走数据坐标不受影响） ---------- */
+const cullChunks=[];
+function updateCulling(){
+  if(inHall)return;
+  const px=player.root.position.x, pz=player.root.position.z;
+  for(const c of cullChunks){
+    const d=Math.hypot(px-c.x,pz-c.z)-c.rad;
+    const show=c.vis? d<c.far+15 : d<c.far;
+    if(show!==c.vis){ c.vis=show; c.obj.visible=show; }
+  }
+}
+setTimeout(()=>{
+  const carRoots=new Set([...carViews.values()].map(v=>v.car).filter(Boolean));
+  const roots=[];
+  for(const c of scene.children){
+    if(c.isLight||c===moonLight||c===moonLight.target||c===player.root||c===hall.room||c===theater.room) continue;
+    if(c.isGroup&&c.children.length>20) roots.push(...c.children); else roots.push(c);
+  }
+  const _box=new THREE.Box3(), _sph=new THREE.Sphere();
+  for(const r of roots){
+    if(!r.isObject3D||r.isSprite||r.isLight||carRoots.has(r)) continue;
+    _box.setFromObject(r);
+    if(_box.isEmpty()) continue;
+    _box.getBoundingSphere(_sph);
+    if(_sph.radius>45) continue;
+    cullChunks.push({obj:r,x:_sph.center.x,z:_sph.center.z,rad:_sph.radius,far:_sph.radius>=6?260:150,vis:true});
+  }
+  updateCulling();
+  setInterval(updateCulling,300);
+},0);
+
 requestAnimationFrame(animate);
 
 const landscapeViewport=matchMedia('(orientation: landscape)');
