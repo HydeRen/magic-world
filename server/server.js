@@ -3894,6 +3894,7 @@ const STATIC_FILES = {
   '/art.js': 'art.js',
   '/bacon-magic.png': 'bacon-magic.png',
   '/bicycle-logo.png': 'media/bicycle-logo.png',
+  '/dream-logo.png': 'media/dream-logo.png',
   '/walking-coin.jpg': 'media/coins/walking-liberty-obverse.jpg',
   '/morgan-coin.jpg': 'media/coins/morgan-obverse.jpg',
   '/dream-video.mp4': 'media/dream-force.mp4',

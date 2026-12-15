@@ -1400,54 +1400,10 @@ function outletClockTexture(){
   g.fillStyle='#2f2d29'; g.beginPath(); g.arc(128,128,9,0,Math.PI*2); g.fill();
   const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t;
 }
-// 造梦工厂的方形 LOGO（1024 正方形：深色底金边 + 光环礼帽 + 星光 + 中英文名），贴到方形门头与侧招上不拉伸。
+// 造梦工厂官方方形 LOGO（原图裁切居中的 1024×1024 黑底白标），贴到方形门头与侧招上不拉伸。
 function dreamLogoTexture(){
-  const S=1024, c=document.createElement('canvas'); c.width=c.height=S;
-  const g=c.getContext('2d');
-  const bg=g.createLinearGradient(0,0,0,S);
-  bg.addColorStop(0,'#151020'); bg.addColorStop(1,'#08070c');
-  g.fillStyle=bg; g.fillRect(0,0,S,S);
-  g.strokeStyle='#d9ab4f'; g.lineWidth=18; g.strokeRect(30,30,S-60,S-60);
-  g.strokeStyle='rgba(217,171,79,.45)'; g.lineWidth=4; g.strokeRect(62,62,S-124,S-124);
-  // 光环
-  g.strokeStyle='#ffd98a'; g.lineWidth=12;
-  g.beginPath(); g.arc(512,430,265,0,Math.PI*2); g.stroke();
-  // 四角星
-  function spark(cx,cy,r,color){
-    g.fillStyle=color; g.beginPath();
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4, rr=i%2?r*.32:r;
-      const x=cx+Math.sin(a)*rr, y=cy-Math.cos(a)*rr;
-      i?g.lineTo(x,y):g.moveTo(x,y);
-    }
-    g.closePath(); g.fill();
-  }
-  spark(512,262,40,'#ffe6b0');
-  spark(326,316,20,'#9ff2ff'); spark(698,316,20,'#9ff2ff');
-  spark(512,166,15,'#ffd98a'); spark(512,694,15,'#ffd98a');
-  // 礼帽：帽冠 + 帽带 + 帽檐
-  const ivory='#fff7e6';
-  g.fillStyle=ivory;
-  g.beginPath();
-  g.moveTo(384,352); g.quadraticCurveTo(512,312,640,352);
-  g.lineTo(672,552); g.lineTo(352,552); g.closePath(); g.fill();
-  g.fillStyle='#d9ab4f';
-  g.beginPath(); g.moveTo(378,478); g.lineTo(646,478); g.lineTo(658,530); g.lineTo(366,530); g.closePath(); g.fill();
-  g.fillStyle=ivory;
-  g.beginPath(); g.ellipse(512,566,228,46,0,0,Math.PI*2); g.fill();
-  g.fillStyle='#d9ab4f';
-  g.beginPath(); g.ellipse(512,552,180,22,0,0,Math.PI*2); g.fill();
-  // 帽带上的小星
-  spark(512,504,22,'#fff7e6');
-  // 中英文品牌名
-  g.textAlign='center'; g.textBaseline='middle';
-  g.fillStyle='#ffe6b0';
-  g.font='900 112px "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif';
-  g.fillText('造梦工厂',512,812);
-  g.fillStyle='#9ff2ff';
-  g.font='italic bold 58px Georgia,"Times New Roman",serif';
-  g.fillText('DREAM FACTORY',512,916);
-  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=4;
+  const t=new THREE.TextureLoader().load('/dream-logo.png');
+  t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=4;
   return t;
 }
 // 美式医院专用纹理：招牌（红十字徽章 + 两行英文名自适应宽度）、星条旗、停机坪、救护车道字样
