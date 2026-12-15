@@ -1013,6 +1013,96 @@ export function makeCar(kind='audi', opts={}){
   car.position.set(40,0,-66);
   return {car,wheels};
 }
+export function makeAmbulance(){
+  const car=new T.Group(),wheels=[];
+  const white=new T.MeshStandardMaterial({color:0xf2f4f7,roughness:.36,metalness:.18});
+  const red=new T.MeshStandardMaterial({color:0xc22430,roughness:.45,metalness:.15});
+  const black=new T.MeshLambertMaterial({color:0x1b1a24});
+  const glass=new T.MeshStandardMaterial({color:0x22344a,roughness:.15,metalness:.25});
+  const chrome=new T.MeshStandardMaterial({color:0xc8ccd4,metalness:.7,roughness:.3});
+  const yellow=new T.MeshStandardMaterial({color:0xffd23f,emissive:0x4a3500,emissiveIntensity:.5,roughness:.4});
+  const lightBlue=new T.MeshBasicMaterial({color:0x3a7dff,toneMapped:false});
+  const lightRed=new T.MeshBasicMaterial({color:0xff3a3a,toneMapped:false});
+  const head=new T.MeshStandardMaterial({color:0xfff6dd,emissive:0xffe9b0,emissiveIntensity:.65,roughness:.2});
+  const crossTex=paint(128,128,c=>{
+    c.fillStyle='#ffffff'; c.fillRect(0,0,128,128);
+    c.fillStyle='#c22430'; c.fillRect(50,14,28,100); c.fillRect(14,50,100,28);
+  });
+  const sideTex=paint(512,128,c=>{
+    c.fillStyle='#c22430'; c.fillRect(0,34,512,16);
+    c.fillStyle='#ffffff'; c.fillRect(0,84,512,8);
+    c.fillStyle='#c22430'; c.fillRect(34,42,44,44); c.fillRect(48,28,16,72); c.fillRect(20,54,72,16);
+    c.fillStyle='#ffffff'; c.fillRect(42,46,28,30); c.fillRect(51,35,10,52); c.fillRect(29,58,54,10);
+    c.fillStyle='#c22430'; c.font='bold 58px system-ui, sans-serif'; c.textAlign='left'; c.textBaseline='middle';
+    c.fillText('AMBULANCE',112,56);
+  });
+  const plateTex=paint(256,64,c=>{
+    c.fillStyle='#f6f7f8'; c.fillRect(0,0,256,64);
+    c.strokeStyle='#1d2f52'; c.lineWidth=4; c.strokeRect(3,3,250,58);
+    c.fillStyle='#1d2f52'; c.font='bold 34px system-ui, sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+    c.fillText('AMBULANCE',128,34);
+  });
+  function part(parent,geo,mat,x,y,z){
+    const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m;
+  }
+  const box=(mat,x,y,z,w,h,d,parent=car)=>part(parent,new T.BoxGeometry(w,h,d),mat,x,y,z);
+  // 底盘与后厢（方厢式）
+  box(black,0,.42,.2,1.9,.16,4.5);
+  box(white,0,1.52,.62,2.05,1.92,3.1);
+  box(red,0,1.0,.62,2.07,.32,3.1);
+  box(white,0,2.47,.62,2.0,.1,2.8);
+  // 驾驶室与车头
+  box(white,0,1.28,-1.62,1.9,1.36,1.5);
+  box(white,0,.88,-2.55,1.84,.78,.9);
+  box(red,0,.86,-3.0,1.86,.28,.08);
+  box(black,0,.5,-2.9,1.8,.16,.16);
+  // 挡风玻璃、侧窗、后视镜
+  const ws=box(glass,0,1.57,-2.385,1.6,.64,.05); ws.rotation.x=-.16;
+  for(const s of [-1,1]){
+    box(glass,s*.965,1.58,-1.78,.04,.56,.78);
+    box(black,s*1.05,1.48,-2.28,.16,.06,.14);
+    box(white,s*.98,1.06,-1.6,.04,.06,.22);
+  }
+  // 侧面色条 + AMBULANCE + 红十字（透明贴片）
+  for(const s of [-1,1]){
+    const plane=new T.Mesh(new T.PlaneGeometry(2.86,.72),new T.MeshBasicMaterial({map:sideTex,transparent:true,toneMapped:false}));
+    plane.rotation.y=s>0?Math.PI/2:-Math.PI/2;
+    plane.position.set(s*1.035,1.58,.62); car.add(plane);
+  }
+  // 车尾双开门缝、尾窗、红十字
+  box(black,0,1.5,2.185,.05,1.72,.04);
+  box(glass,0,1.82,2.17,1.5,.5,.04);
+  const rearCross=new T.Mesh(new T.PlaneGeometry(.78,.78),new T.MeshBasicMaterial({map:crossTex,toneMapped:false}));
+  rearCross.position.set(-.52,1.15,2.19); car.add(rearCross);
+  const rearCross2=rearCross.clone(); rearCross2.position.x=.52; car.add(rearCross2);
+  // 车灯与保险杠
+  for(const s of [-1,1]){
+    box(head,s*.68,.92,-3.005,.36,.18,.04);
+    box(yellow,s*.86,.72,-3.005,.14,.12,.04);
+    box(lightRed,s*.8,1.25,2.2,.42,.2,.04);
+  }
+  box(red,0,1.05,2.2,1.86,.12,.06);
+  // 车顶红蓝警灯排（驾驶室顶）
+  box(black,0,2.01,-1.58,1.58,.12,.36);
+  box(lightBlue,-.45,2.1,-1.58,.62,.16,.3);
+  box(lightRed,.45,2.1,-1.58,.62,.16,.3);
+  box(black,.0,2.1,-1.58,.08,.18,.34);
+  // 前后牌照
+  for(const [s,z] of [[-1,-3.045],[1,2.235]]){
+    const pl=new T.Mesh(new T.PlaneGeometry(.86,.22),new T.MeshBasicMaterial({map:plateTex,toneMapped:false}));
+    pl.position.set(0,.72,z); pl.rotation.y=s===1?0:Math.PI; car.add(pl);
+  }
+  // 车轮（与普通车同接口，可随行驶滚动）
+  for(const s of [-1,1]) for(const z of [-1.72,1.47]){
+    const wheel=new T.Group(); wheel.position.set(s*1.02,.5,z); car.add(wheel); wheels.push(wheel);
+    for(const [r,w,m] of [[.5,.34,black],[.29,.36,chrome],[.1,.38,black]])
+      part(wheel,new T.CylinderGeometry(r,r,w,20),m,0,0,0).rotation.z=Math.PI/2;
+    for(let i=0;i<5;i++) part(wheel,new T.BoxGeometry(.03,.66,.06),chrome,s*.19,0,0).rotation.x=i*Math.PI/5;
+  }
+  const shadow=new T.Mesh(new T.PlaneGeometry(2.5,5.1),new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false}));
+  shadow.rotation.x=-Math.PI/2; shadow.position.y=.03; car.add(shadow);
+  return {car,wheels,wheelRadius:.5};
+}
 export function makeTTS(){ return makeCar('audi'); }
 function curtain(){
   return paint(768,448,c=>{

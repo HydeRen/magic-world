@@ -997,7 +997,7 @@
 
 <script type="module">
 import * as THREE from 'three';
-import {decorate, batchScenery, robePrint, cardPrint, spellShapes, makeHall, makeCar,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature} from '/art.js';
+import {decorate, batchScenery, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature} from '/art.js';
 
 /* 入口统一：所有人只用 IP 入口（http://107.174.42.43:8000/）。
    从域名入口打开时，把本机已有的游客设备身份放到 URL 片段带过去并跳转；
@@ -1703,31 +1703,7 @@ function addOutletBuilding(x, z, rotY, opt){
     // 救护车道地面字样
     const curb=new THREE.Mesh(new THREE.PlaneGeometry(3.6,.9),new THREE.MeshBasicMaterial({map:ambulanceCurbTexture(),transparent:true,toneMapped:false}));
     curb.rotation.set(-Math.PI/2,0,Math.PI); curb.position.set(0,.07,-4.6); g.add(curb);
-    // 救护车（方厢式）：白车身 + 红条纹 + 红十字 + 红蓝灯排，停在急诊雨棚下
-    const amb=new THREE.Group(); amb.position.set(2.1,0,-3.1); amb.rotation.y=.22; g.add(amb);
-    const ambWhite=std(0xf4f6f8), ambRed=std(0xc22430), ambGlass=std(0x22344a);
-    add(new THREE.BoxGeometry(2.0,1.85,2.9), ambWhite, 0, 1.38, .85, amb);
-    add(new THREE.BoxGeometry(2.06,.34,2.9), ambRed, 0, 1.12, .85, amb);
-    add(new THREE.BoxGeometry(1.85,1.12,1.5), ambWhite, 0, .98, -1.55, amb);
-    add(new THREE.BoxGeometry(1.8,.5,.85), ambWhite, 0, .68, -2.6, amb);
-    add(new THREE.BoxGeometry(1.7,.68,.08), ambGlass, 0, 1.32, -2.28, amb).rotation.x=-.22;
-    for(const sx of [-1,1]){
-      add(new THREE.BoxGeometry(.06,.5,.9), ambGlass, sx*.94, 1.22, -1.55, amb);
-      const cp=new THREE.Mesh(new THREE.PlaneGeometry(.85,.85),new THREE.MeshBasicMaterial({map:crossTex,toneMapped:false}));
-      cp.rotation.y=sx>0?Math.PI/2:-Math.PI/2; cp.position.set(sx*1.04,1.62,.85); amb.add(cp);
-      add(new THREE.BoxGeometry(.24,.18,.05), std(0xffd23f), sx*.62, .78, -3.03, amb);
-    }
-    const rearCross=new THREE.Mesh(new THREE.PlaneGeometry(.95,.95),new THREE.MeshBasicMaterial({map:crossTex,toneMapped:false}));
-    rearCross.position.set(0,1.55,2.31); amb.add(rearCross);
-    add(new THREE.BoxGeometry(1.5,.16,.3), std(0x22202a), 0, 1.62, -1.55, amb);
-    const lightBarBlue=new THREE.Mesh(new THREE.BoxGeometry(.5,.15,.32),new THREE.MeshBasicMaterial({color:0x3a7dff,toneMapped:false}));
-    lightBarBlue.position.set(-.48,1.74,-1.55); amb.add(lightBarBlue);
-    const lightBarRed=new THREE.Mesh(new THREE.BoxGeometry(.5,.15,.32),new THREE.MeshBasicMaterial({color:0xff3a3a,toneMapped:false}));
-    lightBarRed.position.set(.48,1.74,-1.55); amb.add(lightBarRed);
-    for(const sx of [-1,1]) for(const sz of [-1.95,1.55]){
-      const wheel=add(new THREE.CylinderGeometry(.38,.38,.24,14), std(0x22202a), sx*.98, .38, sz, amb); wheel.rotation.z=Math.PI/2;
-      const hub=add(new THREE.CylinderGeometry(.16,.16,.26,10), std(0xd8d0c0), sx*.98, .38, sz, amb); hub.rotation.z=Math.PI/2;
-    }
+    // 救护车已改为可驾驶车辆（art.js makeAmbulance），停在雨棚下车道，不再用静态道具模型
   }else if(opt.mode==='market'){
     const cols=[0x67b35a,0xff9a3a,0xb85a2b,0xffb9d9,0xfff2f6,0x8a6a45];
     for(const wx of [-1,1]){
@@ -3005,18 +2981,20 @@ const outside=new THREE.Group();
 for(const obj of [...scene.children]) if(!obj.isLight || obj.isPointLight) outside.add(obj);
 scene.add(outside);
 const carViews=new Map();
-for(const [id,kind,name,x,z,color] of [
+for(const [id,kind,name,x,z,color,rot] of [
   ['audi-tt','audi','奥迪 TTS',40,-66],
   ['bmw320','bmw','宝马 320',47,-66],
   ['wagon','wagon','红色旅行车',33,-66],
   ['audi-tt-outlet','audi','奥迪 TTS · 奥莱',54.5,51.3,0x2f6fd0],
   ['bmw320-outlet','bmw','宝马 320 · 奥莱',61.3,51.3,0x2b2f36],
   ['wagon-outlet','wagon','旅行车 · 奥莱',71.5,66.9,0xe8e2d2],
+  ['ambulance','ambulance','救护车',41,66.5,null,Math.PI/2],
 ]){
-  const view=makeCar(kind, color?{color}:undefined);
+  const view=kind==='ambulance'?makeAmbulance():makeCar(kind, color?{color}:undefined);
   view.car.position.set(x,0,z);
+  view.car.rotation.y=rot||0;
   outside.add(view.car);
-  carViews.set(id,{...view,state:{id,name,x,z,rot:0,driver:null}});
+  carViews.set(id,{...view,state:{id,name,x,z,rot:rot||0,driver:null}});
 }
 const parkingLabel=makeNameSprite('P · 停车场');
 parkingLabel.position.set(40,4,-61);parkingLabel.scale.set(5,1.25,1);outside.add(parkingLabel);
@@ -6851,7 +6829,7 @@ function updatePlayer(dt, t){
         v.car.rotation.y=angleLerp(v.car.rotation.y,s.rot,dt*14);
       }
       const travel=(v.car.position.x-oldX)*Math.sin(v.car.rotation.y)+(v.car.position.z-oldZ)*Math.cos(v.car.rotation.y);
-      for(const wheel of v.wheels)wheel.rotation.x+=travel/.56;
+      for(const wheel of v.wheels)wheel.rotation.x+=travel/(v.wheelRadius||.56);
     }
   }
   const nearCar=nearestCar();

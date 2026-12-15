@@ -1019,6 +1019,8 @@ const cars=[
   {id:'audi-tt-outlet',name:'奥迪 TTS · 奥莱',x:54.5,z:51.3,rot:Math.PI,driver:null,speed:0,lastMoveAt:0,lastHit:new Map()},
   {id:'bmw320-outlet',name:'宝马 320 · 奥莱',x:61.3,z:51.3,rot:Math.PI,driver:null,speed:0,lastMoveAt:0,lastHit:new Map()},
   {id:'wagon-outlet',name:'旅行车 · 奥莱',x:71.5,z:66.9,rot:0,driver:null,speed:0,lastMoveAt:0,lastHit:new Map()},
+  // 奥莱医院急诊雨棚下的救护车：可驾驶，能当车开走再停回来
+  {id:'ambulance',name:'救护车',x:41,z:66.5,rot:Math.PI/2,driver:null,speed:0,lastMoveAt:0,lastHit:new Map(),collisionLen:3.0,collisionWid:1.3},
 ];
 const car=cars[0]; // 兼容旧快照字段 car（主车 = 奥迪 TTS）
 const carById=new Map(cars.map(c=>[c.id,c]));
@@ -1060,8 +1062,8 @@ function carCollision(veh,driver,at){
     if(at<(veh.lastHit.get(key)||0))return;
     const relx=target.x-veh.x, relz=target.z-veh.z;
     const fwd=relx*fx+relz*fz, side=relx*rx+relz*rz;
-    const halfWid=1.25+(isNpc?(target===boss?2.1:target===elite?1.2:1.0):0.6);
-    if(Math.abs(fwd)>3.1||Math.abs(side)>halfWid)return;
+    const halfWid=(veh.collisionWid||1.25)+(isNpc?(target===boss?2.1:target===elite?1.2:1.0):0.6);
+    if(Math.abs(fwd)>(veh.collisionLen||3.1)||Math.abs(side)>halfWid)return;
     veh.lastHit.set(key,at+900);
     const push=isNpc?1.3:1.0;
     target.x=clamp(target.x+fx*push,-100,100);
