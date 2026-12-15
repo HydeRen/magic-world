@@ -999,6 +999,23 @@
 import * as THREE from 'three';
 import {decorate, batchScenery, robePrint, cardPrint, spellShapes, makeHall, makeCar,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature} from '/art.js';
 
+/* 入口统一：所有人只用 IP 入口（http://107.174.42.43:8000/）。
+   从域名入口打开时，把本机已有的游客设备身份放到 URL 片段带过去并跳转；
+   到 IP 入口后立刻写入本地并清掉地址栏片段，避免域名/IP 两个站点变成两套身份。 */
+{
+  const CANON_HOST='107.174.42.43:8000';
+  if(location.hostname==='40dashou.baconmagic.cn' || location.hostname==='www.40dashou.baconmagic.cn'){
+    let t=''; try{ t=localStorage.getItem('mw_device_token_v1')||''; }catch(_){}
+    location.replace(`http://${CANON_HOST}/`+(t?`#migrate=${encodeURIComponent(t)}`:''));
+  } else if(location.hash.startsWith('#migrate=')){
+    try{
+      const t=decodeURIComponent(location.hash.slice(9));
+      if(/^[A-Za-z0-9-]{8,80}$/.test(t)) localStorage.setItem('mw_device_token_v1',t);
+    }catch(_){}
+    try{ history.replaceState(null,'',location.pathname+location.search); }catch(_){}
+  }
+}
+
 /* ============================================================
    魔术世界 · 浏览器 3D 多人世界原型
    - 渲染: Three.js (WebGL, 任何现代浏览器可跑, 无需安装)
