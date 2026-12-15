@@ -840,6 +840,9 @@
     <div id="accountError"></div>
     <button id="accountBind">绑定到当前角色</button>
     <button id="accountLogin" class="secondary">登录已有账号</button>
+    <label for="recoverCode">已有角色恢复码（换手机/清浏览器后找回）</label>
+    <input type="text" id="recoverCode" maxlength="20" placeholder="例如 ABCD-EFGH-JKLM" autocomplete="off" />
+    <button id="btnRecover" class="secondary" type="button">用恢复码进入旧角色</button>
     <button id="closeAccount2" class="secondary">稍后再说</button>
   </div>
 </dialog>
@@ -947,7 +950,7 @@
   <div class="sheet panel">
     <h2>✨ 建立你的魔术师</h2>
     <p class="sub">选好就锁定啦。死亡随机掉落 10%～20% 金币，不足 10 金不掉，倒计时结束后，同一个角色会在出生点复活。等级最高 10 级，击杀和探索得经验，血量与伤害小幅成长，死亡不掉级。</p>
-    <button class="ghostBtn" id="btnCreateAccountLogin" type="button">登录已有账号（换手机不丢号）</button>
+    <button class="ghostBtn" id="btnCreateAccountSwitch" type="button">已有账号或恢复码？登录找回（换手机不丢号）</button>
     <label for="createName">名字（头顶会显示）</label>
     <input type="text" id="createName" maxlength="12" placeholder="小巫师" autocomplete="off" />
     <label>性别</label>
@@ -960,9 +963,6 @@
     <label>选择职业</label>
     <div id="classCards"></div>
     <button class="bigBtn" id="btnCreate">进入魔术世界 ✦</button>
-    <label for="recoverCode">已有角色恢复码（可选，换手机/清浏览器后找回）</label>
-    <input type="text" id="recoverCode" maxlength="20" placeholder="例如 ABCD-EFGH-JKLM" autocomplete="off" />
-    <button class="ghostBtn" id="btnRecover" type="button">用恢复码进入旧角色</button>
   </div>
 </div>
 
@@ -4529,6 +4529,7 @@ const accountDialog=document.getElementById('accountDialog');
 function openAccountDialog(){
   if(accountDialog.open||quizOpen)return;
   resetGameInput();
+  if(creationOpen) setCreationOpen(false);
   accountDialog.showModal();
 }
 async function accountPost(path,body){
@@ -4542,11 +4543,11 @@ document.getElementById('btnLogoutAccount')?.addEventListener('click',async()=>{
   try{ localStorage.removeItem('mw_account_token'); }catch{}
   location.reload();
 });
-document.getElementById('btnCreateAccountLogin')?.addEventListener('click',()=>openAccountDialog());
+document.getElementById('btnCreateAccountSwitch')?.addEventListener('click',()=>openAccountDialog());
 // 只在本次页面打开期间跳过提醒；刷新/重新登录后会再次提醒，直到绑定账号为止。
 let accountReminderDismissed=false;
 try{ sessionStorage.removeItem('mw-account-dismissed'); }catch{}
-accountDialog.addEventListener('close',()=>{ accountReminderDismissed=true; });
+accountDialog.addEventListener('close',()=>{ accountReminderDismissed=true; if(sessionStatus==='need_create') setCreationOpen(true); });
 function dismissAccountDialog(){
   accountReminderDismissed=true;
   try{ sessionStorage.removeItem('mw-account-dismissed'); }catch{}
@@ -8278,6 +8279,7 @@ const Multiplayer = {
       switchMap(data.character.room || (data.character.hall?'hall':'world'));
       applyServerCharacter(data.character, { applyPosition:true });
       setCreationOpen(false);
+      if(accountDialog.open) accountDialog.close();
       document.getElementById('deathOverlay').classList.add('hidden');
       creatingCharacter = false;
       setCreateButtonBusy(false);

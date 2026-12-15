@@ -864,6 +864,7 @@ function awardXpTo(identityId, amount) {
 const pvpXpAt = new Map(); // 防刷：同一对玩家 10 分钟内重复击杀不再给经验
 function send(ws, obj) {
   if (ws && ws.readyState === ws.OPEN) {
+    if (ws.bufferedAmount > 4194304) { try { ws.terminate(); } catch (_) {} return; }
     try { ws.send(JSON.stringify(obj)); } catch (_) {}
   }
 }
@@ -1775,7 +1776,7 @@ function hunt(n,at,visitors){
   if (at < (n.sleepUntil || 0)) { Battle.endWindup(n); n.moving = false; return; }
   const distance=p=>Math.hypot(p.x-n.x,p.z-n.z);
   const aggro=p=>p.identityId===n.target&&at<(n.aggroUntil||0);
-  const questLocal = p => !!n.questKind && !sanctuaryAt(p.x,p.z) && distance(p)<40;
+  const questLocal = p => !!n.questKind && !sanctuaryAt(p.x,p.z) && distance(p)<10; // 任务怪：只豁免索敌区域，距离与普通怪新索敌阈值一致（原来 40m 会隔空追杀）
   const valid=p=>p.hp>0 && !p.hall && !inSafeZone(p.x,p.z) && !(at<p.shieldUntil) && !(at<p.hiddenUntil) && (
     aggro(p) || questLocal(p) || (!sanctuaryAt(p.x,p.z) && (n.gate ? (Math.abs(p.x)<10&&p.z<-45) : p.z<=12) &&
       Math.hypot(p.x,p.z+58)>3.4 &&
