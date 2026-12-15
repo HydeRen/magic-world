@@ -4224,7 +4224,7 @@ function makeNameSprite(text){
   g.fillStyle = '#ffffff'; g.fillText(text || '小巫师', 256, 64);
   const tex = new THREE.CanvasTexture(c);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false }));
-  sp.scale.set(2.6, 0.65, 1); sp.position.y = 3.1;
+  sp.scale.set(3.0, 0.75, 1); sp.position.y = 3.1;
   return sp;
 }
 function makeInteractMarker(icon){
@@ -7655,7 +7655,7 @@ function updateNpcs(t,dt){
     n.wizard.arm.rotation.x=n.windup ? -1.45 : 0;
     n.ring.material.opacity=n.windup ? .48+.17*Math.sin(t*19) : 0.42;
     n.ring.visible=d<20 && (!n.hostile || !!n.windup);
-    n.wizard.label.visible=d<21;
+    n.wizard.label.visible=d<40;
     if(n.marker){
       const markerRange=(n.id==='coin-player' || n.id==='gatekeeper') ? 18 : 14;
       n.marker.visible=d<markerRange && !inHall;
@@ -8261,12 +8261,12 @@ const Multiplayer = {
     if(data.vuln !== undefined) r.wizard.suitMat?.emissive.setHex(data.vuln ? 0x771111 : 0x000000);
     if(data.level && data.level !== r.level){
       r.level = data.level;
-      r.wizard.root.remove(r.wizard.label);
+      r.wizard.root.remove(r.wizard.label); disposeNameSprite(r.wizard.label);
       r.wizard.label = makeNameSprite(`Lv.${data.level} ${r.name || '访客'}`);
       r.wizard.root.add(r.wizard.label);
     }
     if(data.name && data.name !== r.name){
-      r.wizard.root.remove(r.wizard.label);
+      r.wizard.root.remove(r.wizard.label); disposeNameSprite(r.wizard.label);
       r.wizard.label = makeNameSprite(`Lv.${r.level || 1} ${data.name}`);
       r.wizard.root.add(r.wizard.label);
       r.name = data.name;
@@ -8460,7 +8460,7 @@ function animate(now){
   renderer.render(scene, camera);
   updateBubbles();
   // 手机自适应：持续掉帧就再降一点分辨率，回到流畅再慢慢加回来
-  if(phoneLike && quality!==qualityLevels.high){
+  if(quality!==qualityLevels.high){
     perfFrames++;
     if(!perfStart) perfStart=now;
     if(now-perfStart>2500){
