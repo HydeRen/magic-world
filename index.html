@@ -3163,11 +3163,19 @@ const snackPlates=[];
   addObstacle(-74.3,3.6,1.9);
 }
 
-/* ===== 青岛角落：通缉令看板 + 啤酒箱 + 灯塔 + 海鸥（会场后边聚会点） ===== */
+/* ===== 青岛角落：通缉令看板 + 啤酒箱 + 灯塔 + 海鸥（会场西南边青岛魔术聚会点，范围扩大） ===== */
 {
+  const QX=-90, QZ=25;
   const qd=new THREE.Group(); outside.add(qd);
   const qBox=(w,h,d,mat,x,y,z,parent=qd,ry=0)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.set(x,y,z); m.rotation.y=ry; m.castShadow=m.receiveShadow=true; parent.add(m); return m; };
   const qCyl=(r1,r2,h,mat,x,y,z,parent=qd)=>{ const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,12),mat); m.position.set(x,y,z); m.castShadow=true; parent.add(m); return m; };
+  // 聚会广场：沙滩色圆地垫 + 海蓝外圈，把范围撑起来
+  const sand=new THREE.Mesh(new THREE.CircleGeometry(9,44),std(0xe6cf9f));
+  sand.rotation.x=-Math.PI/2; sand.position.set(QX,.035,QZ); sand.receiveShadow=true; qd.add(sand);
+  const seaRing=new THREE.Mesh(new THREE.RingGeometry(8.35,9.15,44),new THREE.MeshBasicMaterial({color:0x2e7f9e,transparent:true,opacity:.55,depthWrite:false}));
+  seaRing.rotation.x=-Math.PI/2; seaRing.position.set(QX,.045,QZ); qd.add(seaRing);
+  const innerRing=new THREE.Mesh(new THREE.RingGeometry(4.6,4.78,40),new THREE.MeshBasicMaterial({color:0xfff4d6,transparent:true,opacity:.5,depthWrite:false}));
+  innerRing.rotation.x=-Math.PI/2; innerRing.position.set(QX,.048,QZ); qd.add(innerRing);
   // 通缉令海报纹理
   const posterCanvas=document.createElement('canvas'); posterCanvas.width=512; posterCanvas.height=640;
   {
@@ -3183,14 +3191,14 @@ const snackPlates=[];
     g.fillText('四十大寿的你我他',256,396);
     g.font='bold 36px system-ui, sans-serif';
     g.fillText('悬赏：一场热闹的魔术聚会',256,468);
-    g.fillText('碰头：会场后边 · 啤酒管够',256,522);
+    g.fillText('碰头：会场西南边 · 啤酒管够',256,522);
     g.save(); g.translate(428,556); g.rotate(-.18);
     g.beginPath(); g.arc(0,0,52,0,Math.PI*2); g.strokeStyle='#b03a30'; g.lineWidth=6; g.stroke();
     g.fillStyle='#b03a30'; g.font='bold 44px system-ui, sans-serif'; g.fillText('缉',0,6); g.restore();
   }
   const posterTex=new THREE.CanvasTexture(posterCanvas); posterTex.colorSpace=THREE.SRGBColorSpace; posterTex.anisotropy=4;
-  // 看板：双柱 + 斜撑腿，面朝东（会场里侧）
-  const board=new THREE.Group(); board.position.set(-83.5,0,-3); board.rotation.y=-Math.PI/2; qd.add(board);
+  // 看板：双柱 + 斜撑腿，立在广场西侧，面朝东（从会场/大路过来能看到）
+  const board=new THREE.Group(); board.position.set(-99.2,0,QZ); board.rotation.y=-Math.PI/2; qd.add(board);
   qBox(1.8,2.15,.09,std(0x6d4a2b),0,1.45,0,board);
   const poster=new THREE.Mesh(new THREE.PlaneGeometry(1.55,1.95),new THREE.MeshBasicMaterial({map:posterTex,toneMapped:false}));
   poster.rotation.y=Math.PI; poster.position.set(0,1.45,-.055); board.add(poster);
@@ -3199,8 +3207,8 @@ const snackPlates=[];
     const leg=qBox(.09,1.5,.09,std(0x5d4630),sx*.72,.75,.42,board); leg.rotation.x=.5;
   }
   qBox(1.9,.12,.14,std(0x8f1f1f),0,2.58,0,board);
-  addObstacle(-83.5,-3,.8,3);
-  // 青岛啤酒箱：叠放三箱 + 瓶盖金字塔（瓶身+瓶颈+金盖）
+  addObstacle(-99.2,QZ,.8,3);
+  // 青岛啤酒箱：叠放四箱 + 瓶身/瓶颈/金盖，摆在广场西北侧
   const crateMat=std(0x1f6b3a), bottleMat=std(0x2e7d4f), capMat=std(0xd9ab4f);
   function beerCrate(x,z,ry,level){
     const g=new THREE.Group(); g.position.set(x,level,z); g.rotation.y=ry; qd.add(g);
@@ -3214,12 +3222,13 @@ const snackPlates=[];
     }
     return g;
   }
-  beerCrate(-82,-6,.15,0);
-  beerCrate(-81.85,-5.95,-.12,.4);
-  beerCrate(-82.55,-4.9,.5,0);
-  addObstacle(-82,-5.6,1.1,1.2);
+  beerCrate(-97.4,29.6,.15,0);
+  beerCrate(-97.25,29.65,-.12,.4);
+  beerCrate(-97.95,30.55,.5,0);
+  beerCrate(-96.3,30.8,-.35,0);
+  addObstacle(-97.3,30.1,1.45,1.2);
   // 小青岛灯塔（迷你模型）：红白相间塔身 + 灯室 + 红顶，站在石头底座上
-  const lh=new THREE.Group(); lh.position.set(-84.6,0,-.4); qd.add(lh);
+  const lh=new THREE.Group(); lh.position.set(-98.3,0,20.3); qd.add(lh);
   const rock=qCyl(.55,.72,.3,std(0x8a8296),0,.15,0,lh); rock.scale.z=.85;
   let ly=.28;
   for(const [r1,r2,hh,col] of [[.3,.36,.5,0xf2f0e8],[.27,.3,.45,0xc22430],[.24,.27,.45,0xf2f0e8],[.21,.24,.4,0xc22430]]){
@@ -3230,7 +3239,7 @@ const snackPlates=[];
   const lhRoof=new THREE.Mesh(new THREE.ConeGeometry(.28,.32,12),std(0x8f1f1f));
   lhRoof.position.set(0,ly+.5,0); lhRoof.castShadow=true; lh.add(lhRoof);
   qBox(.16,.3,.05,std(0x27435f),0,.45,.38,lh);
-  addObstacle(-84.6,-.4,.75,2.4);
+  addObstacle(-98.3,20.3,.75,2.4);
   // 海鸥：栖在两根短桩上
   function gull(x,y,z,ry){
     const g=new THREE.Group(); g.position.set(x,y,z); g.rotation.y=ry; qd.add(g);
@@ -3253,11 +3262,15 @@ const snackPlates=[];
     tail.position.set(0,.24,-.32); tail.rotation.x=.35; g.add(tail);
     return g;
   }
-  qCyl(.07,.09,1.15,std(0x6e4f35),-82.3,.57,-4.3);
-  gull(-82.3,1.15,-4.3,.5);
-  qCyl(.07,.09,1.35,std(0x6e4f35),-81.9,.67,-1.6);
-  gull(-81.9,1.35,-1.6,-.9);
-  addObstacle(-82.3,-4.3,.4,1.4); addObstacle(-81.9,-1.6,.4,1.6);
+  qCyl(.07,.09,1.15,std(0x6e4f35),-96.3,.57,22.1);
+  gull(-96.3,1.15,22.1,.5);
+  qCyl(.07,.09,1.35,std(0x6e4f35),-95.6,.67,27.6);
+  gull(-95.6,1.35,27.6,-.9);
+  addObstacle(-96.3,22.1,.4,1.4); addObstacle(-95.6,27.6,.4,1.6);
+  // 广场招牌
+  const qdSign=makeNameSprite('青岛魔术聚会');
+  qdSign.material.color.setHex(0xffe6b0);
+  qdSign.scale.set(4.4,1.1,1); qdSign.position.set(QX,4.0,QZ); qd.add(qdSign);
 }
 /* ===== 胖虎四十岁整合庆典：可随任务变化的派对现场 ===== */
 const PARTY_CLEAN_SPOTS_CLIENT = [[-60,7],[-68,-9],[-78,8],[-72,-12],[-58,-6],[-80,10]];
@@ -5903,7 +5916,22 @@ const smallTalk={
     ['带了什么酒？','青岛啤酒整箱的，鲍叔那边还有下酒菜。']]],
   'qd-fan3':['通缉令上写了，海边小聚，灯塔底下碰头！',[
     ['灯塔在哪儿？','就那边立着的迷你灯塔，海边小青岛的亲戚。'],
-    ['聚会要带什么？','带牌，带酒，人到齐了就是通缉令的悬赏。']]]
+    ['聚会要带什么？','带牌，带酒，人到齐了就是通缉令的悬赏。']]],
+  'qd-fan4':['海风一吹，牌就飞——这就是青岛魔术！',[
+    ['海风也能变牌？','顺着风把牌一送，准头全靠手上那一下。'],
+    ['你常来聚会吗？','寿宴完就来这边，啤酒、海鸥、牌友全齐了。']]],
+  'qd-fan5':['扎啤管够啊，变完牌过来喝一杯！',[
+    ['什么酒？','青岛啤酒，冰的。喝完别开车啊。'],
+    ['摊子摆到几点？','通缉令上的人没到齐就不收摊。']]],
+  'qd-fan6':['栈桥边上练出来的手彩，你猜这张是什么？',[
+    ['红桃 A？','哎，你怎么一猜就中……换你洗牌。'],
+    ['栈桥好玩吗？','海鸥多，牌友也多，回青岛记得来栈桥找我们。']]],
+  'qd-fan7':['打了一辈子鱼，退休就爱看魔术。',[
+    ['海上的生活和魔术像吗？','都靠眼疾手快，风浪和观众一样说变就变。'],
+    ['你最喜欢哪个节目？','空手出牌，比拉网还利索。']]],
+  'qd-fan8':['青岛魔术聚会现在开始，通缉令上的人都到齐了！',[
+    ['我能加入吗？','站进广场就算来了，先跟鲍叔碰个杯，再露一手。'],
+    ['聚会还有什么？','啤酒、灯塔、海鸥，还有一整个魔术下午茶。']]]
 };
 let nearbyFan;
 const RECOMMENDER_IDS=new Set(['cards','coin','fan','party-fan','party-mage','camp-fan','camp-f1','camp-f2','camp-healer']);
@@ -7060,7 +7088,7 @@ function setNpcs(items){
         'mall-guard-1':0x2c5545,'mall-guard-2':0x2c4a63,'camp-f1':0x2c7a5e,'camp-f2':0xb06236,'camp-healer':0x8a4a6b,
         'gate-guard-1':0x24344d,'gate-guard-2':0x46525e,gatekeeper:0x6b4a2f,'nurse-1':0xf2e8dc,'nurse-2':0xf2e8dc,'coin-player':0xb9974f,
         'market-admin':0x8a6a45,'market-farmer':0x6d8a4f,'market-flower':0xd979a8,'market-fish':0x2e7fd9,
-        'farm-herb':0x5da244,'farm-keeper':0x9a7a52,'west-shepherd':0xb06236,'west-fisher':0x5a7a8a,'north-hermit':0x8a8578,'side-usher':0x7a1f2b,'wedding-host':0x74839c,'prep-balloon':0xd979a8,'prep-sound':0x2e7fd9,'prep-cake':0xffb9d9,'prep-carpet':0xc23b6e,'prep-gifts':0xb06236,'prep-clean':0x5da244,'qd-fan1':0x8a6a45,'qd-fan2':0x2e7fd9,'qd-fan3':0x2f9e6e};
+        'farm-herb':0x5da244,'farm-keeper':0x9a7a52,'west-shepherd':0xb06236,'west-fisher':0x5a7a8a,'north-hermit':0x8a8578,'side-usher':0x7a1f2b,'wedding-host':0x74839c,'prep-balloon':0xd979a8,'prep-sound':0x2e7fd9,'prep-cake':0xffb9d9,'prep-carpet':0xc23b6e,'prep-gifts':0xb06236,'prep-clean':0x5da244,'qd-fan1':0x8a6a45,'qd-fan2':0x2e7fd9,'qd-fan3':0x2f9e6e,'qd-fan4':0xc26a2a,'qd-fan5':0xd979a8,'qd-fan6':0x36a9a0,'qd-fan7':0x8a8578,'qd-fan8':0xb06236};
       const looks={'npc-0':'keeper','npc-1':'healer','npc-2':'gate','npc-3':'card','npc-4':'escape',
         'npc-5':'raider','npc-6':'mentalist',cards:'card',coin:'mentalist',fan:'stage',
         'party-fan':'escape','party-mage':'stage','mall-guard-1':'guard','mall-guard-2':'guard',
@@ -7068,7 +7096,7 @@ function setNpcs(items){
         'gate-guard-1':'guard','gate-guard-2':'guard','nurse-1':'healer','nurse-2':'healer',gatekeeper:'gatekeeper','coin-player':'coinMaster',
         'market-veg':'vendorVeg','market-meat':'vendorMeat','market-cake':'vendorCake','market-admin':'vendorAdmin',
         'market-farmer':'farmer','market-flower':'vendorFlower','market-fish':'fisher',
-        'farm-herb':'herbalist','farm-keeper':'farmer','west-shepherd':'shepherd','west-fisher':'fisher','north-hermit':'hermit','wedding-host':'weddingHost','prep-balloon':'balloons','prep-sound':'headphones','prep-cake':'vendorCake','prep-carpet':'mentalist','prep-gifts':'farmer','prep-clean':'herbalist','qd-fan1':'card','qd-fan2':'mentalist','qd-fan3':'stage'};
+        'farm-herb':'herbalist','farm-keeper':'farmer','west-shepherd':'shepherd','west-fisher':'fisher','north-hermit':'hermit','wedding-host':'weddingHost','prep-balloon':'balloons','prep-sound':'headphones','prep-cake':'vendorCake','prep-carpet':'mentalist','prep-gifts':'farmer','prep-clean':'herbalist','qd-fan1':'card','qd-fan2':'mentalist','qd-fan3':'stage','qd-fan4':'card','qd-fan5':'vendorCake','qd-fan6':'stage','qd-fan7':'fisher','qd-fan8':'mentalist'};
       const talkable=!data.hostile&&(data.fan||data.id==='npc-0'||data.id==='npc-1'||data.id==='camp-f1'||data.id==='camp-f2'||data.id==='camp-healer');
       const isGuard=String(data.id).startsWith('mall-guard')||String(data.id).startsWith('gate-guard');
       const displayName=data.hostile?`◆ ${data.name}`:isGuard?`🛡 ${data.name}`:talkable?`💬 ${data.name}`:data.name;
@@ -7084,7 +7112,7 @@ function setNpcs(items){
       else{
         wizard=createWizard(robeColor,displayName,false);
         const outfitId=data.modelKind==='shadowBoss' ? 'shadowBoss' : data.id==='side-usher' ? 'usher' : (data.rank||looks[data.id]||(String(data.id).startsWith('party-thief')?'thief':'keeper'));
-        outfit(wizard,outfitId);
+        outfit(wizard,outfitId,data.gender);
       }
       if(!wizard.root.parent) scene.add(wizard.root);
       if(!wizard.label){
@@ -7603,6 +7631,11 @@ const PREP_NPC_LINES={
   'qd-fan1':'这张通缉令你看了吗？没看过胖虎四十大寿的，今晚都要被通缉！',
   'qd-fan2':'我是青岛来的，啤酒我带来了，就等你手里的牌了！',
   'qd-fan3':'通缉令上写了，海边小聚，灯塔底下碰头！',
+  'qd-fan4':'海风一吹，牌就飞——这就是青岛魔术！',
+  'qd-fan5':'扎啤管够啊，变完牌过来喝一杯！',
+  'qd-fan6':'栈桥边上练出来的手彩，你猜这张是什么？',
+  'qd-fan7':'打了一辈子鱼，退休就爱看魔术。',
+  'qd-fan8':'青岛魔术聚会现在开始，通缉令上的人都到齐了！',
 };
 /* 出战牌灵（3D）：跟在主人身后右 0.8 米、后 1.2 米；揭晓时抱牌鞠躬 */
 const petViews=new Map();

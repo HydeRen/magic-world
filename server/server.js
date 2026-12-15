@@ -1542,19 +1542,24 @@ for (const [id, name, x, z] of [
 // 四十大寿后台化妆镜前：婚庆主持世安备场背词，靠近就把人挡回去（台词在客户端）
 npcs.push({id:'wedding-host',name:'婚庆主持世安',hostile:false,fan:true,weddingHost:true,modelKind:'weddingHost',spots:[[-75.9,-8]],maxHp:400,radius:3.5,
   x:-75.9,z:-8,angle:-Math.PI/2,moving:false,tx:-75.9,tz:-8,windup:0,castMs:0,nextGuardAt:0});
-// 18号寿宴筹备组：六名工位NPC，靠近会说话（台词在客户端），只闲聊不打架
-for (const [id, name, x, z, angle] of [
+// 18号寿宴筹备组 + 青岛魔术聚会爱好者（靠近会说话，男男女女共 8 位，在会场西南边广场）
+for (const [id, name, x, z, angle, gender] of [
   ['prep-balloon', '气球师·阿满', -70, 11, Math.PI / 2],
   ['prep-sound', '音响师·阿凯', -81, -9.5, Math.PI / 2],
   ['prep-cake', '蛋糕师·甜甜', -68, -11, 0],
   ['prep-carpet', '铺毯·豆豆', -52, 3, -Math.PI / 2],
   ['prep-gifts', '礼物搬运·阿搬', -78.5, 8, -Math.PI / 2],
   ['prep-clean', '清洁组·花姨', -57, -10, -Math.PI / 2],
-  ['qd-fan1', '老牌友·鲍叔', -81, -4.8, -Math.PI / 2],
-  ['qd-fan2', '青岛牌友·小岚', -79.2, -3.2, -Math.PI / 2],
-  ['qd-fan3', '赶海魔术迷·阿涛', -83.5, 1.8, Math.PI / 2],
+  ['qd-fan1', '老牌友·鲍叔', -92.5, 28.2, 2.48, 'male'],
+  ['qd-fan2', '青岛牌友·小岚', -88.5, 28.8, -2.77, 'female'],
+  ['qd-fan3', '赶海魔术迷·阿涛', -84.5, 22.5, -1.14, 'male'],
+  ['qd-fan4', '海风魔术师·大勇', -93.5, 23, 1.05, 'male'],
+  ['qd-fan5', '扎啤摊主·梅姐', -94.6, 30.2, 2.42, 'female'],
+  ['qd-fan6', '栈桥牌友·阿青', -85.6, 29.6, -2.38, 'female'],
+  ['qd-fan7', '渔民魔术迷·老曲', -96, 21.5, 1.04, 'male'],
+  ['qd-fan8', '魔术聚会主持·小曼', -88.8, 21.2, -0.31, 'female'],
 ]) {
-  npcs.push({ id, name, hostile: false, fan: true, prepCrew: true, spots: [[x, z]], maxHp: 400, radius: 3.5,
+  npcs.push({ id, name, hostile: false, fan: true, prepCrew: true, gender: gender || 'male', spots: [[x, z]], maxHp: 400, radius: 3.5,
     x, z, angle, moving: false, tx: x, tz: z, windup: 0, castMs: 0, nextGuardAt: 0 });
 }
 for(const [id,name,x,z] of [['gate-guard-1','保安·猛子',-3.6,-60],['gate-guard-2','保安·小石',5.6,-59]]){
@@ -1747,10 +1752,10 @@ function refreshRaid(at){
 refreshRaid(now());
 function activeNpcs() {
   const at=now();
-  return npcs.filter(n=>n.hp>0).map(({id,name,hostile,x,y,z,hp,maxHp,radius,windup,castMs,tx,tz,angle,moving,rank,gate,fan,host,targetId,vulnerableUntil,mode,modelKind,questKind}) => {
+  return npcs.filter(n=>n.hp>0).map(({id,name,hostile,x,y,z,hp,maxHp,radius,windup,castMs,tx,tz,angle,moving,rank,gate,fan,host,targetId,vulnerableUntil,mode,modelKind,questKind,gender}) => {
     const castLeft=Math.max(0,(windup||0)-at);
     return {id,name,hostile,x,y:host?(y||0):undefined,z,hp,maxHp,radius,windup,castLeft,castMs:castLeft>0?(castMs||0):0,
-      tx,tz,angle,moving,rank,gate,fan,host,targetId,marked:vulnerableUntil>at,mode:mode||null,modelKind:modelKind||null,questKind:questKind||null,snackStock:host?ensureSnack(at):undefined};
+      tx,tz,angle,moving,rank,gate,fan,host,targetId,marked:vulnerableUntil>at,mode:mode||null,modelKind:modelKind||null,questKind:questKind||null,gender:gender||undefined,snackStock:host?ensureSnack(at):undefined};
   });
 }
 function syncNpcs() { broadcast({type:'npcList', items:activeNpcs()}); }
