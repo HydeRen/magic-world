@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
         webView.setLayoutParams(new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        webView.setLongClickListener(v -> true);
+        webView.setOnLongClickListener(v -> true);
         root.addView(webView);
 
         splash = makeSplash();
