@@ -262,6 +262,8 @@
   #interactSub{display:block;font-size:12.5px;line-height:1.3;color:#e8d9ff;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #interactKey{flex:none;min-width:36px;height:36px;padding:0 8px;display:grid;place-items:center;border-radius:11px;background:#fff2c8;color:#2a1600;font-size:15px;font-weight:1000;box-shadow:0 2px 0 #a97b1e}
   body:has(dialog[open]) #interactPrompt,body:has(.overlay:not(.hidden)) #interactPrompt,body.inHall #interactPrompt{display:none!important}
+  /* 提示卡可见时暂时收起门按钮：竖屏下两者位置重叠，提示卡就是当前可点入口 */
+  body:has(#interactPrompt:not([hidden])) #door{display:none!important}
   /* 魔兽式追踪条：小地图下方右侧，只显示当前追踪目标一行，可折叠 */
   #questTracker{position:fixed;right:var(--right);top:calc(var(--top) + 190px);z-index:7;width:min(46vw,300px);padding:8px 10px;border-radius:13px;background:linear-gradient(180deg,#241a12d9,#120c08d9);border:1px solid #d9ab4f66;color:#ffefd2;box-shadow:0 4px 14px #0008;pointer-events:none}
   #questTracker[hidden]{display:none!important}
@@ -6454,6 +6456,11 @@ bagDialog.addEventListener('close',()=>{if(!clothShop.open)clearGearPreview();})
 document.querySelectorAll('[data-bagtab]').forEach(b=>b.addEventListener('click',()=>{ clearGearPreview();bagTab=b.dataset.bagtab; renderBag(); }));
 rentBtn.onclick=()=>showToast('🏪 招商中，敬请期待——奥莱大道虚位以待！');
 inviteBtn.onclick=()=>{
+  if(combat.invite){
+    sendPosition();
+    Multiplayer.sendEvent({type:'door',enter:true,room:'hall'});
+    return;
+  }
   if((combat.letters||0)<2) showToast(`📨 还差推荐信（${combat.letters||0}/2）：去商场、营地或胖虎庆典找魔术师闲聊，问他们要推荐信`);
   else Multiplayer.sendEvent({type:'exchangeInvite'});
 };
@@ -6849,7 +6856,7 @@ function updatePlayer(dt, t){
   if(!inHall) door.textContent=nearTheaterDoor?'进入旮旯剧场':(combat.invite?'进入魔术城堡':'进入魔术城堡（需邀请函）');
   const nearGatekeeper=!inHall&&Math.hypot(p.x-2,p.z+60)<4.6;
   inviteBtn.hidden=!playing||inHall||!nearGatekeeper;
-  if(nearGatekeeper) inviteBtn.textContent=(combat.letters||0)>=2?'📨 兑换邀请函':`🎫 邀请函（推荐信 ${combat.letters||0}/2）`;
+  if(nearGatekeeper) inviteBtn.textContent=combat.invite?'🏰 进入城堡':(combat.letters||0)>=2?'📨 兑换邀请函':`🎫 邀请函（推荐信 ${combat.letters||0}/2）`;
   tableAction.classList.toggle('hidden',!playing || roomId!=='hall' || Math.hypot(p.x,p.z)>4.9);
   moonLight.position.set(p.x-24,38,p.z+18);
   moonLight.target.position.set(p.x,0,p.z);
@@ -8079,7 +8086,7 @@ function updateNpcs(t,dt){
     if(bpccNearBase&&bpccDStore<3.6) candidates.push({key:'bpcc-store',priority:84,dist:bpccDStore,icon:'🧻',title:'原料棚',sub:'领取纸和墨',action:()=>Multiplayer.sendEvent({type:'bpccTake'})});
     if(bpccNearBase&&bpccDPress<3.6) candidates.push({key:'bpcc-press',priority:86,dist:bpccDPress,icon:'🖨',title:'印刷机',sub:'印一副牌',action:()=>Multiplayer.sendEvent({type:'bpccPrint'})});
     if(bpccNearBase&&bpccDBoss<3.6) candidates.push({key:'bpcc-boss',priority:84,dist:bpccDBoss,icon:'🃏',title:'印厂厂长',sub:'BPCC · 清点卖牌',action:()=>openBpccPanel()});
-    if(nearGatekeeperPrompt) candidates.push({key:'invite',priority:90,dist:distTo(2,-60),icon:'📨',title:'守门人·陆伯',sub:(combat.letters||0)>=2?'兑换邀请函':`邀请函 · 推荐信 ${combat.letters||0}/2`,action:()=>inviteBtn.click()});
+    if(nearGatekeeperPrompt) candidates.push({key:'invite',priority:90,dist:distTo(2,-60),icon:combat.invite?'🏰':'📨',title:'守门人·陆伯',sub:combat.invite?'邀请函已备 · 进入城堡':(combat.letters||0)>=2?'兑换邀请函':`邀请函 · 推荐信 ${combat.letters||0}/2`,action:()=>inviteBtn.click()});
     addQuestPrompt(candidates);
     candidates.sort((a,b)=>b.priority-a.priority || a.dist-b.dist);
     topKey=candidates.length?candidates[0].key:'';

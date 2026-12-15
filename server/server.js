@@ -3111,6 +3111,7 @@ function handleAskLetter(session,msg){
   const npc=RECOMMENDERS.has(npcId)?npcs.find(n=>n.id===npcId):null;
   if(!npc) return reply(false,'你找的人不在这儿。');
   if(Math.hypot(p.x-npc.x,p.z-npc.z)>5) return reply(false,`请站到${npc.name}跟前再问。`);
+  if(p.invite) return reply(false,`${npc.name}：你已经有邀请函了，推荐信用不上啦，快进城堡看演出吧。`);
   p.letterFrom ||= [];
   if(p.letterFrom.includes(npcId)) return reply(false,`${npc.name}：推荐信我已经给过你啦，去找另一位魔术师吧。`);
   if((p.letterFrom||[]).length>=2) return reply(false,`${npc.name}：你已经有两封推荐信了，快去城堡门口找陆伯换邀请函。`);
