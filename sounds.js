@@ -39,7 +39,6 @@
     doubleFlip:[659,988,1318],fan:[440,587,880],pull:[784,523,330],forced:[330,660,988,1320],
     dove:[1046,880,659],bonfire:[196,293,392],snowfall:[1568,1319,1175,988],ribbon:[740,988,740],
     foretell:[880,1319,1760],summon:[247,370,494,740],hypnosis:[740,554,370],suggestion:[523,659,784,1046],
-    unbind:[587,880,1175],knot:[392,523,392],substitute:[784,988,1568],smoke:[494,370,247],
     taunt:[294,220],aforce:[330,494,660],muscle:[196,247,294],skill:[523,784],
     star:[1175,1568],heart:[784,988],mind:[494,740],moon:[880,1320],lightning:[1760,880,1976],white:[659,988],blue:[740,1109],red:[392,784],
     dodge:[988,1480],heal:[523,784,1046],critical:[1175,1760],coin:[1318,1976]
@@ -91,11 +90,11 @@
         if(key==='lightning')for(let i=0;i<3;i++)layer(i*.048,.085,7400,280,.6,true);
         layer(0,.17,560,5200,.38,true,.028);layer(.01,.13,460,1260,.092);
         layer(.025,.1,4200,2100,.16,true);break;
-      case 'fan':case 'doubleFlip':case 'knot':
+      case 'fan':case 'doubleFlip':
         for(let i=0;i<3;i++)layer(i*.052,.12,4900,950,.32,true);break;
       case 'bonfire':case 'smoke':case 'pull':
         layer(0,.54,200,1850,.46,true,.045);layer(.07,.34,940,150,.3,true);break;
-      case 'dove':case 'snowfall':case 'unbind':case 'ribbon':
+      case 'dove':case 'snowfall':case 'ribbon':
         layer(.01,.4,2900,600,.27,true,.024);break;
     }
     const notes=motifs[key]||[];

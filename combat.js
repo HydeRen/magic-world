@@ -3,16 +3,15 @@
   'use strict';
   const classes = {
     card: { id:'card', emoji:'🃏', name:'近景魔术师', hp:100, speedMul:1.10, haste:1.2, dmgMul:1, jumpV:8.2,
-      desc:'攻速 +20%，移速 +10%。普攻有 20% 概率双翻，拉近敌人后开扇，强选强化下一发普攻。' },
+      desc:'普攻 10 米，攻速 +20%，移速 +10%。普攻有 20% 概率双翻，拉近敌人后开扇，强选强化下一发普攻。' },
     stage: { id:'stage', emoji:'🎩', name:'舞台魔术师', hp:140, speedMul:.95, haste:1, dmgMul:1.1, jumpV:10.6,
-      desc:'射牌普攻，伤害 +10%。出鸽打单体，吞火持续灼烧，雪花纸群攻，彩带削弱目标。' },
+      desc:'射牌普攻 15 米，伤害 +10%。出鸽打单体，吞火持续灼烧，雪花纸群攻，彩带削弱目标。' },
     mentalist: { id:'mentalist', emoji:'🔮', name:'心灵魔术师', hp:100, speedMul:1, haste:1, dmgMul:1, jumpV:8.2,
-      desc:'读心标记易伤，预言有 20% 概率闪避。通灵召唤灵体，催眠控制目标，受伤苏醒。暗示恢复生命。' },
-    escape: { id:'escape', emoji:'⛓️', name:'逃脱术士', hp:90, speedMul:1.05, haste:1.15, dmgMul:1, jumpV:8.2,
-      desc:'脱缚免疫减速并可加速，飞结牵制敌人，替身挡一次伤害，烟幕位移脱身。' },
+      desc:'读心普攻 15 米，标记易伤。预言必闪下一击，催眠控制 5 秒，暗示恢复生命，通灵召唤灵体。' },
   };
   // 固定普攻。cards 是与旧客户端兼容的协议 ID，外观独立于攻击属性。
-  const basic = Object.freeze({id:'cards',dmg:10,ms:650,speed:30,range:30});
+  const basic = Object.freeze({id:'cards',dmg:10,ms:650,speed:30,range:15});
+  const skillRange=30;
   // One catalogue for the shop, saved equipment, rendering and server combat.
   // Legacy *-star keys stay tier III. New tier IV star pieces use *-nova.
   const effects = {
@@ -61,18 +60,13 @@
       {id:'ribbon',name:'彩带',cd:12000,tip:'缠住目标 4 秒，使其常规伤害降低 30%'},
     ],
     mentalist: [
-      {id:'summon',name:'通灵',cd:600,tip:'召唤灵体助战，再次点击切换跟随、停止或攻击'},
-      {id:'hypnosis',name:'催眠',cd:8500,tip:'普通怪必定入睡 3 秒，玩家 70% 入睡 2 秒，首领短暂受控'},
-      {id:'foretell',name:'预言',cd:14000,tip:'常驻 20% 闪避，主动开启后 3 秒内必闪一次'},
+      {id:'foretell',name:'预言',cd:14000,tip:'必定闪避下一次伤害攻击，触发前持续有效，不叠加'},
+      {id:'hypnosis',name:'催眠',cd:8500,tip:'怪物必定入睡，玩家 70% 入睡。持续 5 秒，受伤苏醒'},
       {id:'suggestion',name:'暗示',cd:16000,tip:'自我暗示，恢复 18% 最大生命'},
-    ],
-    escape: [
-      {id:'knot',name:'飞结',cd:4000,tip:'单体 250% 技能伤害并减速 2 秒'},
-      {id:'substitute',name:'替身',cd:11500,tip:'3 秒内抵挡一次普通战斗伤害'},
-      {id:'smoke',name:'烟幕',cd:12000,tip:'向前脱身，短暂隐身并解除减速'},
-      {id:'unbind',name:'脱缚',cd:10500,tip:'常驻免疫减速，主动开启后 3 秒内移速提高 35%'},
+      {id:'summon',name:'通灵',cd:600,tip:'召唤灵体助战，再次点击切换跟随、停止或攻击'},
     ],
   };
+  const basicRange = classId => classId==='card' ? 10 : basic.range;
   const attackMs = job => Math.round(basic.ms / job.haste);
   const range = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
   function score(a,b,angle,maxDist,arc=60) {
@@ -135,6 +129,8 @@
     return p;
   }
   const petRanks=['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+  // [bond gained, seconds before the same action earns points again]
+  const petCare={pat:[2,60],bath:[4,600],play:[3,180],call:[1,120],feed:[0,0]};
   const petSteps=[0,10,25,45,70];
   function companion(id,xp=0){
     const i=petRanks.indexOf(id.slice(1)),suit=id[0],l=petSteps.filter(n=>xp>=n).length-1;
@@ -163,11 +159,11 @@
     }
     return false;
   }
-  const creditRange=basic.range+4;
-  const rules={companion,petRanks,petSteps,friendship,deathLoss,wallFraction,pushWalls,power,mitigate,creditRange,inSafeZone,sightBlocked,SIGHT_BLOCKERS,damageScale,classes,basic,gear,gearById,effects,effectFor,skills,attackMs,range,score,skillLock:300,
+  const creditRange=skillRange+4;
+  const rules={petCare,companion,petRanks,petSteps,friendship,deathLoss,wallFraction,pushWalls,power,mitigate,creditRange,inSafeZone,sightBlocked,SIGHT_BLOCKERS,damageScale,classes,basic,skillRange,gear,gearById,effects,effectFor,skills,attackMs,basicRange,range,score,skillLock:300,
     basicName:id=>({stage:'射牌',mentalist:'读心'})[id]||'普攻',
-    factors:{fan:1.9,dove:2.1,bonfire:.65,snowfall:2.1,knot:2.5,spirit:.9},
-    mark:1.12,crit:1.5,critChance:10,flipChance:20,boostFlip:50,dodgeChance:20};
+    factors:{fan:1.9,dove:2.1,bonfire:.65,snowfall:2.1,spirit:.9},
+    mark:1.12,crit:1.5,critChance:10,flipChance:20,boostFlip:50,sleepMs:5000};
   if(typeof module==='object' && module.exports) module.exports=rules;
   else globalThis.MagicCombat=rules;
 })();

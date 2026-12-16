@@ -45,7 +45,7 @@ for(const id of ['abJump','btnJump']){
 }
 const sounds=new Set();
 for(const item of Object.values(R.skills).flat())sounds.add(check(()=>sfx.skill(item.id)));
-assert.equal(sounds.size,16);
+assert.equal(sounds.size,Object.values(R.skills).flat().length);
 for(const fx of Object.keys(R.effects))check(()=>sfx.cast(fx));
 for(const id of ['hurt','hit','dodge','critical','coin','heal','taunt','aforce','muscle'])check(()=>sfx.play(id));
 const hurt=check(()=>sfx.play('hurt'));
@@ -62,4 +62,4 @@ next.controls.soundVolume.value=42;next.controls.soundVolume.events.input();
 next.sfx.play('hit');assert.equal(next.samples.length,1);
 assert.equal(setup().controls.soundVolume.value,42);
 const silent=setup(false);silent.click();silent.sfx.skill('dove');assert.equal(silent.samples.length,0);
-console.log('PASS: UI, jump, landing, footsteps, 16 skills, 9 projectiles, strikes and hurt, caching, mute, volume and audio fallback');
+console.log('PASS: UI, jump, landing, footsteps, 12 skills, 9 projectiles, strikes and hurt, caching, mute, volume and audio fallback');

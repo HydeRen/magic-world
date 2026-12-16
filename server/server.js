@@ -46,7 +46,7 @@ const SPECIAL_SKILLS = {
 };
 function parseSpecialSkills(v) {
   if (typeof v === 'string') {
-    try { v = JSON.parse(v); } catch { v = v ? [v] : []; }
+    try { v = JSON.parse(v); } catch { v = v.split(',').map(id=>id.trim()); }
   }
   const arr = Array.isArray(v) ? v : [];
   return [...new Set(arr.filter(id => own(SPECIAL_SKILLS, id)))];
@@ -58,13 +58,14 @@ const PET_RANKS=Rules.petRanks;
 const PET_IDS = PET_SUITS.flatMap(s => PET_RANKS.map(r => s[0] + r));
 const PET_STEPS=Rules.petSteps;
 const PET_DROP_RATE = { rabbit: .15, dove: .2, box: .3, usher: .5 };
-function freshPets() { return { pets: {}, active: '', mode:'passive', vsPlayers:false, food: 0, boxes: 0, shards: 0, low: 0, red: 0, dry: 0, first: false, boss: false, assisted: false, revision: 0 }; }
+function freshPets() { return { pets: {}, active: '', mode:'passive', vsPlayers:false, food: 0, candyDry: 0, boxes: 0, shards: 0, low: 0, red: 0, dry: 0, first: false, boss: false, assisted: false, revision: 0 }; }
 function normalizePets(v) {
   let raw = v;
   if (typeof raw === 'string') { try { raw = JSON.parse(raw || '{}'); } catch { raw = {}; } }
   const st = { ...freshPets(), ...(raw && typeof raw === 'object' ? raw : {}) };
   st.mode=Companions.modes.includes(st.mode)?st.mode:'passive';
   st.vsPlayers=st.vsPlayers===true;
+  st.candyDry=clamp(Math.floor(Number(st.candyDry)||0),0,Companions.candyLimit-1);
   st.pets = {};
   for (const id of PET_IDS) {
     const e = raw?.pets?.[id];
@@ -100,17 +101,19 @@ function petGive(st, id) {
   p.n++; st.pets[id] = p;
 }
 function petDropApply(st, mob) {
+  let box=false;
   if (mob === 'shadow') {
-    if (st.boss) return false;
-    st.boss = true; st.boxes++; st.food += 3; st.revision++;
-    return true;
-  }
-  if (!Object.hasOwn(PET_DROP_RATE, mob)) return false;
-  const ok = !st.first || st.dry >= 5 || Math.random() < PET_DROP_RATE[mob];
-  st.first = true; st.dry = ok ? 0 : st.dry + 1; st.food++;
-  if (ok) st.boxes++;
+    box=!st.boss;
+    st.boss=true;
+  } else if(Object.hasOwn(PET_DROP_RATE,mob)){
+    box=!st.first || st.dry>=5 || Math.random()<PET_DROP_RATE[mob];
+    st.first=true;
+    st.dry=box?0:st.dry+1;
+  } else return {box:false,candy:false};
+  if(box)st.boxes++;
+  const candy=Companions.rollCandy(st);
   st.revision++;
-  return ok;
+  return {box,candy};
 }
 // 肌肉装特殊技能：当前只有「大寿本寿小云朵朵」（胖虎本人）登录自动拥有，之后可给其他人授予同一技能。
 const MUSCLE_SUIT_OWNER = 'ad1ca52a-4fdc-44c6-b308-8b295bc63fc1';
@@ -689,16 +692,69 @@ function bumpQuestCount(p, lineId, amount = 1, noticeText) {
   sendQuestState(p);
   return false;
 }
+// Only trusted character records confer the witch appearance. Never use the display name.
+const bunnyOwner = (process.env.MAGIC_BUNNY_ID || '').trim();
+const bunnyCandidates=db.prepare("SELECT identity_id, special_skill FROM characters WHERE special_skill LIKE '%taunt%'");
+function resolveBunny(p) {
+  if(!p.mySpecials?.includes('taunt'))return false;
+  if(bunnyOwner)return p.identityId===bunnyOwner;
+  // Never assign the private model to several accounts if another taunt is granted.
+  const matches=bunnyCandidates.all().filter(row=>parseSpecialSkills(row.special_skill).includes('taunt'));
+  return matches.length===1 && matches[0].identity_id===p.identityId;
+}
+const FASHION_PRICE = 10000;
+const FASHIONS = new Map([
+  ['ember',''], ['tide',''], ['grove',''], ['storm',''], ['wolf',''],
+  ['sun',''], ['petal',''], ['fox',''], ['jade',''], ['pilot',''],
+  ['count','S'], ['luna','C'], ['sakura','HD'], ['ace','SHCD'],
+]);
+function fashionProgress(p, suits) {
+  return [...suits].map(suit => ({
+    suit,
+    count: PET_RANKS.filter(rank => p.pets?.pets?.[suit+rank]?.n > 0).length,
+    total: PET_RANKS.length,
+  }));
+}
+function handleFashion(session,msg) {
+  const p=session.player, id=msg.fashionId;
+  const reject=message=>sendError(session.ws,message,'fashion');
+  if(!p || p.state!=='alive' || p.hp<=0) return reject('当前状态不能操作时装。');
+  const buy=msg.type==='buyFashion';
+  if(!FASHIONS.has(id) && (buy || id!=='')) return reject('没有这套时装。');
+  const owned=p.fashionOwned||[];
+  let changes;
+  if(buy){
+    if(p.hall || !(Math.hypot(p.x-CLOTH_FRONT.x,p.z-CLOTH_FRONT.z)<=7.5))
+      return reject('请到奥莱街服饰店门口购买。');
+    if(owned.includes(id)) return reject('已拥有这套时装，无需重复购买。');
+    if(fashionProgress(p,FASHIONS.get(id)).some(item=>item.count!==item.total))
+      return reject('请先集齐指定花色的宠物卡。');
+    if(!(p.gold>=FASHION_PRICE)) return reject('金币不足，还差 '+(FASHION_PRICE-p.gold)+' 金币。');
+    changes={gold:p.gold-FASHION_PRICE,fashionOwned:[...owned,id]};
+  }else{
+    if(id && !owned.includes(id))return reject('请先购买这套时装。');
+    if((p.fashionId||'')===id)return;
+    if(now()<(p.nextFashionAt||0))return reject('刚换过时装，请稍后再试。');
+    changes={fashionId:id,nextFashionAt:now()+350};
+  }
+  // One SQLite UPSERT persists both balance and unlock. Publish only after it succeeds.
+  saveCharacter({...p,...changes});
+  Object.assign(p,changes);
+  sendCombat(p);
+  sendGearState(p);
+  send(p.ws,{type:'fashionResult',fashionId:id,purchased:buy});
+}
 function parseGearJson(json) {
   try {
     const g = JSON.parse(json || '{}');
     const owned = Array.isArray(g.owned) ? g.owned.filter(id => typeof id === 'string' && own(GEAR, id)) : [];
     const pick = (v, slot) => (own(GEAR, v) && GEAR[v].slot === slot && owned.includes(v)) ? v : '';
-    return { gearOwned: owned, robeId: pick(g.robeId, 'robe'), hatId: pick(g.hatId, 'hat'), wandId: pick(g.wandId, 'wand') };
+    const fashionOwned = Array.isArray(g.fashionOwned) ? [...new Set(g.fashionOwned.filter(id=>FASHIONS.has(id)))] : [];
+    return { fashionOwned, fashionId:fashionOwned.includes(g.fashionId)?g.fashionId:'', gearOwned: owned, robeId: pick(g.robeId, 'robe'), hatId: pick(g.hatId, 'hat'), wandId: pick(g.wandId, 'wand') };
   } catch { return { gearOwned: [], robeId: '', hatId: '', wandId: '' }; }
 }
-const BODY_TYPES = new Set(['wizard', 'doll']);
-function normalizeBody(v) { return BODY_TYPES.has(v) ? v : 'wizard'; }
+// Old characters keep their progression. Normalize retired professions on read.
+const supportedClass=id=>own(CLASSES,id)?id:'card';
 function rowToCharacter(row) {
   if (!row) return null;
   const gear = parseGearJson(row.gear_json);
@@ -708,9 +764,9 @@ function rowToCharacter(row) {
     version: row.version,
     name: row.name,
     color: row.color,
-    classId: row.class_id,
+    classId: supportedClass(row.class_id),
     hp: row.hp,
-    maxHp: derivedMaxHp({ classId: row.class_id, level: row.level || 1, robeId: gear.robeId }),
+    maxHp: derivedMaxHp({ classId: supportedClass(row.class_id), level: row.level || 1, robeId: gear.robeId }),
     level: Math.min(Math.max(row.level || 1, 1), MAX_LEVEL),
     xp: Math.min(Math.max(row.xp || 0, 0), XP_FOR_LEVEL[MAX_LEVEL]),
     discovered: (() => { try { const a = JSON.parse(row.discovered_json || '[]'); return Array.isArray(a) ? a.filter(id => LANDMARKS.some(l => l.id === id)) : []; } catch { return []; } })(),
@@ -718,6 +774,8 @@ function rowToCharacter(row) {
     robeId: gear.robeId,
     hatId: gear.hatId,
     wandId: gear.wandId,
+    fashionOwned: gear.fashionOwned || [],
+    fashionId: gear.fashionId || '',
     gold: row.gold,
     kills: row.kills,
     weaponId: row.weapon,
@@ -729,7 +787,6 @@ function rowToCharacter(row) {
     letterFrom: (() => { try { const a = JSON.parse(row.letters_json || '[]'); return Array.isArray(a) ? a.filter(id => ['cards','coin','fan','party-fan','party-mage','camp-fan','camp-f1','camp-f2','camp-healer'].includes(id)) : []; } catch { return []; } })(),
     invite: !!row.invite,
     gender: row.gender === 'female' ? 'female' : 'male',
-    body: normalizeBody(row.body),
     stunUntil: row.stun_until || 0,
     mySpecials: parseSpecialSkills(row.special_skill),
     pets: normalizePets(row.pets_json),
@@ -767,7 +824,7 @@ function characterRow(c) {
     letters_json: JSON.stringify(c.letterFrom || []),
     invite: c.invite ? 1 : 0,
     gender: c.gender === 'female' ? 'female' : 'male',
-    body: normalizeBody(c.body),
+    body: 'wizard', // Legacy database column only.
     stun_until: c.stunUntil || 0,
     special_skill: parseSpecialSkills(c.mySpecials).join(','),
     silver_json: JSON.stringify(normalizeSilver(c.silver)),
@@ -783,7 +840,7 @@ function characterRow(c) {
     level: Math.min(Math.max(c.level || 1, 1), MAX_LEVEL),
     xp: Math.min(Math.max(c.xp || 0, 0), XP_FOR_LEVEL[MAX_LEVEL]),
     discovered_json: JSON.stringify(c.discovered || []),
-    gear_json: JSON.stringify({ owned: c.gearOwned || [], robeId: c.robeId || '', hatId: c.hatId || '', wandId: c.wandId || '' }),
+    gear_json: JSON.stringify({ fashionOwned:c.fashionOwned||[], fashionId:c.fashionId||'', owned: c.gearOwned || [], robeId: c.robeId || '', hatId: c.hatId || '', wandId: c.wandId || '' }),
     updated_at: now(),
   };
 }
@@ -808,7 +865,7 @@ function publicCharacter(c) {
     wandId: c.wandId || '',
     gold: c.gold,
     kills: c.kills || 0,
-    unbindUntil:c.unbindUntil||0,
+    foretold:!!c.foretold,
     potions: c.potions || 0,
     silver: normalizeSilver(c.silver),
     quests: ensureQuests(c),
@@ -821,8 +878,8 @@ function publicCharacter(c) {
     letterFrom: [...(c.letterFrom || [])],
     invite: !!c.invite,
     gender: c.gender === 'female' ? 'female' : 'male',
-    body: normalizeBody(c.body),
     stunUntil: c.stunUntil || 0,
+    magicBunny: !!c.magicBunny, fashionId: c.fashionId || '',
     mySpecials: parseSpecialSkills(c.mySpecials),
     pets: c.pets ? normalizePets(c.pets) : freshPets(),
     bpcc: normalizeBpcc(c.bpcc),
@@ -1041,9 +1098,9 @@ function carCollision(veh,driver,at){
 // 冷却按角色保存到短期内存，刷新页面沿用原截止时间，不写入存档。
 const actionDeadlines=new Map();
 function keepDeadlines(p){
-  const {attackUntil,gcdUntil,skillCdMs,petNextAt,petEquipAt,lastCombatAt}=p;
-  const expires=Math.max(petNextAt||0,petEquipAt||0,(lastCombatAt||0)+5000,attackUntil||0,gcdUntil||0,...Object.values(skillCdMs||{}));
-  if(expires>now())actionDeadlines.set(p.identityId,{attackUntil,gcdUntil,skillCdMs,petNextAt,petEquipAt,lastCombatAt,expires});
+  const {attackUntil,gcdUntil,skillCdMs,petNextAt,petEquipAt,lastCombatAt,sleepUntil,controlResistUntil,foretold}=p;
+  const expires=Math.max(sleepUntil||0,controlResistUntil||0,foretold?now()+300000:0,petNextAt||0,petEquipAt||0,(lastCombatAt||0)+5000,attackUntil||0,gcdUntil||0,...Object.values(skillCdMs||{}));
+  if(expires>now())actionDeadlines.set(p.identityId,{sleepUntil,controlResistUntil,foretold,attackUntil,gcdUntil,skillCdMs,petNextAt,petEquipAt,lastCombatAt,expires});
   for(const [id,v] of actionDeadlines)if(v.expires<=now())actionDeadlines.delete(id);
 }
 function deactivateSession(session) {
@@ -1059,6 +1116,7 @@ function deactivateSession(session) {
 function activateCharacter(ch, session) {
   deactivateSession(session);
   const p = playerFromCharacter(ch, session);
+  p.magicBunny=resolveBunny(p);
   const timers=actionDeadlines.get(p.identityId);
   if(timers){
     const {expires,...cd}=timers;
@@ -1213,7 +1271,6 @@ function handleCreateCharacter(session, msg) {
   const classId = own(CLASSES, msg.classId) ? msg.classId : 'card';
   const color = ROBE_COLORS.includes(msg.color) ? msg.color : ROBE_COLORS[0];
   const gender = msg.gender === 'female' ? 'female' : 'male';
-  const body = normalizeBody(msg.body);
   const cls = CLASSES[classId];
   const at = now();
   const ch = {
@@ -1228,13 +1285,14 @@ function handleCreateCharacter(session, msg) {
     xp: 0,
     discovered: [],
     gearOwned: [],
+    fashionOwned: [],
+    fashionId: '',
     robeId: '',
     hatId: '',
     wandId: '',
     letterFrom: [],
     invite: false,
     gender,
-    body,
     stunUntil: 0,
     mySpecials: [],
     pets: freshPets(),
@@ -1325,9 +1383,9 @@ function legalTarget(p,t,at) {
     (t.room||'world')===(p.room||'world') && (t.hostile || (t.identityId && !inSafeZone(t.x,t.z))) &&
     !(at<t.shieldUntil) && !(at<t.hiddenUntil);
 }
-function pickSkillTarget(p,msg) {
+function pickSkillTarget(p,msg,maxRange=Rules.skillRange) {
   const at=now();
-  return Battle.choose(p,msg,[...npcs,...players.values()],Rules.basic.range,
+  return Battle.choose(p,msg,[...npcs,...players.values()],maxRange,
     t=>legalTarget(p,t,at),sightBlocked);
 }
 function combatReply(p,action,until,message='',extra={}){
@@ -1338,7 +1396,7 @@ function handleCast(session,msg) {
   if(!p || p.state!=='alive' || p.hp<=0 || p.hall || drivenCar(p)) return;
   const w=Rules.basic, cls=classOf(p);
   if(at<(p.attackUntil||0)) return combatReply(p,'basic',p.attackUntil,'普攻冷却中');
-  const pick=pickSkillTarget(p,msg);
+  const pick=pickSkillTarget(p,msg,Rules.basicRange(cls.id));
   if(!pick) return combatReply(p,'basic',0,'没有可攻击的目标 · 检查距离和遮挡');
   const target=pick.target, targetId=target.identityId || target.id;
   const profile=Battle.attackProfile(p,pick.d);
@@ -1391,10 +1449,10 @@ function killPlayer(target, attacker, weaponId = '') {
   const at = now();
   target.state = 'dead';
   target.combatEpoch=(target.combatEpoch||0)+1;
-  target.forcedBoost=false;target.substituteUntil=target.unbindUntil=target.flipUntil=target.ribbonUntil=0;
+  target.forcedBoost=false;target.foretold=false;target.flipUntil=target.ribbonUntil=0;
   target.hp = 0;
   target.deathSeq = (target.deathSeq || 0) + 1;
-  target.deadUntil = at + (target.classId === 'escape' ? 5000 : 10000);
+  target.deadUntil = at + 10000;
   target.vulnerableUntil = 0;
   target.slowUntil = 0;
   target.stunUntil = 0;
@@ -1797,12 +1855,12 @@ function hunt(n,at,visitors){
     for(const p of visitors){
       if(!valid(p) || Battle.immune(p,at) || sightBlocked(n.x,n.z,p.x,p.z) || Math.hypot(p.x-n.tx,p.z-n.tz)>n.radius) continue;
       if(!n.rank && (p.x-n.x)*Math.sin(n.angle)+(p.z-n.z)*Math.cos(n.angle)<distance(p)*.5) continue;
-      const dodged=Battle.avoids(p,at);
+      const dodged=Battle.avoids(p);
       Battle.protect(p,650,at);
       const base=n.rank==='boss'?20:n.rank==='elite'?12:8;
       const dmg=dodged?0:Companions.absorb(p,Rules.mitigate(base*(at<n.ribbonUntil ? .7 : 1),hatDef(p)),at);
       if(!dodged)Companions.note(p,n,at,true);
-      if(!dodged){p.sleepUntil=0;p.lastCombatAt=at;}
+      if(dmg>0){p.sleepUntil=0;p.lastCombatAt=at;}
       p.hp=Math.max(0,p.hp-dmg);
       send(p.ws,{type:'hit',from:n.id,name:n.name,dmg,hp:p.hp,dodged,
         sleepUntil:p.sleepUntil||0,slowUntil:p.slowUntil,vulnerableUntil:p.vulnerableUntil});
@@ -1969,7 +2027,7 @@ function tigerTick(at,visitors){
     tiger.nextAction=at+1050;
     if(target.hp<=0||dist>4.8)return;
     const dmg=target===boss?60:target===elite?45:34;
-    target.hp=Math.max(0,target.hp-dmg);
+    target.sleepUntil=0;target.hp=Math.max(0,target.hp-dmg);
     Battle.endWindup(target);
     target.nextAction=Math.max(target.nextAction||0,at+1800);
     target.goal=null;
@@ -2013,7 +2071,7 @@ function guardTick(at){
       const target=hostileInZone();
       if(!target) continue;
       const dmg=fan.guardDmg||12;
-      target.hp=Math.max(0,target.hp-dmg);
+      target.sleepUntil=0;target.hp=Math.max(0,target.hp-dmg);
       Battle.endWindup(target);
       target.nextAction=Math.max(target.nextAction||0,at+1100);
       broadcast({type:'guardStrike',from:fan.id,name:fan.name,targetId:target.id,
@@ -2223,7 +2281,7 @@ function spiritTick(at) {
     let gx = hx, gz = hz;
     if (sp.mode === 'attack') {
       const tgt = sp.targetId ? (players.get(sp.targetId) || npcs.find(n => n.id === sp.targetId)) : null;
-      if (legalTarget(owner,tgt,at) && Rules.range(owner,tgt)<=Rules.basic.range+2) { gx=tgt.x;gz=tgt.z; }
+      if (legalTarget(owner,tgt,at) && Rules.range(owner,tgt)<=Rules.skillRange+2) { gx=tgt.x;gz=tgt.z; }
       else sp.targetId=null;
     }
     const d = Math.hypot(gx - sp.x, gz - sp.z);
@@ -2384,7 +2442,7 @@ function handleLeaderboard(session) {
   if (!p || at < (session.nextLeaderboardAt || 0)) return;
   session.nextLeaderboardAt = at + 3000;
   const online = new Set(players.keys());
-  const gold = stmt.boardGold.all().map(r => ({ ...r, online: online.has(r.id) }));
+  const gold = stmt.boardGold.all().map(r => ({ ...r, classId:supportedClass(r.classId), online: online.has(r.id) }));
   const time = stmt.boardTime.all().map(r => ({ ...r, seconds: Math.round(r.seconds || 0), online: online.has(r.id) }));
   const myGold = Math.round(p.gold || 0);
   const mySeconds = Math.round(db.prepare('SELECT COALESCE(SUM(seconds),0) AS s FROM attendance WHERE player=?').get(p.identityId).s || 0);
@@ -2439,7 +2497,7 @@ function handlePetAction(session, msg) {
       }
       if (action === 'feed') {
         if (entry.xp >= 70) return fail('已满级，不扣星糖。');
-        if (!st.food) return fail('星糖不足，打怪可得。');
+        if (!st.food) return fail('星糖不足，打怪有极低概率掉落。');
         st.food--; entry.xp = Math.min(70, entry.xp + 10);
       } else if (action === 'pat') {
         if (!entry.pet) { entry.pet = true; entry.xp = Math.min(70, entry.xp + 5); }
@@ -2475,11 +2533,14 @@ function petDropForKill(npc, at, participants) {
   if (!mob) return;
   for (const p of participants) {
     p.pets = normalizePets(p.pets);
-    const granted = petDropApply(p.pets, mob);
+    const {box,candy}=petDropApply(p.pets,mob);
     saveCharacter(p); p.lastSaveAt = at;
     sendPetsState(p);
-    if (granted) {
-      send(p.ws, { type: 'notice', text: '🃏 红牌盒 +1！点右上角爪印进牌灵馆开盒。' });
+    if(box||candy){
+      const text=candy ? '🍬 星糖 +1'+(box?'　🃏 红牌盒 +1':'') : '🃏 红牌盒 +1！点右上角爪印进牌灵馆开盒。';
+      send(p.ws,{type:'notice',text});
+    }
+    if (box) {
       broadcast({ type: 'petBoxFx', ownerId: p.identityId, x: npc.x, z: npc.z }, null, p.room || 'world');
     }
   }
@@ -2552,6 +2613,11 @@ function handleSpecial(session, msg) {
     if (sk.id === 'taunt' && t.gender !== 'male') continue;
     if (Math.hypot(t.x - p.x, t.z - p.z) > sk.range) continue;
     if (at < (t.shieldUntil || 0)) continue;
+    if(sk.pct>0 && Battle.avoids(t)){
+      send(t.ws,{type:'hit',from:p.identityId,name:p.name,weaponId:sk.id,dmg:0,dodged:true,hp:t.hp,maxHp:t.maxHp});
+      sendCombat(t);
+      continue;
+    }
     t.stunUntil = Math.max(t.stunUntil || 0, at + sk.stunMs);
     t.moving = false;
     if (sk.victimLine) {
@@ -2561,6 +2627,7 @@ function handleSpecial(session, msg) {
     if (sk.pct > 0) {
       const dmg = Companions.absorb(t,Math.max(1, Math.round((t.maxHp || 100) * sk.pct)),at);
       Companions.note(t,p,at,true);
+      if(dmg>0)t.sleepUntil=0;
       t.hp = Math.max(0, t.hp - dmg);
       if (t.hp <= 0) {
         saveCharacter(t);
@@ -2596,7 +2663,7 @@ function classSkill(p,msg) {
   const event={type:'classSkill',id,from:p.identityId,name:p.name,x:p.x,z:p.z,angle,cd:def.cd};
   const damage=Math.round(skillPower(p)*(Rules.factors[id]||1));
   const fail=text=>sendError(p.ws,def.name+'：'+text,'skill');
-  const requiresTarget=['pull','knot','dove','snowfall','hypnosis','ribbon'].includes(id);
+  const requiresTarget=['pull','dove','snowfall','hypnosis','ribbon'].includes(id);
   const pick=requiresTarget?pickSkillTarget(p,msg):null;
   if(requiresTarget && !pick) return fail('没有可见的射程内目标');
   const t=pick?.target;
@@ -2606,16 +2673,14 @@ function classSkill(p,msg) {
       p.flipUntil=at+4000;
       break;
     case 'foretell':
-      p.substituteUntil=at+3000;
+      if(p.foretold)return fail('已准备好闪避下一击');
+      p.foretold=true;
+      sendCombat(p);
       break;
     case 'suggestion':
       if(p.hp>=p.maxHp)return fail('生命已满');
       event.healed=Math.min(p.maxHp-p.hp,Math.round(p.maxHp*.18));
       p.hp+=event.healed;saveCharacter(p);sendCombat(p);
-      break;
-    case 'unbind':
-      p.unbindUntil=at+3000;
-      event.speedUntil=p.unbindUntil;
       break;
     case 'ribbon':
       t.ribbonUntil=at+4000;
@@ -2658,11 +2723,8 @@ function classSkill(p,msg) {
       });
       break;
     }
-    case 'knot':
-      applyStrike(p,t,pick.npc,{weaponId:id,dmg:damage},at);
-      break;
     case 'bonfire': {
-      const max=Rules.basic.range;
+      const max=Rules.skillRange;
       const lock=msg.targetId?pickSkillTarget(p,msg):null;
       if(msg.targetId && !lock) return fail('目标超出射程或受到遮挡');
       const ax=lock?lock.target.x:isNum(msg.aimX)?msg.aimX:p.x+fx*8;
@@ -2701,8 +2763,9 @@ function classSkill(p,msg) {
       if(at<(t.controlResistUntil||0)) return fail('目标暂时免疫控制');
       event.asleep=!t.identityId || crypto.randomInt(100)<70;
       if(event.asleep){
-        t.sleepUntil=at+(bossTarget?750:t.identityId?2000:3000);
-        t.controlResistUntil=at+(bossTarget?8000:4500);
+        t.sleepUntil=at+Rules.sleepMs;
+        event.sleepUntil=t.sleepUntil;
+        t.controlResistUntil=at+(bossTarget?8000:Rules.sleepMs);
         t.moving=false;
         if(t.hostile){Battle.endWindup(t);queueNpcUpdate();}
         else {
@@ -2712,16 +2775,6 @@ function classSkill(p,msg) {
         }
       }
       break;
-    }
-    case 'substitute':p.substituteUntil=at+3000;break;
-    case 'smoke': {
-      const x=p.x+fx*5,z=p.z+fz*5;
-      p.hiddenUntil=at+1800;p.shieldUntil=Math.max(p.shieldUntil||0,p.hiddenUntil);p.slowUntil=0;
-      if(Math.hypot(x,z)<WORLD_R-.5 && !sightBlocked(p.x,p.z,x,z) &&
-         !SIGHT_BLOCKERS.some(b=>Math.hypot(x-b.x,z-b.z)<b.r+.5) && !(Math.abs(x)<=14 && z<=-59 && z>=-73)){
-        Object.assign(p,{x,z,y:0});send(p.ws,{type:'relocate',x,z});
-      }
-      sendCombat(p);break;
     }
     default:return;
   }
@@ -2790,22 +2843,22 @@ function applyStrike(attacker,target,npc,rec,at) {
     const sp = spirits.get(attacker.identityId);
     if (sp && sp.mode === 'attack' && !rec.pet) sp.targetId = target.identityId || target.id || null;
   }
-  // 预言（道士被动）：20% 概率完全闪避
-  if (Battle.avoids(target,at)) {
+  // Consume the single prediction only at impact, after invulnerability checks.
+  if (Battle.avoids(target)) {
+    sendCombat(target);
     send(target.ws, { type: 'hit', from: attacker.identityId || attacker.id || '', name: attacker.name || '', weaponId: rec.weaponId, dmg: 0, dodged: true,
       hp: Math.ceil(target.hp), maxHp: target.maxHp,
       vulnerableUntil: target.vulnerableUntil, slowUntil: target.slowUntil, sleepUntil: target.sleepUntil || 0 });
     send(attacker.ws, { type: 'strike', targetId: target.identityId || (npc && npc.id), weaponId: rec.weaponId, dmg: 0, dodged: true, hp: Math.ceil(target.hp), maxHp: target.maxHp });
     return;
   }
-  // 被打醒：催眠睡眠被任何伤害打破
-  if (at < (target.sleepUntil || 0) && rec.weaponId !== 'hypnosis') target.sleepUntil = 0;
   const basic=rec.weaponId===Rules.basic.id;
   const {crit:rolledCrit,doubleFlip,forced,dmg:rolled,vulnerable:wasVuln}=Battle.rollHit(attacker,target,rec,at,target.identityId?hatDef(target):0);
   const dmg=Companions.absorb(target,rolled,at),crit=rolledCrit||!!rec.petCrit;
   if(attacker.identityId&&!rec.pet&&rec.weaponId!=='spirit')Companions.note(attacker,target,at,false);
   if(target.identityId)Companions.note(target,attacker,at,true);
-  if(['snowfall','knot'].includes(rec.weaponId) && target.classId!=='escape') target.slowUntil=at+2000;
+  if(rec.weaponId==='snowfall') target.slowUntil=at+2000;
+  if(dmg>0)target.sleepUntil=0;
   const dealt=Math.min(target.hp,dmg);
   target.hp = Math.max(0, target.hp - dmg);
   if (attacker.identityId) attacker.lastCombatAt = at;
@@ -2848,7 +2901,6 @@ function applyStrike(attacker,target,npc,rec,at) {
       send(attacker.ws, { type: 'notice', text: '保安：城堡门口禁止斗殴！' });
     }
   }
-  if (target.classId === 'escape') target.slowUntil = 0;
 
 
   target.lastAttackerId = attacker.identityId;
@@ -2951,6 +3003,10 @@ function handleGetBpcc(session){ const p=session.player; if(p)sendBpccState(p); 
 function sendGearState(p) {
   send(p.ws, {
     type: 'gearState',
+    fashions: Array.from(FASHIONS, ([id,suits])=>({
+      id, price:FASHION_PRICE, owned:(p.fashionOwned||[]).includes(id),
+      requirements:fashionProgress(p,suits),
+    })),
     items: GEAR_LIST.map(it => ({
       ...it,
       owned: (p.gearOwned || []).includes(it.id),
@@ -3077,15 +3133,6 @@ function handleBarDrink(session){
   saveCharacter(p);
   sendCombat(p);
   send(p.ws, { type: 'notice', text: `🍺 冰镇青岛啤酒下肚，恢复 ${heal} 点生命！` });
-}
-function handleSetBody(session, msg) {
-  const p = session.player;
-  if (!p || p.state !== 'alive') return;
-  const body = normalizeBody(msg.body);
-  if (normalizeBody(p.body) === body) return;
-  p.body = body;
-  saveCharacter(p);
-  send(p.ws, { type: 'session', status: 'alive', identityId: p.identityId, character: publicCharacter(p), serverTime: now() });
 }
 function handleDoor(session,msg){
   const p=session.player;
@@ -3356,7 +3403,7 @@ function handleMessage(session, msg) {
     if(type==='ride')return ride(session.player,msg);
     if(cars.some(c=>c.driver===session.identityId)&&!['move','chat','getRecoveryCode','leaderboard'].includes(type))return;
     if(session.player?.muscleSuit&&!['move','chat','club','getRecoveryCode','special','leaderboard','getPets','petAction'].includes(type))return;
-    if(session.player?.hall && !['door','table','move','chat','getRecoveryCode','barDrink','getPets','petAction','getGear','equipGear'].includes(type)) return;
+    if(session.player?.hall && !['door','table','move','chat','getRecoveryCode','barDrink','getPets','petAction','getGear','equipGear','setFashion'].includes(type)) return;
     switch (type) {
       case 'eat':{
         const p=session.player;
@@ -3402,9 +3449,10 @@ function handleMessage(session, msg) {
         sendGearState(p);
         return;
       }
+      case 'buyFashion':
+      case 'setFashion': return handleFashion(session,msg);
       case 'buyGear': return handleGearBuy(session,msg);
       case 'equipGear': return handleGearEquip(session,msg);
-      case 'setBody': return handleSetBody(session,msg);
       case 'getTigerVideos':{
         const p=session.player;
         if(!p)return;
@@ -3490,7 +3538,7 @@ function snapshotPlayer(p, at) {
     dead: p.state === 'dead',
     ribbon:at<p.ribbonUntil,
     gender: p.gender === 'female' ? 'female' : 'male',
-    body: normalizeBody(p.body),
+    magicBunny: !!p.magicBunny, fashionId: p.fashionId || '',
     shielded: at < (p.shieldUntil || 0),
     stunned: at < (p.stunUntil || 0),
     asleep: at < (p.sleepUntil || 0),
@@ -3663,6 +3711,10 @@ const STATIC_FILES = {
   '/sounds.js': 'sounds.js',
   '/flying-card.js': 'flying-card.js',
   '/wardrobe.js': 'wardrobe.js',
+  '/magic-bunny.js': 'magic-bunny.js',
+  '/fashions.js': 'fashions.js',
+  '/fashion-ui.js': 'fashion-ui.js',
+  '/thumbs.js': 'thumbs.js',
   '/panels.css': 'panels.css',
   '/bacon-magic.png': 'bacon-magic.png',
   '/bicycle-logo.png': 'media/bicycle-logo.png',

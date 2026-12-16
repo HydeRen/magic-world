@@ -1,0 +1,66 @@
+'use strict';
+const assert=require('node:assert/strict'),DB=require('better-sqlite3');
+const {randomUUID}=require('node:crypto'),{setTimeout:wait}=require('node:timers/promises');
+const {start,stop,join,run,db}=require('./local-world.cjs');
+run(async()=>{
+  const ids=['card','stage','mentalist'].map(job=>[job,randomUUID()]);
+  await start();
+  const [old]=await Promise.all(ids.map(args=>join(...args)));
+  await stop();
+  const sql=new DB(db);
+  sql.prepare("UPDATE characters SET class_id='escape',body='doll',gold=12345,level=3 WHERE identity_id=?").run(old.id);
+  sql.prepare("UPDATE characters SET shield_until=0").run();
+  sql.close();
+  await start();
+  const [a,b,m]=await Promise.all(ids.map(args=>join(...args)));
+  assert.equal(a.id,old.id);
+  assert.equal(a.character.classId,'card');
+  assert.equal(a.character.gold,12345);
+  assert.equal(a.character.level,3);
+  assert(!('body' in a.character));
+  console.log('PASS: legacy escape/doll save becomes near magician with the same ID, level and gold');
+  a.send({type:'setBody',body:'doll'});
+  a.skill('substitute');
+  a.move(100,40);b.move(100,50.1);m.move(115.1,40);await wait(150);
+  a.cast(b.id);await a.take('action',v=>v.action==='basic'&&!v.until);
+  b.move(100,50);await wait(150);
+  a.cast(b.id);await a.take('strike',v=>v.targetId===b.id&&v.dmg>0);
+  b.move(100,55.1);await wait(150);
+  for(const [c,angle] of [[b,Math.PI],[m,-Math.PI/2]]){
+    c.cast(a.id,angle);await c.take('action',v=>v.action==='basic'&&!v.until);
+  }
+  b.move(100,55);m.move(115,40);await wait(150);
+  for(const [c,angle] of [[b,Math.PI],[m,-Math.PI/2]]){
+    c.cast(a.id,angle);await c.take('strike',v=>v.targetId===a.id&&v.dmg>0);
+  }
+  b.move(100,70);m.move(110,40);await wait(150);
+  a.skill('pull',b.id);await a.take('classSkill',v=>v.id==='pull'&&v.tz===42);
+  assert(!a.events.some(v=>v.type==='classSkill'&&v.id==='substitute'));
+  assert(!a.events.some(v=>v.type==='combat'&&v.character?.body==='doll'));
+  console.log('PASS: near 10 m, stage/mind 15 m, all rejected 0.1 m beyond, pull 30 m');
+  a.move(110,37);await wait(150);
+  m.skill('foretell');await m.take('classSkill',v=>v.id==='foretell');
+  m.ws.close();await wait(180);
+  const resumed=await join(...ids[2]);
+  assert(resumed.character.foretold);
+  await wait(3200);
+  a.cast(m.id);await resumed.take('hit',v=>v.from===a.id&&v.dodged&&v.dmg===0);
+  await wait(850);
+  a.cast(m.id);await resumed.take('hit',v=>v.from===a.id&&!v.dodged&&v.dmg>0);
+  console.log('PASS: guaranteed prediction after old timeout and no second dodge');
+  const n=resumed.npcs.find(v=>v.id==='rabbit-0');
+  resumed.move(n.x,n.z-2);await wait(120);
+  resumed.skill('hypnosis',n.id);
+  const evt=await resumed.take('classSkill',v=>v.id==='hypnosis'&&v.asleep);
+  assert.equal(evt.sleepUntil-evt.serverTime,5000);
+  const asleep=()=>a.npcs.find(t=>t.id===n.id)?.asleep;
+  await wait(4150);assert.equal(asleep(),true);
+  await wait(1350);assert.equal(asleep(),false);
+  console.log('PASS: observer sees 5 s sleep and natural wake');
+  await stop();
+  const saved=new DB(db,{readonly:true});
+  const row=saved.prepare('SELECT class_id,body FROM characters WHERE identity_id=?').get(old.id);
+  saved.close();
+  assert.deepEqual(row,{class_id:'card',body:'wizard'});
+  console.log('PASS: retired class and body normalized on save');
+});

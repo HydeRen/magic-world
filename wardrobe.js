@@ -1,5 +1,7 @@
 // Shared art for world avatars, the fitting mirror and equipped items.
 import * as T from 'three';
+import {fitFashion} from './fashions.js?v=6';
+import {fitMagicBunny} from './magic-bunny.js?v=1';
 const R=globalThis.MagicCombat;
 const slots={hat:'帽子',robe:'衣服',wand:'武器'};
 const numbers=['','I','II','III','IV'];
@@ -121,7 +123,7 @@ function headpiece(female,id){
   const face=new T.Mesh(new T.SphereGeometry(1,28,20,-Math.PI/2),
     new T.MeshStandardMaterial({map:portrait(female),roughness:.82,emissive:0x49241b,emissiveIntensity:.5}));
   face.position.set(0,1.77,.033);face.scale.set(.462,.434,.429);group.add(face);
-  const hair=({stage:0x382040,card:0x502535,mentalist:0x1c2748,escape:0x432921})[id]||0x402033;
+  const hair=({stage:0x382040,card:0x502535,mentalist:0x1c2748})[id]||0x402033;
   const lighter=tint(hair,1.65);
   // A swept fringe sits against the forehead, leaving the eyes unobstructed.
   k.ball(hair,0,1.825,-.079,.501,.449,.463);
@@ -173,7 +175,7 @@ function sleeve(cloth,gold,side){
 // A draped mantle, cut away at the front and longer at the back.
 function coat(id,cloth,gold,stone,set,female){
   const k=kit(),dark=tint(cloth,.36),light=tint(cloth,1.48),wide=female?.066:0;
-  const length=({card:.91,escape:1.02,mentalist:1.18,stage:1.24})[id]||1.15;
+  const length=({card:.91,mentalist:1.18,stage:1.24})[id]||1.15;
   const fold=(a,t)=>{
     const c=Math.cos(a),f=(1-c)*.5;
     const r=.404+(.24+wide)*t+.026*Math.cos(10*a)*t+.023*t*t;
@@ -218,10 +220,6 @@ function coat(id,cloth,gold,stone,set,female){
       m.rotation.z=-i*.37;
     }
     k.gem(0xb10f38,-.195,.993,.38,.031,.048,.012);
-  }else if(!set&&id==='escape'){
-    for(let i=0;i<6;i++){
-      k.mesh(new T.TorusGeometry(.047,.011,5,10),gold,-.343+i*.068,.764-.09*Math.sin(i*.626),.359).rotation.y=i%2?.74:0;
-    }
   }else if(id==='mentalist'){
     k.gem(stone,0,1.205,.445,.046,.099,.05);
   }
@@ -379,183 +377,6 @@ function sceptre(key,cloth,gold,stone){
   const glow=halo(stone);glow.position.y=key==='white'?1.13:tip;
   node.add(metal,glint,glow);return node;
 }
-const sk = (c, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: .84, ...o });
-
-// ---------- Q 版娃娃（doll）造型：原创粉彩大头小身娃娃，复用 performer 骨架 ----------
-const DOLL = { hair: 0xf6d2b8, hairLight: 0xffe8d8, hairDark: 0xe3b497, pink: 0xf6a6b8, pinkDark: 0xe07f98, cream: 0xfff3e6, skin: 0xffe3cc, black: 0x1f1824 };
-
-function dollFaceTexture() {
-  return surface('dollFace', c => {
-    c.fillStyle = '#ffe3cc'; c.fillRect(0, 0, 512, 256);
-    const oval = (x, y, a, b, color) => {
-      c.fillStyle = color; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, Math.PI * 2); c.fill();
-    };
-    for (const s of [-1, 1]) {
-      const x = 256 + s * 112;
-      const blush = c.createRadialGradient(x, 168, 1, x, 168, 34);
-      blush.addColorStop(0, 'rgba(255,140,150,.55)'); blush.addColorStop(1, 'rgba(255,140,150,0)');
-      oval(x, 168, 36, 22, blush);
-      const ex = 256 + s * 60;
-      oval(ex, 130, 38, 50, '#211927');
-      oval(ex + s * 2, 138, 27, 36, '#33253d');
-      oval(ex - 13, 112, 13, 17, '#ffffff');
-      oval(ex + 12, 148, 6, 7, '#fff8de');
-      c.strokeStyle = '#24171f'; c.lineWidth = 5; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(ex - 26, 76); c.quadraticCurveTo(ex, 66, ex + 26, 78); c.stroke();
-    }
-    oval(256, 164, 4, 3, '#e79a82');
-    c.strokeStyle = '#8a4a42'; c.lineWidth = 5; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(238, 186); c.quadraticCurveTo(247, 197, 256, 186); c.quadraticCurveTo(265, 197, 274, 186); c.stroke();
-  });
-}
-
-function buildDollHead() {
-  const g = new T.Group();
-  const face = new T.Mesh(new T.SphereGeometry(1, 28, 20, -Math.PI / 2), new T.MeshStandardMaterial({ map: dollFaceTexture(), roughness: .86 }));
-  face.position.set(0, 1.34, .02); face.scale.set(.50, .47, .46); face.castShadow = true; g.add(face);
-
-  const add = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rz = 0) => {
-    const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.z = rz; m.castShadow = true; g.add(m); return m;
-  };
-  const hairMat = sk(DOLL.hair), lightMat = sk(DOLL.hairLight), darkMat = sk(DOLL.hairDark), pinkMat = sk(DOLL.pink), pinkDark = sk(DOLL.pinkDark), whiteMat = sk(DOLL.cream), blackMat = sk(DOLL.black, { roughness: .6 });
-  const ball = new T.SphereGeometry(1, 12, 10);
-
-  // 后发与头顶发量
-  add(ball, hairMat, 0, 1.38, -.13, .57, .54, .50);
-  // 齐刘海 + 碎发
-  for (let j = -2; j <= 2; j++) {
-    const x = j * .165;
-    add(ball, j % 2 ? lightMat : hairMat, x, 1.67 - Math.abs(j) * .025, .335 - Math.abs(j) * .03, .16, .23, .125, -j * .08);
-  }
-  for (const s of [-1, 1]) {
-    // 侧发与长双马尾
-    add(ball, hairMat, s * .40, 1.50, .25, .125, .25, .14, s * .18);
-    add(ball, hairMat, s * .50, 1.22, -.02, .145, .34, .18, s * .05);
-    add(ball, darkMat, s * .48, .80, -.05, .13, .40, .16, s * .04);
-    add(ball, hairMat, s * .43, .44, -.02, .09, .15, .11);
-    add(ball, lightMat, s * .49, 1.34, .10, .05, .22, .05, s * .2);
-    // 双侧粉蝴蝶结
-    add(ball, pinkMat, s * .44, 1.34, .17, .105, .062, .052, s * .45);
-    add(ball, pinkMat, s * .44, 1.34, .17, .105, .062, .052, -s * .45);
-    add(ball, pinkDark, s * .44, 1.34, .20, .045, .045, .04);
-  }
-  // 头顶小猫发夹
-  const clip = new T.Group(); clip.position.set(.30, 1.66, .30); clip.rotation.set(-.12, .12, -.12); g.add(clip);
-  const cadd = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; clip.add(m); return m; };
-  cadd(ball, whiteMat, 0, 0, 0, .11, .095, .055);
-  cadd(new T.ConeGeometry(.045, .075, 4), whiteMat, -.07, .085, 0);
-  cadd(new T.ConeGeometry(.045, .075, 4), whiteMat, .07, .085, 0);
-  cadd(ball, blackMat, -.04, .005, .05, .014, .018, .012);
-  cadd(ball, blackMat, .04, .005, .05, .014, .018, .012);
-  cadd(ball, pinkMat, 0, -.02, .055, .016, .012, .01);
-  cadd(ball, pinkMat, -.095, .07, .03, .045, .028, .02);
-  cadd(ball, pinkDark, -.095, .07, .045, .02, .02, .02);
-  return g;
-}
-
-function dollStripeTexture() {
-  return surface('dollStripes', c => {
-    const cols = ['#fff3e6', '#f6a6b8'];
-    for (let i = 0; i < 8; i++) { c.fillStyle = cols[i % 2]; c.fillRect(0, i * 32, 512, 32); }
-  });
-}
-
-function buildDollSweater() {
-  const g = new T.Group();
-  const main = new T.Mesh(new T.SphereGeometry(1, 20, 16), new T.MeshStandardMaterial({ map: dollStripeTexture(), roughness: .9 }));
-  main.name = 'dollSweater'; main.position.set(0, .82, 0); main.scale.set(.27, .28, .225); main.castShadow = true; g.add(main);
-  const collar = new T.Mesh(new T.TorusGeometry(.15, .032, 8, 20), sk(DOLL.cream)); collar.rotation.x = Math.PI / 2; collar.position.set(0, 1.07, 0); collar.castShadow = true; g.add(collar);
-  const hem = new T.Mesh(new T.TorusGeometry(.225, .028, 8, 20), sk(DOLL.cream)); hem.rotation.x = Math.PI / 2; hem.position.set(0, .57, 0); hem.castShadow = true; g.add(hem);
-  return g;
-}
-
-function buildDollCat() {
-  const g = new T.Group(); g.position.set(0, .83, .205);
-  const black = sk(DOLL.black, { roughness: .65 }), white = sk(0xffffff), pink = sk(0xffb7c6);
-  const ball = new T.SphereGeometry(1, 12, 10);
-  const head = new T.Mesh(ball, black); head.scale.set(.125, .095, .052); head.castShadow = true; g.add(head);
-  for (const s of [-1, 1]) {
-    const ear = new T.Mesh(new T.ConeGeometry(.05, .085, 4), black); ear.position.set(s * .082, .085, -.005); ear.rotation.z = -s * .22; g.add(ear);
-    const eye = new T.Mesh(ball, white); eye.position.set(s * .046, .012, .05); eye.scale.set(.021, .026, .012); g.add(eye);
-    const cheek = new T.Mesh(ball, pink); cheek.position.set(s * .082, -.028, .048); cheek.scale.set(.025, .016, .01); g.add(cheek);
-  }
-  const nose = new T.Mesh(ball, pink); nose.position.set(0, -.022, .054); nose.scale.set(.018, .012, .01); g.add(nose);
-  return g;
-}
-
-function buildDollSkirt() {
-  const g = new T.Group();
-  const skirt = new T.Mesh(new T.CylinderGeometry(.20, .40, .30, 14, 1, true), sk(DOLL.pink, { flatShading: true, side: T.DoubleSide }));
-  skirt.position.y = .48; skirt.castShadow = true; g.add(skirt);
-  const band = new T.Mesh(new T.TorusGeometry(.205, .035, 8, 20), sk(DOLL.pinkDark)); band.rotation.x = Math.PI / 2; band.position.y = .635; g.add(band);
-  const frill = new T.Mesh(new T.TorusGeometry(.39, .028, 6, 24), sk(DOLL.cream)); frill.rotation.x = Math.PI / 2; frill.position.y = .34; g.add(frill);
-  return g;
-}
-
-function buildDollLeg() {
-  const g = new T.Group();
-  const sock = new T.Mesh(new T.CylinderGeometry(.075, .085, .30, 12), sk(0xfffaf2)); sock.position.y = .20; sock.castShadow = true; g.add(sock);
-  const top = new T.Mesh(new T.TorusGeometry(.08, .018, 6, 14), sk(DOLL.pink)); top.rotation.x = Math.PI / 2; top.position.y = .33; g.add(top);
-  const shoe = new T.Mesh(new T.SphereGeometry(1, 14, 10), sk(DOLL.pinkDark, { roughness: .7 })); shoe.scale.set(.105, .065, .15); shoe.position.set(0, .055, .07); shoe.castShadow = true; g.add(shoe);
-  const strap = new T.Mesh(new T.TorusGeometry(.095, .02, 6, 14), sk(DOLL.pink)); strap.rotation.x = Math.PI / 2; strap.position.set(0, .095, .04); g.add(strap);
-  return g;
-}
-
-function buildDollArm() {
-  const g = new T.Group();
-  const sleeve = new T.Mesh(new T.CylinderGeometry(.085, .10, .26, 12), sk(DOLL.pink)); sleeve.position.y = -.13; sleeve.castShadow = true; g.add(sleeve);
-  for (const y of [-.09, -.18]) {
-    const ring = new T.Mesh(new T.TorusGeometry(.092, .017, 6, 14), sk(DOLL.cream)); ring.rotation.x = Math.PI / 2; ring.position.y = y; g.add(ring);
-  }
-  const cuff = new T.Mesh(new T.TorusGeometry(.095, .025, 6, 14), sk(DOLL.cream)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -.26; g.add(cuff);
-  const hand = new T.Mesh(new T.SphereGeometry(.078, 12, 10), sk(DOLL.skin, { roughness: .75 })); hand.position.y = -.34; hand.castShadow = true; g.add(hand);
-  return g;
-}
-
-function buildDollWand() {
-  const g = new T.Group();
-  const stick = new T.Mesh(new T.CylinderGeometry(.018, .022, .50, 8), sk(DOLL.cream)); stick.position.y = .20; stick.castShadow = true; g.add(stick);
-  const star = new T.Mesh(new T.OctahedronGeometry(.095, 0), new T.MeshStandardMaterial({ color: 0xffd76a, emissive: 0xff8db0, emissiveIntensity: .8, roughness: .3 }));
-  star.position.y = .50; star.scale.set(1, 1.15, .8); g.add(star);
-  const aura = new T.Mesh(new T.SphereGeometry(.06, 8, 6), new T.MeshBasicMaterial({ color: 0xffe6f0 })); aura.name = 'dollAura'; aura.position.y = .50; g.add(aura);
-  return g;
-}
-
-function resetRigForBody(w, body) {
-  const doll = body === 'doll';
-  for (const b of w.boots) {
-    for (const c of b.children) c.visible = !doll;
-    b.position.x = (b === w.boots[1] ? 1 : -1) * (doll ? .12 : .196);
-  }
-  w.arm.position.set(doll ? .30 : .433, doll ? .92 : 1.317, doll ? .02 : .037);
-  w.offArm.position.set(doll ? -.30 : -.433, doll ? .92 : 1.317, doll ? .02 : .037);
-  w.arm.rotation.set(0, 0, doll ? .95 : .51);
-  w.offArm.rotation.set(0, 0, doll ? -.95 : -.286);
-  w.grip.position.set(doll ? -.01 : .042, doll ? -.27 : -.532, doll ? .05 : .085);
-  w.grip.rotation.set(0, 0, doll ? -.10 : -.84);
-  if (w.light) w.light.position.y = doll ? .55 : 1.05;
-  if (w.label) w.label.position.y = doll ? 2.2 : 3.1;
-}
-
-function dressDoll(w) {
-  w.robeMat.color.set(DOLL.pink);
-  const wear = (parent, k, build) => { const part = cached('doll:' + k, build); w.worn.push(part); parent.add(part); return part; };
-  wear(w.body, 'head', buildDollHead);
-  const sweater = wear(w.body, 'sweater', buildDollSweater);
-  const main = sweater.getObjectByName('dollSweater');
-  const oldSuit = w.suitMat;
-  w.suitMat = (main ? main.material : sk(DOLL.pink)).clone();
-  if (main) main.material = w.suitMat;
-  if (oldSuit && oldSuit !== w.suitMat) oldSuit.dispose();
-  wear(w.body, 'cat', buildDollCat);
-  wear(w.body, 'skirt', buildDollSkirt);
-  for (let i = 0; i < 2; i++) wear(w.boots[i], 'leg' + i, buildDollLeg);
-  wear(w.arm, 'arm1', buildDollArm);
-  wear(w.offArm, 'arm0', buildDollArm);
-  const wand = wear(w.grip, 'wand', buildDollWand);
-  w.aura = wand.getObjectByName('dollAura') || null;
-  if (w.isLocal) w.root.traverse(o => { if (o.isMesh) o.castShadow = true; });
-}
 
 export function performer(robeColor,label,isLocal){
   const root=new T.Group(),body=new T.Group(),arm=new T.Group(),offArm=new T.Group(),grip=new T.Group();
@@ -563,45 +384,48 @@ export function performer(robeColor,label,isLocal){
   const boots=[-1,1].map(s=>{
     const boot=cached('shoe',foot);boot.position.set(s*.196,0,.14);body.add(boot);return boot;
   });
+  if(label)label.position.y=3.1;
   root.add(body,label);body.add(arm,offArm);arm.add(grip);
   arm.position.set(.433,1.317,.037);offArm.position.set(-.433,1.317,.037);
   arm.rotation.z=.51;offArm.rotation.z=-.286;
   grip.position.set(.042,-.532,.085);grip.rotation.z=-.84;
-  const w={performer:true,root,body,arm,offArm,boots,grip,label,robeMat,isLocal,worn:[],bodyType:'wizard'};
+  const w={performer:true,root,body,arm,offArm,boots,grip,label,robeMat,isLocal,worn:[]};
   if(isLocal){
-    w.light=new T.PointLight(0xd5adff,2.1,5,1.8);w.light.position.y=1.19;grip.add(w.light);
+    w.light=new T.PointLight(0xd5adff,2.1,5,1.8);w.light.position.y=1.05;grip.add(w.light);
   }
   return w;
 }
 export function dress(w,g){
-  const body=g.body==='doll'?'doll':'wizard';
-  const key=[body,g.classId,g.gender,g.robeId,g.hatId,g.wandId,g.robeColor].join('|');
+  const key=[g.classId,g.gender,g.robeId,g.hatId,g.wandId,g.robeColor,g.magicBunny===true,g.fashionId||''].join('|');
   if(w.gearKey===key)return;
   w.gearKey=key;
-  w.bodyType=body;
   for(const part of w.worn)part.removeFromParent();
   w.worn=[];
-  resetRigForBody(w,body);
-  if(body==='doll'){ dressDoll(w); return; }
+  if(g.fashionId)fitMagicBunny(w,false);
+  const custom=fitFashion(w,g.fashionId||'') || fitMagicBunny(w,g.magicBunny===true);
+  w.body.visible=!custom;
   const id=g.classId||'stage',f=g.gender==='female',base=new T.Color(g.robeColor??0x6d4fa3).getHex();
   const robe=R.gearById[g.robeId],hat=R.gearById[g.hatId],wand=R.gearById[g.wandId];
   const cloth=robe?.color??base,gold=robe?.trim??amber,stone=robe?.gem??0xffaf72;
-  const style=hat?.hatStyle||({stage:'silk',card:'short',mentalist:'moon',escape:'lightning'})[id]||'short';
+  const style=hat?.hatStyle||({stage:'silk',card:'short',mentalist:'moon'})[id]||'short';
   const suitKey=[id,f,robe?.id||base].join('/');
   function wear(parent,k,build){
     const part=cached(k,build);w.worn.push(part);parent.add(part);return part;
   }
   w.robeMat.color.set(cloth);
-  wear(w.body,'face'+id+f,()=>headpiece(f,id));
-  const suit=wear(w.body,'suit'+suitKey,()=>coat(id,cloth,gold,stone,robe?.set,f));
-  // Per-avatar vulnerability tint stays independent of the shared geometry.
-  const oldSuit=w.suitMat;
-  w.suitMat=suit.material.clone();
-  suit.material=w.suitMat;
-  if(oldSuit&&oldSuit!==w.suitMat)oldSuit.dispose();
-  wear(w.body,'hat'+(hat?.id||style+base),()=>millinery(style,hat?.color??base,hat?.trim??amber,hat?.gem??0xff545c,hat?.set));
-  for(const side of [-1,1])wear(side===1?w.arm:w.offArm,'arm'+side+(robe?.id||base),()=>sleeve(cloth,gold,side));
-  const staff=wear(w.grip,'staff'+(wand?.id||'default'),()=>sceptre(wand?.fx||'white',wand?.color??velvet,wand?.trim??amber,wand?.gem??0xc293ff));
+  if(!custom){
+    wear(w.body,'face'+id+f,()=>headpiece(f,id));
+    const suit=wear(w.body,'suit'+suitKey,()=>coat(id,cloth,gold,stone,robe?.set,f));
+    // Per-avatar vulnerability tint stays independent of the shared geometry.
+    const oldSuit=w.suitMat;
+    w.suitMat=suit.material.clone();
+    suit.material=w.suitMat;
+    if(oldSuit&&oldSuit!==w.suitMat)oldSuit.dispose();
+    wear(w.body,'hat'+(hat?.id||style+base),()=>millinery(style,hat?.color??base,hat?.trim??amber,hat?.gem??0xff545c,hat?.set));
+    for(const side of [-1,1])wear(side===1?w.arm:w.offArm,'arm'+side+(robe?.id||base),()=>sleeve(cloth,gold,side));
+  }
+  const staff=wear(w.fashion?.grip||w.bunny?.grip||w.grip,'staff'+(wand?.id||'default'),()=>sceptre(wand?.fx||'white',wand?.color??velvet,wand?.trim??amber,wand?.gem??0xc293ff));
+  if(custom)staff.position.y+=.54;
   w.aura=staff.children[2];
   if(w.isLocal){
     w.light.color.set(wand?.gem??0xc293ff);
@@ -735,7 +559,7 @@ export function wardrobe({createWizard,outfit,identity,send,gold,near}){
     const user=identity();if(!user)return;
     if(where!==host){clear();where=host;slot='wand';}
     if(!items.length){last='';host.textContent='正在读取装备…';return;}
-    const sig=[selection,slot,all,angle,confirm,shop,gold(),user.classId,user.gender,user.color,near(),...items.map(i=>i.equipped?'e':i.owned?'o':'-')].join('|');
+    const sig=[selection,slot,all,angle,confirm,shop,gold(),user.classId,user.gender,user.color,user.magicBunny,user.fashionId,near(),...items.map(i=>i.equipped?'e':i.owned?'o':'-')].join('|');
     if(last===sig)return;
     last=sig;
     mount(host,shop);
@@ -746,7 +570,7 @@ export function wardrobe({createWizard,outfit,identity,send,gold,near}){
     const selected=items.find(i=>i.id===selection)||owned;
 
     const trying=selected&&(!selected.equipped||all);
-    const g={classId:user.classId,gender:user.gender,robeColor:user.color};
+    const g={fashionId:user.fashionId,magicBunny:user.magicBunny===true,classId:user.classId,gender:user.gender,robeColor:user.color};
     get('.mwSlots').innerHTML=Object.entries(slots).map(([s,name])=>{
       const on=equipped(s);
       const preview=all&&selected?.set?items.find(i=>i.set===selected.set&&i.slot===s):s===slot?selected:on;
@@ -754,6 +578,8 @@ export function wardrobe({createWizard,outfit,identity,send,gold,near}){
       return `<button type="button" data-slot="${s}" aria-pressed="${slot===s}" title="${on?.name||'未装备'}" aria-label="${name} · ${on?.name||'未装备'}">
         <span class="mwSocket ${on?'':'empty'}">${icon(s,on)}</span>${name}</button>`;
     }).join('');
+    // Only temporarily reveal the base gear in the fitting mirror.
+    if(trying&&(slot!=='wand'||all)){g.fashionId='';g.magicBunny=false;}
     get('.mwTurn span').textContent=all?'整套试穿':trying?'试穿中':'当前穿戴';
     draw??=mirror(createWizard,outfit);
     draw(get('.mwFigure'),g,angle);
@@ -795,5 +621,10 @@ export function wardrobe({createWizard,outfit,identity,send,gold,near}){
     if(current(items)!==current(next))clear();
     items=next;
   }
-  return {clear,render,update};
+  function preview(el,g,angle){
+    draw??=mirror(createWizard,outfit);
+    last='';
+    draw(el,g,angle);
+  }
+  return {clear,render,update,preview};
 }

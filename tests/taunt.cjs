@@ -86,13 +86,16 @@ const count = (c, pred) => c.messages.filter(m => { try { return pred(m); } catc
     assert.equal(x.session.character.gender, x === C || x === A ? 'female' : 'male', 'gender synced');
   }
   assert((A.session.character.mySpecials || []).includes('taunt'), 'taunt bound to A, got ' + JSON.stringify(A.session.character.mySpecials));
-  // 站位：A(0,28)，B(5,28)，C(2,28)，E(3,28)，D(16,28) 超出 15 米
-  A.send({ type: 'move', x: -30, y: 0, z: 28, rot: 0, moving: false });
-  B.send({ type: 'move', x: -25, y: 0, z: 28, rot: 0, moving: false });
-  C.send({ type: 'move', x: -28, y: 0, z: 28, rot: 0, moving: false });
-  E.send({ type: 'move', x: -27, y: 0, z: 28, rot: 0, moving: false });
-  D.send({ type: 'move', x: -13, y: 0, z: 28, rot: 0, moving: false });
-  await delay(2400); // 等过新角色 2 秒护盾
+  assert.equal(A.session.character.magicBunny,true);
+  for(const other of [B,C,D,E])assert.equal(other.session.character.magicBunny,false);
+  // 在空地测试，保持原有相对距离，D 距 A 17 米。
+  A.send({ type: 'move', x: 85, y: 0, z: 45, rot: 0, moving: false });
+  B.send({ type: 'move', x: 90, y: 0, z: 45, rot: 0, moving: false });
+  C.send({ type: 'move', x: 87, y: 0, z: 45, rot: 0, moving: false });
+  E.send({ type: 'move', x: 88, y: 0, z: 45, rot: 0, moving: false });
+  D.send({ type: 'move', x: 102, y: 0, z: 45, rot: 0, moving: false });
+  await delay(2400);
+  await waitFor(B, m=>m.type==='snapshot' && m.players.some(p=>p.id===A.id&&p.magicBunny), 'witch visible to other players');
   for (const x of [A, B, C, D, E]) x.messages.length = 0;
 
   // 第一次嘲讽
@@ -117,7 +120,7 @@ const count = (c, pred) => c.messages.filter(m => { try { return pred(m); } catc
   console.log('OK 嘲讽大喊「没人管你叫老公」；15 米内男性扣 20% 最大生命，女性/超范围不中；击杀算 A 的');
 
   // 被定住时不能移动，但能聊天
-  B.send({ type: 'move', x: -60, y: 0, z: 28, rot: 0, moving: false });
+  B.send({ type: 'move', x: 55, y: 0, z: 45, rot: 0, moving: false });
   B.send({ type: 'chat', text: '我被定住了' });
   await waitFor(A, m => m.type === 'chat' && m.from === B.id && m.text === '我被定住了', 'stunned can chat');
   await delay(350);
@@ -129,7 +132,7 @@ const count = (c, pred) => c.messages.filter(m => { try { return pred(m); } catc
     if (!snapB) await delay(50);
   }
   assert(snapB, 'snapshot sees B');
-  assert(Math.abs(snapB.x + 25) < 0.2, 'stunned B did not move, x=' + snapB.x);
+  assert(Math.abs(snapB.x - 90) < 0.2, 'stunned B did not move, x=' + snapB.x);
   console.log('OK 定身 5 秒内移动被服务器拒绝，但聊天正常');
 
   // CD 5 秒：立刻再按无效；5 秒后可以再放
