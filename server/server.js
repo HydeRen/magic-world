@@ -3653,6 +3653,8 @@ const STATIC_FILES = {
   '/': 'index.html',
   '/index.html': 'index.html',
   '/preview.png': 'preview.png',
+  '/castle-v3-front.png': 'media/castle-v3-front.png',
+  '/castle-v3-iso.png': 'media/castle-v3-iso.png',
   '/three.module.js': 'node_modules/three/build/three.module.js',
   '/art.js': 'art.js',
   '/combat.js': 'combat.js',
