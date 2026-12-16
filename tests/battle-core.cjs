@@ -6,16 +6,16 @@ const mob={id:'m',x:0,z:2};
 const hit={weaponId:'cards',dmg:10};
 for(const job of Object.values(R.classes)){
   assert.equal(R.skills[job.id].length,4);
-  const w=R.basic;
+  const w=R.basic,reach=R.basicRange(job.id);
   assert.equal(new Set(R.skills[job.id].map(s=>s.id)).size,4);
   assert(R.skills[job.id].every(s=>s.cd>0&&!s.passive));
   assert.equal(B.attackProfile({classId:job.id},2).cooldownMs,R.attackMs(job));
-  for(const distance of [0,2,3,5,w.range]){
+  for(const distance of [0,2,3,5,reach]){
     const t={...mob,z:distance};
-    assert(B.choose(p,{angle:0},[t],w.range,()=>true,()=>false));
+    assert(B.choose(p,{angle:0},[t],reach,()=>true,()=>false));
     assert.equal(B.attackProfile({classId:job.id},distance).startupMs,Math.round(distance*1000/w.speed));
   }
-  assert(!B.choose(p,{angle:0},[{...mob,z:w.range+.1}],w.range,()=>true,()=>false));
+  assert(!B.choose(p,{angle:0},[{...mob,z:reach+.1}],reach,()=>true,()=>false));
 }
 assert.equal(R.weapons,undefined);
 assert.equal(R.effectFor('mentalist'),'mind');
@@ -35,9 +35,14 @@ assert.equal(hits,2);
 assert.equal(B.rollHit(p,{vulnerableUntil:30},{...hit,forced:true},10,0,()=>0).dmg,34);
 assert.equal(B.rollHit(p,mob,hit,0,0,()=>0).dmg,20);
 assert.equal(B.rollHit(p,mob,hit,0,7,()=>99).dmg,7);
-assert.equal(B.avoids({...p,classId:'mentalist'},1,()=>19),true);
-assert.equal(B.avoids({...p,classId:'mentalist'},1,()=>20),false);
-const e={...p,substituteUntil:100};assert(B.avoids(e,50));assert(!B.avoids(e,51));
+assert.deepEqual(Object.keys(R.classes),['card','stage','mentalist']);
+assert.deepEqual(Object.keys(R.classes).map(R.basicRange),[10,15,15]);
+assert.equal(R.skillRange,30);assert.equal(R.creditRange,34);
+assert.deepEqual(R.skills.mentalist.map(s=>s.id),['foretell','hypnosis','suggestion','summon']);
+assert.equal(R.sleepMs,5000);
+const e={...p,classId:'mentalist'};
+assert(!B.avoids(e,1));e.foretold=true;
+assert(B.avoids(e,60001));assert(!B.avoids(e,60002));
 const enemies=['boss','elite','normal'].map(id=>({id,rank:id}));
 assert(B.startWindup(enemies[0],p,100));assert(B.startWindup(enemies[1],p,100));
 assert(!B.startWindup(enemies[2],p,100));B.endWindup(enemies[0]);assert(B.startWindup(enemies[2],p,100));

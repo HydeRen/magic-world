@@ -62,7 +62,7 @@ const inSafe = (x, z) => Math.hypot(x, z - 28) <= 15 || Math.hypot(x, z) <= 12;
   const A = await mk('新人');        // 保持护盾（不给它清盾）
   let B = await mk('打手');          // 清盾
   let C = await mk('靶子');          // 清盾
-  let D = await mk('逃脱客', 'escape'); // 清盾 + 低血（奥莱死亡复活测试）
+  let D = await mk('近景客', 'card'); // 清盾 + 低血（奥莱死亡复活测试）
   let E = await mk('补刀人');        // 清盾
   let N = await mk('伤员');          // 清盾 + 低血（护士治疗测试）
   const ids = { B: B.id, C: C.id, D: D.id, E: E.id, N: N.id };

@@ -56,10 +56,10 @@ run(async()=>{
 
     await b.connect(TOKEN_B);
     let sb=await b.waitSession('need_create');
-    b.send({type:'createCharacter',name:'测试乙',color:0x2f6fd0,classId:'escape'});
+    b.send({type:'createCharacter',name:'测试乙',color:0x2f6fd0,classId:'card'});
     sb=await b.waitSession('alive');
     const bId=sb.identityId;
-    assert(sb.character.hp===90, 'B created escape 90hp');
+    assert(sb.character.hp===100, 'B created card 100hp');
 
     a.close();b.close();await stop();
     const conn=new DB(db);
@@ -90,8 +90,8 @@ run(async()=>{
     const sbDead=await b2.waitSession('dead');
     assert(sbDead.character.dead===true, 'reconnect during death wait still dead');
     const respawn=await b2.waitFor(m=>m.type==='respawn',15000,'respawn');
-    assert(respawn.hp===90, 'respawn restores full hp for escape class');
-    assert(b2.combat && b2.combat.name==='测试乙' && b2.combat.gold===50-loss && b2.combat.classId==='escape'&&b2.combat.id===bId, 'respawn keeps the same character, remaining balance preserved');
+    assert(respawn.hp===100, 'respawn restores full hp for card class');
+    assert(b2.combat && b2.combat.name==='测试乙' && b2.combat.gold===50-loss && b2.combat.classId==='card'&&b2.combat.id===bId, 'respawn keeps the same character, remaining balance preserved');
     assert(respawn.x===0 && respawn.z===28, 'respawn returns to the spawn point');
     // 从出生点走回死亡点，把自己掉的金币捡回来。
     for(const coin of death.coins){
@@ -101,7 +101,7 @@ run(async()=>{
       await sleep(120);
     }
     const sb2={character:b2.combat};
-    assert(sb2.character.name==='测试乙' && sb2.character.hp===90, 'same character after respawn');
+    assert(sb2.character.name==='测试乙' && sb2.character.hp===100, 'same character after respawn');
 
     // Pick an available ambient item from this session, so repeated runs do not depend on amb-0 being free.
     const pickupList=await b2.waitFor(m=>m.type==='pickups'&&m.items?.some(it=>it.ambient),3000,'ambient pickups');

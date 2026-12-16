@@ -1,5 +1,6 @@
 // Regression suite against an isolated 8001 server and temporary save.
 'use strict';
+// Keep the combat lane clear of the BPCC factory at x=88…98, z=16…32.
 process.env.MAGIC_BIRTHDAY_PREVIEW='1';
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const DB=require('better-sqlite3'),{setTimeout:wait}=require('node:timers/promises');
@@ -39,7 +40,7 @@ run(async()=>{
   equip('wand','wand-heart');await reject(a);equip('robe','hat-star');await reject(a);
   b.move(-15,63);buy(b,'wand-heart');await reject(b);
   assert(!(await inspect(b)).items.some(i=>i.owned));
-  a.move(90,30);b.move(90,34);await wait(120);
+  a.move(90,45);b.move(90,49);await wait(120);
   b.cast(a.id,Math.PI);
   const hit=await a.take('hit',m=>m.from===b.id);
   assert.equal(hit.dmg,R.mitigate(hit.crit?17:11,7));
@@ -77,7 +78,7 @@ run(async()=>{
   equip('robe','robe-lightning');await a.take('gearState');
   const dressed=(await a.take('combat',m=>m.character.robeId==='robe-lightning')).character;
   assert.equal(dressed.hp,baseHp.hp);assert.equal(dressed.maxHp,baseHp.maxHp+100);
-  b=await join('stage',guest);a.move(90,30);b.move(90,34);await wait(150);
+  b=await join('stage',guest);a.move(90,45);b.move(90,49);await wait(150);
   for(const i of items.filter(i=>i.slot==='wand')){
     equip('wand',i.id);await a.take('gearState');a.cast(b.id);
     const cast=await a.take('cast',m=>m.from===a.id);

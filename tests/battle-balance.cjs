@@ -18,7 +18,7 @@ function dps(classId,lv,wand,defense){
   const normal=(1-flip)*((1-crit)*damage(R.basic.id,false,false)+crit*damage(R.basic.id,false,true))+flip*damage(R.basic.id,true,false);
   let total=normal*1000/R.attackMs(job);
   if(skills.forced)total+=(damage(R.basic.id,false,false,true)-normal)/skills.forced;
-  for(const id of ['dove','fan','snowfall','bonfire','knot'])if(skills[id])total+=damage(id)*(id==='bonfire'?4:1)/skills[id];
+  for(const id of ['dove','fan','snowfall','bonfire'])if(skills[id])total+=damage(id)*(id==='bonfire'?4:1)/skills[id];
   if(skills.summon)total+=damage('spirit')/1.25;
   return +total.toFixed(1);
 }

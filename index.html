@@ -94,7 +94,7 @@
     background:linear-gradient(180deg,#8a5cff,#6d3fe0); color:#fff; font-size:16px; font-weight:800; cursor:pointer; }
   .bigBtn:active { filter:brightness(1.25); }
   .swatches.big .swatch { width:38px; height:38px; }
-  #classCards { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+  #classCards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
   .classCard { text-align:left; padding:12px; border-radius:13px; border:2px solid rgba(255,255,255,.22);
     background:rgba(255,255,255,.07); color:#fff; cursor:pointer; }
   .classCard b { font-size:15px; display:block; margin-bottom:3px; }
@@ -607,7 +607,10 @@
   }
   #btnCast{font-variant-numeric:tabular-nums}
 </style>
-<link rel="stylesheet" href="/panels.css?v=4">
+<link rel="stylesheet" href="/panels.css?v=6-bond">
+<style>
+body #actionBar button.foretold,body #classBtns button.foretold{outline:2px solid #c0f4ff;box-shadow:0 0 14px #9873fb;background:#534193}
+</style>
 </head>
 <body>
 <div id="app"></div>
@@ -705,6 +708,8 @@
       <div id="petStageWrap" title="点一下摸摸它" style="position:relative;text-align:center;padding:10px;cursor:pointer;overflow:hidden">
         <img id="petPreviewImg" alt="牌灵" style="width:min(180px,52vw);height:auto;display:block;margin:0 auto;pointer-events:none">
         <div id="petBond"></div>
+        <div id="petBondTrack" hidden><div id="petBondFill"></div></div>
+        <div id="petMood"></div>
         <div id="petWalk"></div>
         <div id="petReveal" hidden style="position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;background:rgba(23,15,38,.92);border-radius:14px;cursor:pointer">
           <img id="petRevealImg" style="width:min(150px,42vw);height:auto" alt="红牌盒">
@@ -717,9 +722,12 @@
         <div id="petInfoMeta" style="font-size:13px;color:#cdbfe8"></div>
         <div style="height:10px;background:#2c1e44;border-radius:6px;margin:8px 0;overflow:hidden"><div id="petXpBar" style="height:100%;width:0;background:#ff8fb3"></div></div>
         <div id="petInfoLine" style="font-size:12px;color:#9fe8da;min-height:18px"></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+        <div class="petFoodRow">
           <button id="petFeedBtn" type="button">🍬 喂星糖</button>
-          <button id="petPatBtn" type="button">摸摸</button>
+          <small>成长 +10 · 打怪掉落，极稀有</small>
+        </div>
+        <div id="petCareActions">
+          <button id="petPatBtn" data-care="pat" type="button">摸摸</button>
           <button data-care="bath">洗澡</button>
           <button data-care="play">逗牌</button>
           <button data-care="call">呼唤</button>
@@ -730,7 +738,7 @@
           <button id="petEquipBtn" type="button">召唤出战</button>
           <button id="petSplitBtn" type="button">分解</button>
         </div>
-        <div style="font-size:12px;color:#cdbfe8;margin-top:8px">首次摸摸 +5 成长，喂糖 +10。带出门步行 100 米 +1 亲密。互动有奖励间隔，久别不扣属性。</div>
+        <div class="petBondHint">首次摸摸额外获得 5 点成长。倒计时期间仍能互动，暂时不加亲密度。带它出战，每走 100 米亲密度 +1。</div>
       </div>
     </div>
     <div id="petGrid" style="margin-top:12px"></div>
@@ -779,17 +787,22 @@
 </dialog>
 <dialog id="clothShop">
   <header><div><b>奥莱街服饰店</b><small id="shopPurse"></small></div><button id="closeClothShop" aria-label="关闭魔术服饰">✕</button></header>
-  <div class="dreamBody"><div id="gearList"></div></div>
+  <div class="dreamBody">
+    <div class="bagTabs" id="shopTabs"><button data-cloth="gear" class="active">装备</button><button data-cloth="looks">时装</button></div>
+    <div id="gearList"></div><div id="shopLooks" hidden></div>
+  </div>
 </dialog>
 <dialog id="bagDialog">
   <header><div><b>随身行囊</b><small id="bagStats">装备 · 消耗品</small></div><button id="closeBag" aria-label="关闭背包">✕</button></header>
   <div class="dreamBody">
     <div class="bagTabs">
       <button data-bagtab="gear" class="active">装备</button>
+      <button data-bagtab="looks">时装</button>
       <button data-bagtab="items">消耗品</button>
       <button data-bagtab="coins">银币</button>
     </div>
     <div id="bagGearList"></div>
+    <div id="bagLooks" hidden></div>
     <div id="bagItems" hidden></div>
     <div id="bagCoins" hidden></div>
   </div>
@@ -896,7 +909,6 @@
   <div id="whoClass"><span id="whoDot"></span><span id="whoClassText">—</span></div>
   <div id="whoLevel">等级 1 · 0/15 经验</div>
   <div id="whoInvite">📨 推荐信 0/2</div>
-  <div class="multiRow" style="margin-top:6px"><button id="btnBody" type="button">切换形象：经典魔术师</button></div>
   <div id="netStatus">● 正在进入魔术世界…</div>
   <div id="roomInfo">🌍 所有人都在同一个世界，打开链接自动汇合</div>
   <div id="soundControls">
@@ -962,11 +974,6 @@
     <div class="genderPick" id="createGenders">
       <button type="button" data-gender="male">男</button>
       <button type="button" data-gender="female">女</button>
-    </div>
-    <label>形象体型</label>
-    <div class="genderPick" id="createBodies">
-      <button type="button" data-body="wizard">经典魔术师</button>
-      <button type="button" data-body="doll">Q版娃娃</button>
     </div>
     <label>法袍颜色</label>
     <div class="swatches big" id="createSwatches"></div>
@@ -1034,8 +1041,8 @@
   <div id="specialBtns"></div>
 </div>
 
-<script src="/combat.js?v=4"></script>
-<script src="/sounds.js?v=5"></script>
+<script src="/combat.js?v=7-range"></script>
+<script src="/sounds.js?v=6"></script>
 <script type="importmap">
 { "imports": { "three": "/three.module.js" } }
 </script>
@@ -1043,7 +1050,8 @@
 <script type="module">
 import * as THREE from 'three';
 import {cardView} from '/flying-card.js?v=4';
-import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=6';
+import {fashionPanel} from '/fashion-ui.js?v=2';
+import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=11-skills';
 import {decorate, batchScenery, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature} from '/art.js';
 
 /* 入口统一：所有人只用 IP 入口（http://107.174.42.43:8000/）。
@@ -4514,7 +4522,6 @@ let identity = null; // 服务器存档返回的 {name, color, classId}，死亡
 let pendingColor = ROBE_COLORS[0];
 let pendingClass = 'card';
 let pendingGender = 'male';
-let pendingBody = 'wizard';
 let playerName = '小巫师';
 let sessionStatus = 'connecting'; // connecting | need_create | alive | dead
 let creatingCharacter = false;
@@ -4555,12 +4562,6 @@ document.getElementById('btnLogoutAccount')?.addEventListener('click',async()=>{
   location.reload();
 });
 document.getElementById('btnCreateAccountSwitch')?.addEventListener('click',()=>openAccountDialog());
-document.getElementById('btnBody')?.addEventListener('click',()=>{
-  if(!identity || sessionStatus !== 'alive') return;
-  const next = identity.body === 'doll' ? 'wizard' : 'doll';
-  Multiplayer.sendEvent({type:'setBody', body:next});
-  showToast('正在切换形象：' + bodyLabel(next) + '…');
-});
 // 只在本次页面打开期间跳过提醒；刷新/重新登录后会再次提醒，直到绑定账号为止。
 let accountReminderDismissed=false;
 try{ sessionStorage.removeItem('mw-account-dismissed'); }catch{}
@@ -4633,11 +4634,10 @@ function applyServerCharacter(ch, opts = {}){
   if(!ch) return;
   if(opts.applyPosition){
     closet.clear();
-    closet.update([]);
+    closet.update([]);boutique.update([]);
     if(bagDialog.open||clothShop.open)Multiplayer.sendEvent({type:'getGear'});
   }
-  identity = { name: ch.name, color: ch.color, classId: ch.classId, gender: ch.gender === 'female' ? 'female' : 'male', body: ch.body === 'doll' ? 'doll' : 'wizard', mySpecials: ch.mySpecials || [] };
-  syncBodyButton();
+  identity = { fashionId:ch.fashionId||'', magicBunny:ch.magicBunny===true, name: ch.name, color: ch.color, classId: ch.classId, gender: ch.gender === 'female' ? 'female' : 'male', mySpecials: ch.mySpecials || [] };
   pendingColor = ch.color;
   pendingClass = ch.classId;
   combat.hp = ch.hp;
@@ -4651,7 +4651,7 @@ function applyServerCharacter(ch, opts = {}){
   combat.gold = ch.gold;
   combat.kills = ch.kills;
   combat.wandId=ch.wandId||'';
-  combat.unbindUntil=localDeadline(ch.unbindUntil);
+  combat.foretold=!!ch.foretold;
   combat.potions = ch.potions || 0;
   combat.silver = { walking: Math.max(0, Math.floor(Number(ch.silver?.walking || 0)) || 0), morgan: Math.max(0, Math.floor(Number(ch.silver?.morgan || 0)) || 0) };
   snack.hidden=!ch.skewer;
@@ -4683,7 +4683,7 @@ function applyServerCharacter(ch, opts = {}){
   }
   player.body.rotation.x = combat.dead ? -1.45 : 0;
   applyIdentityToPlayer();
-  applyGearVisual(player, { classId: ch.classId, gender:identity.gender, body:identity.body, robeId: ch.robeId || '', hatId: ch.hatId || '', wandId: ch.wandId || '', robeColor: ch.color });
+  applyGearVisual(player, { fashionId:identity.fashionId,magicBunny:identity.magicBunny,classId: ch.classId, gender:identity.gender, robeId: ch.robeId || '', hatId: ch.hatId || '', wandId: ch.wandId || '', robeColor: ch.color });
   updateCombatHUD(); renderShop();
   if(bagDialog?.open) renderBag();
   if(clothShop.open)renderGearList();
@@ -4715,11 +4715,6 @@ function renderClassCards(){
     b.classList.toggle('selected', b.dataset.gender === pendingGender);
     b.onclick = ()=>{ pendingGender = b.dataset.gender; renderClassCards(); };
   });
-  const bp = document.getElementById('createBodies');
-  if(bp) bp.querySelectorAll('[data-body]').forEach(b=>{
-    b.classList.toggle('selected', b.dataset.body === pendingBody);
-    b.onclick = ()=>{ pendingBody = b.dataset.body; renderClassCards(); };
-  });
   const sw = document.getElementById('createSwatches');
   sw.innerHTML = '';
   ROBE_COLORS.forEach(c=>{
@@ -4734,13 +4729,7 @@ function renderClassCards(){
     sw.appendChild(b);
   });
 }
-function bodyLabel(b){ return b === 'doll' ? 'Q版娃娃' : '经典魔术师'; }
-function syncBodyButton(){
-  const b = document.getElementById('btnBody');
-  if(b) b.textContent = '切换形象：' + bodyLabel(identity?.body);
-}
 function applyIdentityToPlayer(){
-  syncBodyButton();
   outfit(player,identity.classId,identity.gender);
   if(playerName===identity.name && player.baseColor===identity.color &&
     document.getElementById('whoClassText').textContent.includes(myClass().name)) return;
@@ -4782,7 +4771,6 @@ function confirmCreation(){
     color: pendingColor,
     classId: pendingClass,
     gender: pendingGender,
-    body: pendingBody,
   });
 }
 function recoverWithCode(){
@@ -4825,7 +4813,7 @@ const iconPaths={
   kills:'<path d="M8 17v3h8v-3a7 7 0 1 0-8 0Zm2-4h.1m3.9 0h.1m-2 3v1"/>',
 };
 function magicIcon(id){return `<svg class="magicIcon" aria-hidden="true" viewBox="0 0 24 24">${iconPaths[id]}</svg>`;}
-const classIcons={card:'cards',mentalist:'coin',stage:'rings',escape:'vanish'};
+const classIcons={card:'cards',mentalist:'coin',stage:'rings'};
 renderClassCards();
 function updateCombatHUD(){
   const pct = Math.max(0, Math.min(100, combat.hp / combat.maxHp * 100));
@@ -4981,7 +4969,7 @@ function updateTargetFrame(){
 function renderActionBar(){
   const name=Rules.basicName(myClass().id);
   const fx=Rules.effects[Rules.effectFor(myClass().id,combat.wandId)].name;
-  const info=name+' · '+fx+'特效 · '+Rules.basic.range+' 米 · '+Rules.attackMs(myClass())/1000+' 秒';
+  const info=name+' · '+fx+'特效 · '+Rules.basicRange(myClass().id)+' 米 · '+Rules.attackMs(myClass())/1000+' 秒';
   document.getElementById('abBasic').title=info+' · F 连发';
   const guide=document.getElementById('skillInfo');
   if(guide.dataset.current===info+myClass().id)return;
@@ -5017,8 +5005,12 @@ function updateActionCooldowns(){
     const until=CLASS_AT[id]||0;
     const ratio=def?.cd ? Math.max(0,Math.min(1,(until-now)/def.cd)) : 0;
     el.style.setProperty('--cd',Math.max(ratio,gcd).toFixed(3));
+    if(id==='foretell'){
+      el.classList.toggle('foretold',!!combat.foretold);
+      el.title=combat.foretold?'下一击必闪 · 待触发':def.tip;
+    }
     const lbl=el.querySelector('.spLabel');
-    if(lbl){ const txt=until>now ? (Math.ceil((until-now)/100)/10)+'秒' : classSkillName(id); if(lbl.textContent!==txt)lbl.textContent=txt; }
+    if(lbl){ const txt=id==='foretell'&&combat.foretold?'必闪':until>now ? (Math.ceil((until-now)/100)/10)+'秒' : classSkillName(id); if(lbl.textContent!==txt)lbl.textContent=txt; }
   });
   document.querySelectorAll('[data-special-cd]').forEach(el=>{
     const id=el.dataset.specialCd;
@@ -5239,7 +5231,7 @@ function handleServerDeath(data){
   closeQuiz();
   combat.deadUntil = localDeadline(data.deadUntil);
   const dropTotal = (data.coins || []).reduce((s, c) => s + (c.value || 10), 0);
-  const WEAPON_CAUSE={pet:'飞牌',taunt:'嘲讽',aforce:'啊Force',baton:'警棍',car:'开车撞倒',spirit:'灵体攻击',fan:'开扇',dove:'出鸽',bonfire:'吞火灼烧',knot:'飞结',snowfall:'雪花纸',cards:'普攻',npc:'敌人围攻',boss:'首领攻击',camp:'营地自卫',quiz:'愧对于人民，羞愧自杀'};
+  const WEAPON_CAUSE={pet:'飞牌',taunt:'嘲讽',aforce:'啊Force',baton:'警棍',car:'开车撞倒',spirit:'灵体攻击',fan:'开扇',dove:'出鸽',bonfire:'吞火灼烧',snowfall:'雪花纸',cards:'普攻',npc:'敌人围攻',boss:'首领攻击',camp:'营地自卫',quiz:'愧对于人民，羞愧自杀'};
   const causeName = WEAPON_CAUSE[data.weaponId||''] || '';
   document.getElementById('deathInfo').textContent =
     `${data.weaponId === 'quiz' ? '愧对于人民，羞愧自杀。' : data.killerName ? data.killerName + ' 用' + (causeName || '攻击') + '把你击败了。' : '你倒下了。 '}${dropTotal?'掉落 '+dropTotal+' 金，45 秒内所有人都能捡。':'不足 10 金，本次没有损失。'}还剩 ${deathBalance?.deathId===data.deathId?deathBalance.gold:Math.max(0,combat.gold-dropTotal)} 金。装备、药水和牌灵都保留。`;
@@ -5268,7 +5260,8 @@ function receiveDeath(data){
 function receiveHit(data){
   if(combat.dead) return;
   const dmg=data.dmg??10;
-  if(data.dodged)sfx.play('dodge');
+  if(dmg>0&&!data.dodged)(player.fashion||player.bunny)?.cue('Hit');
+  if(data.dodged){combat.foretold=false;sfx.play('dodge');}
   else if(dmg>0)sfx.play('hurt',1,.94+Math.random()*.12);
   if(data.dodged){
     const dp = player.root.position.clone(); dp.y += 2.4;
@@ -5501,31 +5494,31 @@ function combatView(type,id){
   const v=r.wizard.root.position;
   return Rules.inSafeZone(v.x,v.z) ? null : v;
 }
-function targetScore(type,id){
+function targetScore(type,id,reach=Rules.skillRange){
   const v=combatView(type,id);
   if(!v)return Infinity;
-  const p=player.root.position,cost=Rules.score(p,v,camYaw+Math.PI,Rules.basic.range);
+  const p=player.root.position,cost=Rules.score(p,v,camYaw+Math.PI,reach);
   return Number.isFinite(cost)&&!Rules.sightBlocked(p.x,p.z,v.x,v.z)?cost:Infinity;
 }
-function autoAimTarget(){
+function autoAimTarget(reach=Rules.basicRange(myClass().id)){
   let best=null, bestScore=Infinity;
   function consider(type,id){
-    const cost=targetScore(type,id)+(type==='player'?6:0);
+    const cost=targetScore(type,id,reach)+(type==='player'?6:0);
     if(cost<bestScore){const v=combatView(type,id);best={type,id,x:v.x,z:v.z,d:Rules.range(v,player.root.position)};bestScore=cost;}
   }
   for(const id of npcViews.keys()) consider('npc',id);
   for(const id of Multiplayer.remotes.keys()) consider('player',id);
   return best;
 }
-function attackTarget(){
-  return softTarget && Number.isFinite(targetScore(softTarget.type,softTarget.id))?softTarget:autoAimTarget();
+function attackTarget(reach=Rules.basicRange(myClass().id)){
+  return softTarget && Number.isFinite(targetScore(softTarget.type,softTarget.id,reach))?softTarget:autoAimTarget(reach);
 }
 function castSpell(){
   const now=performance.now();
   if(inHall || driving || chatBox.open || profile.open || oracle.open || combat.dead || creationOpen || shopOpen || sessionStatus!=='alive')return;
   if(now<combat.stunUntil || now<combat.sleepUntil || now<attackUntil || now<retryAttackAt)return;
   const target=attackTarget();
-  if(!target){retryAttackAt=now+200;combatHint('正面 '+Rules.basic.range+' 米内没有目标');return;}
+  if(!target){retryAttackAt=now+200;combatHint('正面 '+Rules.basicRange(myClass().id)+' 米内没有目标');return;}
   softTarget={type:target.type,id:target.id};softUntil=now+650;
   sendPosition();
   attackUntil=now+Rules.attackMs(myClass());
@@ -5690,12 +5683,13 @@ function useClassSkill(id){
   if(inHall||driving||creationOpen||combat.dead||shopOpen||chatBox.open||sessionStatus!=='alive')return;
   const at=performance.now();
   if(at<combat.stunUntil||at<combat.sleepUntil)return combatHint('暂时无法行动');
+  if(id==='foretell'&&combat.foretold)return combatHint('预言生效中 · 下一击必闪');
   if(at<(CLASS_AT[id]||0))return combatHint(classSkillDef(id).name+'冷却中');
   if(at<gcdUntil)return combatHint('技能准备中');
   sendPosition();
   const msg={type:'skill',skillId:id,angle:camYaw+Math.PI};
-  if(['pull','dove','snowfall','hypnosis','knot','ribbon','summon','bonfire'].includes(id)){
-    const target=id==='bonfire'?softTarget:attackTarget();
+  if(['pull','dove','snowfall','hypnosis','ribbon','summon','bonfire'].includes(id)){
+    const target=id==='bonfire'?softTarget:attackTarget(Rules.skillRange);
     if(target)msg.targetId=target.id;
     if(id==='bonfire'){msg.aimX=aimPoint.x;msg.aimZ=aimPoint.z;}
   }
@@ -5854,7 +5848,30 @@ function skillTargetPos(d){
   if(Number.isFinite(d.tx)&&Number.isFinite(d.tz)) return new THREE.Vector3(d.tx,1.6,d.tz);
   return new THREE.Vector3(d.x||0,1.6,d.z||0);
 }
+// One shared billboard texture. No mesh or per-frame text painting for awake actors.
+let zzMaterial;
+function sleepBadge(w,asleep,y){
+  if(!asleep){if(w.zz)w.zz.visible=false;return;}
+  if(!w.zz){
+    if(!zzMaterial){
+      const c=document.createElement('canvas');c.width=224;c.height=142;
+      const ctx=c.getContext('2d');ctx.lineJoin='round';ctx.lineWidth=14;
+      ctx.strokeStyle='#2b194b';ctx.fillStyle='#ecfaff';
+      for(const [size,x,h] of [[74,28,125],[103,95,95]]){
+        ctx.font='italic 900 '+size+'px system-ui';
+        ctx.strokeText('Z',x,h);ctx.fillText('Z',x,h);
+      }
+      const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
+      zzMaterial=new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,depthTest:false});
+    }
+    w.zz=new THREE.Sprite(zzMaterial);w.zz.name='SleepZZ';w.zz.userData.sharedPart=true;
+    w.zz.renderOrder=99;w.zz.scale.set(1.65,1.05,1);w.root.add(w.zz);
+  }
+  w.zz.visible=true;w.zz.position.set(0,y,0);
+}
+function costumeAction(w,name){ (w?.fashion||w?.bunny)?.cue(name); }
 function skillFx(d){
+  costumeAction((d.from===Multiplayer.myId?player:Multiplayer.remotes.get(d.from)?.wizard),'Cast');
   sfx.skill(d.id,audibleLevel(d));
   const ownFx=d.from===Multiplayer.myId;
   if(ownFx){
@@ -5862,21 +5879,19 @@ function skillFx(d){
     if(d.id==='hypnosis' && d.asleep) firing=false;
     gcdUntil=localDeadline(d.lockUntil);
     if(d.id==='summon'){ spiritActive=true; if(d.mode) spiritMode=d.mode; renderClassSkillBtns(); }
-    if(d.id==='unbind')combat.unbindUntil=localDeadline(d.speedUntil);
-    const msgs={doubleFlip:'双翻 · 4 秒内双倍概率提高到 50%',foretell:'预言 · 3 秒内闪避一次',ribbon:'彩带 · 目标伤害降低 30%',suggestion:'暗示 · 生命 +'+d.healed,unbind:'脱缚 · 移速提高 35%',fan:'🃏 开扇！',pull:'🪝 拉牌！',forced:'🃏 强选就绪：下次攻击 300%',dove:'🕊 出鸽！',bonfire:'🔥 吞火',knot:'飞结 · 减速',substitute:'替身 · 3 秒内抵挡一次攻击',snowfall:'❄️ 雪花纸！',summon:'🔮 通灵：'+(SPIRIT_MODE_NAMES[d.mode]||''),hypnosis:d.asleep?'🔮 催眠成功！':'催眠失败',smoke:'💨 烟幕脱身！'};
+    if(d.id==='foretell')combat.foretold=true;
+    const msgs={doubleFlip:'双翻 · 4 秒内双倍概率提高到 50%',foretell:'预言 · 下一击必闪',ribbon:'彩带 · 目标伤害降低 30%',suggestion:'暗示 · 生命 +'+d.healed,fan:'🃏 开扇！',pull:'🪝 拉牌！',forced:'🃏 强选就绪：下次攻击 300%',dove:'🕊 出鸽！',bonfire:'🔥 吞火',snowfall:'❄️ 雪花纸！',summon:'🔮 通灵：'+(SPIRIT_MODE_NAMES[d.mode]||''),hypnosis:d.asleep?'🔮 催眠成功！':'催眠失败'};
     if(msgs[d.id]) combatHint(msgs[d.id]);
   }
   const casterPos = ownFx ? player.root.position : (Multiplayer.remotes.get(d.from)?.wizard.root.position || new THREE.Vector3(d.x||0,0,d.z||0));
   const tp=skillTargetPos(d);
   switch(d.id){
     case 'ribbon': burst(tp,0xff81bc,36,3.8,.7,.35,1);break;
-    case 'doubleFlip': case 'foretell': case 'suggestion': case 'unbind':
-      burst(casterPos.clone().add(new THREE.Vector3(0,1.4,0)),{doubleFlip:0xffd56a,foretell:0xb392fc,suggestion:0x82fbd5,unbind:0x9eeaff}[d.id],32,3,.65,.33,1.5);break;
+    case 'doubleFlip': case 'foretell': case 'suggestion':
+      burst(casterPos.clone().add(new THREE.Vector3(0,1.4,0)),{doubleFlip:0xffd56a,foretell:0xb392fc,suggestion:0x82fbd5}[d.id],32,3,.65,.33,1.5);break;
     case 'fan': fan(d.x,d.z,d.angle||0); break;
     case 'pull': burst(new THREE.Vector3(d.tx??d.x,2,d.tz??d.z),0xff9a3c,40,4,.7,.4,1.2); burst(casterPos.clone().setY(2),0xff9a3c,18,3,.5,.35,1); break;
     case 'forced': burst(casterPos.clone().setY(2),0xffd76a,42,4,.9,.4,1.4); break;
-    case 'knot': burst(tp,0x77e7ff,28,3,.6,.35,1);break;
-    case 'substitute': burst(casterPos.clone().setY(1.5),0xffe1a9,32,3,.65,.45,1);break;
     case 'dove': {
       const grp=new THREE.Group();
       const white=new THREE.MeshBasicMaterial({color:0xffffff});
@@ -5915,7 +5930,6 @@ function skillFx(d){
     }
     case 'hypnosis': burst(tp, d.asleep?0xc99dff:0x8a7aa8, d.asleep?44:16, 3.5, .7, .4, 1); break;
     case 'summon': burst(casterPos.clone().setY(2),0x9fe8ff,44,4,1,.4,1.3); break;
-    case 'smoke': burst(new THREE.Vector3(d.x,1.6,d.z),0xb4efff,48,4.5,1,.5,1.1); break;
     default: burst(new THREE.Vector3(d.x||0,1.6,d.z||0),0xe6aaff,36,4,1,.45,1);
   }
 }
@@ -6357,16 +6371,30 @@ const closet=wardrobe({
     Multiplayer.sendEvent(msg);
   }
 });
-function clearGearPreview(){closet.clear();}
+let clothTab='gear';
+const boutique=fashionPanel({
+  closet, identity:()=>identity, gold:()=>combat.gold, wand:()=>combat.wandId,
+  near:nearClothPos, send:msg=>Multiplayer.sendEvent(msg),
+  goShop:()=>openClothShop('looks')
+});
+function clearGearPreview(){closet.clear();boutique.reset();}
+document.querySelectorAll('[data-cloth]').forEach(b=>b.onclick=()=>{
+  clearGearPreview();clothTab=b.dataset.cloth;renderGearList();
+});
 function renderGearList(){
   if(clothShop.open){
     document.getElementById('shopPurse').textContent=combat.gold.toLocaleString('en-US')+' 金币';
-    closet.render(document.getElementById('gearList'),true);
+    document.querySelectorAll('[data-cloth]').forEach(b=>b.classList.toggle('active',b.dataset.cloth===clothTab));
+    const equipment=document.getElementById('gearList'),panel=document.getElementById('shopLooks');
+    equipment.hidden=clothTab!=='gear';panel.hidden=!equipment.hidden;
+    if(!panel.hidden)boutique.render(panel,true);
+    else closet.render(equipment,true);
   }else if(bagDialog.open&&bagTab==='gear'){
     closet.render(document.getElementById('bagGearList'),false);
   }
 }
-function openClothShop(){
+function openClothShop(tab='gear'){
+  clothTab=tab==='looks'?'looks':'gear';
   resetGameInput();sendPosition();clearGearPreview();
   closeOtherPanels(clothShop);
   if(!clothShop.open)clothShop.showModal();
@@ -6465,6 +6493,9 @@ function renderBag(){
   document.getElementById('bagGearList').hidden=bagTab!=='gear';
   document.getElementById('bagItems').hidden=bagTab!=='items';
   document.getElementById('bagCoins').hidden=bagTab!=='coins';
+  const panel=document.getElementById('bagLooks');
+  panel.hidden=bagTab!=='looks';
+  if(!panel.hidden)boutique.render(panel,false);
   if(bagTab==='gear') renderGearList();
   if(bagTab==='items') renderBagItems();
   if(bagTab==='coins') renderBagCoins();
@@ -6732,9 +6763,9 @@ function updatePlayer(dt, t){
   const mag = move.length();
   const running = keys['ShiftLeft'] || keys['ShiftRight'];
   const nowMs = performance.now();
-  const slowed = nowMs < combat.slowUntil && myClass().id !== 'escape';
+  const slowed = nowMs < combat.slowUntil;
   const beforeX=player.root.position.x,beforeZ=player.root.position.z;
-  const speed = (running ? 10.5 : 6) * Math.min(mag, 1) * myClass().speedMul * (nowMs<combat.unbindUntil ? 1.35 : 1) * (slowed ? 0.7 : 1);
+  const speed = (running ? 10.5 : 6) * Math.min(mag, 1) * myClass().speedMul * (slowed ? 0.7 : 1);
 
   if(driving){
     const gas=blocked?0:move.dot(fwd),steer=blocked?0:move.dot(right);
@@ -6787,9 +6818,8 @@ function updatePlayer(dt, t){
   // 动画: 行走起伏 / 呼吸 / 施法抬手 / 死亡倒下
   player.body.rotation.x = THREE.MathUtils.lerp(player.body.rotation.x, combat.dead ? -1.45 : 0, Math.min(1, dt*7));
   const moving = mag > 0.08 && !blocked;
-  const dollBody = player.bodyType === 'doll';
-  const armBaseZ = dollBody ? .95 : .51;
-  player.body.position.y = moving ? Math.abs(Math.sin(walkPhase))*(dollBody?.07:.12) : Math.sin(t*2)*0.03;
+  const armBaseZ = .51;
+  player.body.position.y = moving ? Math.abs(Math.sin(walkPhase))*.12 : Math.sin(t*2)*0.03;
   player.body.rotation.z = moving ? Math.sin(walkPhase)*0.05 : 0;
   const stride=moving?Math.sin(walkPhase):0;
   player.boots[0].position.z=.14+stride*.18;
@@ -6806,6 +6836,8 @@ function updatePlayer(dt, t){
     player.grip.rotation.x = 0;
     player.arm.rotation.z = armBaseZ + (moving ? Math.sin(walkPhase)*.074 : Math.sin(t*1.7)*.025);
   }
+  sleepBadge(player,!combat.dead&&nowMs<combat.sleepUntil,3.68);
+  ;(player.fashion||player.bunny)?.tick(dt,combat.dead,moving,running,!grounded);
   if(player.aura)player.aura.scale.setScalar(1.18+.09*Math.sin(t*3.2)+(castAnim>0?.35:0));
   player.suitMat?.emissive.setHex(performance.now()<combat.vulnerableUntil?0x5e216f:0);
 
@@ -7146,6 +7178,7 @@ function setNpcs(items){
     if(n.windup && !data.windup && !data.asleep) burst(n.ring.position,0xff4760,26,4,0.65);
     const redraw=n.hp!==data.hp;
     Object.assign(n,data);
+    sleepBadge(n.wizard,!!n.asleep&&n.hp>0,n.wizard.label.position.y+.76);
     n.wizard.robeMat.emissive.setHex(n.marked?0x832475:0);
     n.pos.set(n.x,terrainHeight(n.x,n.z),n.z);
     if(n.wizard.root.position.distanceTo(n.pos)>2 || n.windup)n.wizard.root.position.copy(n.pos);
@@ -7502,6 +7535,24 @@ function petPatAnim(action='pat'){
   wrap.append(heart); setTimeout(()=>heart.remove(),1700);
   }
 }
+const careLabels={pat:'摸摸',bath:'洗澡',play:'逗牌',call:'呼唤'};
+let careTimer;
+function refreshCare(){
+  const e=petData?.pets?.[petSelected], now=Date.now()+serverClockOffset;
+  for(const b of document.querySelectorAll('#petCareActions [data-care]')){
+    const id=b.dataset.care;
+    const left=Math.max(0,Math.ceil(((e?.gains?.[id]||0)-now)/1000));
+    const label=!e?.n?'未拥有':e.bond>=100?'已满':left?
+      Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'♥ +'+Math.min(Rules.petCare[id][0],100-(e.bond||0));
+    if(!b.lastElementChild){
+      b.textContent=careLabels[id];
+      b.appendChild(document.createElement('small'));
+    }
+    b.disabled=!e?.n;
+    b.classList.toggle('resting',left>0||e?.bond>=100);
+    if(b.lastElementChild.textContent!==label)b.lastElementChild.textContent=label;
+  }
+}
 function renderPets(){
   const counts=document.getElementById('petCounts'); if(!counts)return;
   if(!petData){counts.textContent='进入世界后显示牌灵数据。';return;}
@@ -7523,10 +7574,15 @@ function renderPets(){
   const stats=Rules.companion(petSelected,inf.xp);
   const bonus={S:'双倍伤害',H:'为主人回复 '+stats.heal+' 点生命',C:'弹射 '+stats.chain+' 个额外目标',D:'给主人 '+stats.shield+' 点护盾，持续 5 秒'}[stats.suit];
   line.textContent=`每 ${(stats.interval/1000).toFixed(2)} 秒攻击一次 · ${stats.reach} 米拾取\n${stats.chance}% 概率${bonus}`;
-  const {bond,mood,title}=Rules.friendship(inf.entry);
-  document.getElementById('petBond').textContent=owned?`${mood} · ${title}  ♥ ${bond}/100`:'图鉴预览';
-  document.getElementById('petWalk').textContent=owned&&st.active===petSelected?`散步 ${Math.floor(inf.entry.walk||0)} / 100 米`:'';
-  document.querySelectorAll('#petDialog [data-care]').forEach(b=>b.disabled=!owned);
+  const {bond,mood,title}=Rules.friendship(inf.entry,Date.now()+serverClockOffset);
+  document.getElementById('petBond').textContent=owned?`♥ 亲密度 ${bond} / 100`:'图鉴预览';
+  document.getElementById('petBondTrack').hidden=!owned;
+  document.getElementById('petBondFill').style.width=bond+'%';
+  document.getElementById('petMood').textContent=owned?`${title} · ${mood}`:'';
+  const steps=Math.floor(inf.entry?.walk||0);
+  document.getElementById('petWalk').textContent=!owned?'':bond>=100?'亲密度已满':st.active===petSelected?
+    `遛弯 ${steps}/100 米 · 再走 ${100-steps} 米 +1`:'召唤出战，一起遛弯';
+  refreshCare();
   const mode=st.mode||'passive';
   document.querySelectorAll('#petDialog [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
   const toggle=document.getElementById('petPvp');
@@ -7536,7 +7592,6 @@ function renderPets(){
   setBtn('petOpenBtn',`📦 开盒 ×${st.boxes||0}`,!(st.boxes>0));
   setBtn('petRedeemBtn',`🧩 换高级牌灵 ${st.shards||0}/12`,!(st.shards>=12));
   setBtn('petFeedBtn',`🍬 喂星糖（${st.food||0}）`,!owned||inf.xp>=70||!(st.food>0));
-  setBtn('petPatBtn','摸摸',!owned);
   setBtn('petLockBtn',inf.lock?'🔓 解锁':'🔒 锁定',!owned);
   setBtn('petEquipBtn',st.active===petSelected?'收回牌灵':'召唤出战',!owned);
   const totalOwned=Object.values(st.pets||{}).reduce((a,e)=>a+(e.n||0),0);
@@ -7565,7 +7620,7 @@ function renderPets(){
     }
   }
 }
-const careText={pat:'它蹭了蹭你的手。',bath:'洗好啦！它甩了你一身水。',play:'它接住了你抛出的牌。',call:'它听见了，朝你跑过来。',feed:'星糖吃光了，成长 +10。',equip:'出战伙伴已更新。',split:'碎片已收好。',mode:'出战设置已保存。'};
+const careText={pat:'它蹭了蹭你的手。',bath:'洗好啦！它甩了你一身水。',play:'它接住了你抛出的牌。',call:'它听见了，朝你跑过来。',feed:'吃下了 1 颗星糖。',equip:'出战伙伴已更新。',split:'碎片已收好。',mode:'出战设置已保存。'};
 function petFeedback(text){document.getElementById('petFeedback').textContent=text;}
 document.querySelectorAll('#petDialog [data-mode]').forEach(b=>b.onclick=()=>petSend('mode','',{mode:b.dataset.mode,vsPlayers:!!petData?.vsPlayers}));
 document.getElementById('petPvp').onchange=e=>petSend('mode','',{mode:petData?.mode||'passive',vsPlayers:e.target.checked});
@@ -7576,17 +7631,19 @@ function openPets(){
   const d=document.getElementById('petDialog'); if(!d)return;
   renderPets();
   if(!d.open)d.showModal();
+  clearInterval(careTimer);
+  careTimer=setInterval(refreshCare,1000);
 }
 document.getElementById('btnPets')?.addEventListener('click',openPets);
 document.getElementById('closePets')?.addEventListener('click',()=>document.getElementById('petDialog').close());
 document.getElementById('petDialog').addEventListener('close',()=>{
+  clearInterval(careTimer);
   clearTimeout(petRevealTimer);
   document.getElementById('petReveal').hidden=true;
 });
 document.getElementById('petOpenBtn')?.addEventListener('click',()=>petSend('open'));
 document.getElementById('petRedeemBtn')?.addEventListener('click',()=>petSend('redeem'));
 document.getElementById('petFeedBtn')?.addEventListener('click',()=>petSend('feed',petSelected));
-document.getElementById('petPatBtn')?.addEventListener('click',()=>{petSend('pat',petSelected);});
 document.getElementById('petStageWrap')?.addEventListener('click',e=>{ if(e.target.id==='petReveal'||e.target.closest('#petReveal'))return; if(petInfoClient(petSelected).n>0){petSend('pat',petSelected);} });
 document.getElementById('petLockBtn')?.addEventListener('click',()=>petSend('lock',petSelected));
 document.getElementById('petEquipBtn')?.addEventListener('click',()=>petSend('equip',petSelected));
@@ -8045,7 +8102,7 @@ function updateNpcs(t,dt){
       n.marker.scale.set(ms,ms,1);
     }
     if(n.hpBar){
-      n.hpBar.visible=d<=Rules.basic.range||softTarget?.id===n.id;
+      n.hpBar.visible=d<=Rules.basicRange(myClass().id)||softTarget?.id===n.id;
       n.hpBar.material.color.setHex(softTarget?.id===n.id?0xffcd72:0xffffff);
     }
     if((n.fan||TALK_IDS.has(n.id)||n.id==='camp-f1'||n.id==='camp-f2'||n.id==='camp-healer') && d<n.radius && sessionStatus==='alive' && !combat.dead && d<nearbyFanDist){ nearbyFan=n; nearbyFanDist=d; }
@@ -8397,7 +8454,11 @@ const Multiplayer = {
       if(data.ok)showToast('📨 拿到一封推荐信！');
       return;
     }
+    if(data.type==='fashionResult'){
+      boutique.result(data);return;
+    }
     if(data.type==='gearState'){
+      boutique.update(data.fashions||[]);
       closet.update(data.items||[]);renderGearList();
       if(typeof bagDialog!=='undefined' && bagDialog.open) renderBag();
       return;
@@ -8412,16 +8473,23 @@ const Multiplayer = {
     if(data.type==='leaderboard'){boardData=data;renderBoards();return;}
     if(data.type==='petsState'||data.type==='petsResult'){
       if(data.state?.revision<petData?.revision)return;
-      const before=petData?.pets?.[petSelected]?.bond||0;
+      const before=petData?.pets?.[petSelected];
       petData=combat.pets=data.state;
+      if((bagDialog.open&&bagTab==='looks')||(clothShop.open&&clothTab==='looks'))Multiplayer.sendEvent({type:'getGear'});
       if(data.ok&&data.drawnId){petSelected=data.drawnId;petFeedback('');showPetReveal(data.drawnId);}
       else if(data.ok){
         if(data.cardId&&data.cardId!==petSelected){renderPets();return;}
-        const gain=(petData.pets[petSelected]?.bond||0)-before;
+        const pet=petData.pets[petSelected];
+        const gain=(pet?.bond||0)-(before?.bond||0);
+        const growth=(pet?.xp||0)-(before?.xp||0);
         if(['feed','pat','play','bath','call'].includes(data.action))petPatAnim(data.action);
-        petFeedback((careText[data.action]||'')+(gain>0?' 亲密 +'+gain:''));
+        const reward=gain>0?' 亲密度 +'+gain:careLabels[data.action]?(pet?.bond>=100?' 亲密度已满':' 本次不重复加分'):'';
+        petFeedback((careText[data.action]||'')+(growth>0?' 成长 +'+growth:'')+reward);
       }else if(data.message)petFeedback(data.message);
-      if(data.walked)showToast('🐾 一起走了 100 米，伙伴很开心！');
+      if(data.walked){
+        const e=petData.pets[petData.active];
+        showToast('🐾 一起走了 100 米，亲密度 +1'+(e?.bond%20===0?' · '+Rules.friendship(e).title:''));
+      }
       renderPets();return;
     }
     if(['petLaunch','petCare','petFetch'].includes(data.type)){petMotion(data);return;}
@@ -8528,6 +8596,7 @@ const Multiplayer = {
     if(data.type === 'snapshot'){ this._handleSnapshot(data); return; }
     if(data.type === 'cast'){
       sfx.cast(data.fx,audibleLevel(data));
+      costumeAction((data.from===this.myId?player:this.remotes.get(data.from)?.wizard),'Attack');
       if(data.from===this.myId){attackUntil=Math.min(performance.now()+Rules.attackMs(myClass()),localDeadline(data.until));castAnim=.45;}
       const start = new THREE.Vector3(data.x, data.y, data.z);
       const dir = new THREE.Vector3(data.dx, data.dy, data.dz);
@@ -8598,6 +8667,7 @@ const Multiplayer = {
     }
     if(data.type === 'error'){
       if(data.code==='quest'&&journal.open){journal.close();showToast(data.message);return;}
+      if(data.code==='fashion'){boutique.result(data);return;}
       if(data.code==='gear'){
         const note=document.querySelector('dialog[open] .mwDetail small');
         if(note){note.textContent=data.message;return;}
@@ -8630,7 +8700,7 @@ const Multiplayer = {
       r = { wizard, hpBar, targetPos: wizard.root.position.clone(), targetRot: data.rot || 0,
             moving:false, name:data.name || '', level:data.level || 1, phase: Math.random()*6,
             hp: data.hp ?? 100, maxHp: data.maxHp || 100, deadSync: !!data.dead,
-            classId: data.classId || 'card', body: data.body === 'doll' ? 'doll' : 'wizard', barkind:'player', hurtAt:0 };
+            classId: data.classId || 'card', barkind:'player', hurtAt:0 };
       drawHpBar(r);
       this.remotes.set(id, r);
       this._updateCount();
@@ -8640,10 +8710,12 @@ const Multiplayer = {
     r.targetRot = data.rot || 0;
     r.petCard = data.pet || ''; r.petBond=data.petBond||0; r.petDead = !!data.dead;
     r.moving = !!data.moving;
-    if(data.body) r.body = data.body === 'doll' ? 'doll' : 'wizard';
-    if(data.robeId !== undefined || data.hatId !== undefined || data.wandId !== undefined || data.body)
-      applyGearVisual(r.wizard, { gender:data.gender||r.wizard.gender,classId: data.classId || r.classId, robeId: data.robeId || '', hatId: data.hatId || '', wandId: data.wandId || '', robeColor: data.color, body: r.body });
-    r.hpBar.position.y = r.body === 'doll' ? 2.62 : 3.62;
+    if(data.robeId !== undefined || data.hatId !== undefined || data.wandId !== undefined || data.fashionId!==undefined)
+      applyGearVisual(r.wizard, { fashionId:data.fashionId||'',magicBunny:data.magicBunny===true,gender:data.gender||r.wizard.gender,classId: data.classId || r.classId, robeId: data.robeId || '', hatId: data.hatId || '', wandId: data.wandId || '', robeColor: data.color });
+    r.hpBar.position.y = 3.62;
+    if(data.asleep!==undefined)sleepBadge(r.wizard,data.asleep&&!data.dead,4.23);
+    if(data.hp !== undefined && data.hp < r.hp)costumeAction(r.wizard,'Hit');
+    r.wizard.label.position.y = 3.1;
     if(data.hp !== undefined && data.hp !== r.hp){ if(data.hp < r.hp) r.hurtAt = performance.now(); r.hp = data.hp; if(data.maxHp) r.maxHp = data.maxHp; drawHpBar(r); }
     if(data.dead !== undefined) r.deadSync = !!data.dead;
     r.shielded=!!data.shielded;r.ribbon=!!data.ribbon;
@@ -8652,13 +8724,13 @@ const Multiplayer = {
       r.level = data.level;
       r.wizard.root.remove(r.wizard.label); disposeNameSprite(r.wizard.label);
       r.wizard.label = makeNameSprite(`Lv.${data.level} ${r.name || '访客'}`);
-      r.wizard.label.position.y = r.body === 'doll' ? 2.2 : 3.1;
+      r.wizard.label.position.y = 3.1;
       r.wizard.root.add(r.wizard.label);
     }
     if(data.name && data.name !== r.name){
       r.wizard.root.remove(r.wizard.label); disposeNameSprite(r.wizard.label);
       r.wizard.label = makeNameSprite(`Lv.${r.level || 1} ${data.name}`);
-      r.wizard.label.position.y = r.body === 'doll' ? 2.2 : 3.1;
+      r.wizard.label.position.y = 3.1;
       r.wizard.root.add(r.wizard.label);
       r.name = data.name;
     }
@@ -8668,6 +8740,7 @@ const Multiplayer = {
     if(r){
       scene.remove(r.wizard.root);
       disposeNameSprite(r.wizard.label);
+      ;(r.wizard.fashion||r.wizard.bunny)?.release();
       r.wizard.suitMat?.dispose();
       r.wizard.root.traverse(o=>{
         if(o.userData.sharedPart)return;
@@ -8686,7 +8759,10 @@ const Multiplayer = {
     const t = performance.now()/1000, nowMs = performance.now();
     for(const [rid, r] of this.remotes){
       r.wizard.root.position.lerp(r.targetPos, Math.min(1, dt*10));
-      { const rd=Math.hypot(pos.x-r.wizard.root.position.x,pos.z-r.wizard.root.position.z), show=rd<=60; if(r.wizard.body)r.wizard.body.visible=show; const pv=petViews.get(rid); if(pv)pv.root.visible=show; }
+      { const rd=Math.hypot(pos.x-r.wizard.root.position.x,pos.z-r.wizard.root.position.z), show=rd<=60; const skin=r.wizard.fashion||r.wizard.bunny;
+        r.wizard.body.visible=show&&!skin;
+        if(skin)skin.root.visible=show;
+        const pv=petViews.get(rid); if(pv)pv.root.visible=show; }
       r.wizard.root.rotation.y = angleLerp(r.wizard.root.rotation.y, r.targetRot, Math.min(1, dt*10));
       r.wizard.body.position.y = r.moving ? Math.abs(Math.sin(t*9 + r.phase))*0.12 : Math.sin(t*2 + r.phase)*0.03;
       const stride=r.moving?Math.sin(t*9+r.phase):0;
@@ -8698,6 +8774,8 @@ const Multiplayer = {
         const k = Math.sin((1 - (r.castUntil - nowMs) / 450) * Math.PI);
         r.wizard.arm.rotation.x = -.91*k;r.wizard.grip.rotation.x=1.56*k;
       } else { r.wizard.arm.rotation.x=0;r.wizard.grip.rotation.x=0; }
+      const rig=r.wizard.fashion||r.wizard.bunny;
+      if(rig?.root.visible)rig.tick(dt,r.deadSync,r.moving);
       if(r.hpBar) r.hpBar.visible = !r.deadSync && (r.hp < r.maxHp || nowMs < (r.hurtAt || 0) + 4000);
     }
   },

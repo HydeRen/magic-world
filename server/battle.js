@@ -60,10 +60,10 @@ function rollHit(attacker, target, rec, at, defense, roll=randomInt){
   const dmg=rules.mitigate(raw*(at<attacker.ribbonUntil ? .7 : 1),defense);
   return {dmg,crit,doubleFlip,forced,vulnerable};
 }
-function avoids(p,at,roll=randomInt){
-  if(!p.identityId) return false;
-  if(at<(p.substituteUntil||0)){p.substituteUntil=0;return true;}
-  return p.classId==='mentalist' && roll(100)<rules.dodgeChance;
+function avoids(p){
+  if(!p.identityId || p.classId!=='mentalist' || !p.foretold)return false;
+  p.foretold=false;
+  return true;
 }
 // Each player may face up to two simultaneous telegraphs, including bosses.
 const world={};

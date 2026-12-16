@@ -5,7 +5,7 @@ const DB=require('better-sqlite3'),{setTimeout:wait}=require('node:timers/promis
 const {run,join,db,start,stop}=require('./local-world.cjs');
 async function main(){
   await start();
-  const ids=['card','stage','mentalist','escape'].map(job=>[job,randomUUID()]);
+  const ids=['card','stage','mentalist','stage'].map(job=>[job,randomUUID()]);
   await Promise.all(ids.map(args=>join(...args)));await stop();
   const data=new DB(db);
   data.prepare('UPDATE characters SET shield_until=0,quest_json=?').run(JSON.stringify({version:2,lines:{card40:{step:1}}}));
@@ -50,17 +50,16 @@ async function main(){
   await wait(350);b.skill('bonfire',a.id);
   for(let n=0;n<4;n++)await b.take('strike',v=>v.weaponId==='bonfire');
   console.log('PASS: stage basic, dove, area slow, 4 fire ticks');
-  e.move(100,45);await wait(120);e.skill('substitute');await e.take('classSkill',v=>v.id==='substitute');
-  m.cast(e.id);await m.take('strike',v=>v.dodged);
-  await wait(650);m.skill('summon',e.id);m.cast(e.id);await m.take('strike',v=>v.weaponId==='cards');
+  e.move(100,45);await wait(120);m.skill('summon',e.id);m.cast(e.id);await m.take('strike',v=>v.weaponId==='cards');
   await m.take('strike',v=>v.weaponId==='spirit'&&v.vulnerable);
-  e.skill('knot',m.id,Math.PI);await e.take('classSkill',v=>v.id==='knot');
-  await wait(350);e.skill('smoke');await e.take('classSkill',v=>v.id==='smoke');
-  console.log('PASS: mind mark, spirit assist, substitute, knot, smoke');
+  await wait(650);m.send({type:'skill',skillId:'summon',mode:'stop'});
+  await m.take('classSkill',v=>v.id==='summon'&&v.mode==='stop');await wait(360);
+  console.log('PASS: mind mark and spirit assist');
   const npc=(c,id)=>c.npcs.find(t=>t.id===id);
   let n=npc(m,'shadow-boss');assert(n);
   m.move(n.x,n.z-1.5);await wait(120);m.skill('hypnosis',n.id);
-  await m.take('classSkill',v=>v.id==='hypnosis'&&v.asleep);
+  const hyp=await m.take('classSkill',v=>v.id==='hypnosis'&&v.asleep);
+  assert.equal(hyp.sleepUntil-hyp.serverTime,5000);
   m.move(110,30);await wait(900);
   b.events.length=0;
   for(let i=0;i<5;i++){
@@ -70,18 +69,20 @@ async function main(){
   await b.take('hit',v=>v.from==='shadow-boss'&&v.dmg===20);
   assert(b.events.filter(v=>v.type==='strike'&&v.targetId==='shadow-boss').length>=4);
   console.log('PASS: sleep, boss retaliates during sustained attacks');
-  // Use an undamaged rabbit. Keep the attacker 28m away for the kill.
+  // Use an undamaged rabbit. Keep the attacker 14m away for the kill.
   b.move(100,30);await wait(300);
   for(let i=0;i<7;i++){
     n=npc(b,'rabbit-0');if(!n)break;
-    b.move(n.x,n.z+28);b.cast(n.id,Math.PI);
+    b.move(n.x,n.z+14);b.cast(n.id,Math.PI);
     const hit=await b.take('strike',v=>v.targetId==='rabbit-0');
     if(!hit.hp)break;
-    await wait(120);
+    await wait(280);
   }
   await b.take('npcLoot');await b.take('questState',v=>v.lines.card40.count===1);
-  await b.take('petsState',v=>v.state.food>0);
-  console.log('PASS: 28 m kill, quest and pet roll');
+  const drop=await b.take('petsState',v=>v.state.first&&v.state.boxes>0);
+  assert([0,1].includes(drop.state.food));
+  assert.equal(drop.state.candyDry,1-drop.state.food);
+  console.log('PASS: 14 m kill, quest and pet roll');
   a.move(130,30);e.move(130,32);await wait(120);
   a.send({type:'sweep'});a.send({type:'equip',weaponId:'vanish'});await wait(150);
   assert(!a.events.some(v=>v.type==='strike'&&v.weaponId==='sweep'));
@@ -100,7 +101,6 @@ async function main(){
   assert.equal(card.fx,'card');assert.equal(card.dmg,10);
   console.log('PASS: legacy attacks disabled, fixed cooldown across gear changes, equipped star seen by both clients');
   a.skill('doubleFlip');await a.take('classSkill',v=>v.id==='doubleFlip');
-  e.skill('unbind');await e.take('classSkill',v=>v.id==='unbind'&&v.speedUntil>0);
   m.skill('suggestion');await m.take('classSkill',v=>v.id==='suggestion'&&v.healed===18);
   b.move(130,25);await wait(350);
   b.skill('ribbon',a.id);await b.take('classSkill',v=>v.id==='ribbon');
@@ -115,6 +115,6 @@ async function main(){
   saved.close();
   assert.equal(row.weapon,'vanish');assert(JSON.parse(row.owned_json).includes('vanish'));
   console.log('PASS: legacy purchase preserved');
-  console.log('PASS: double flip, unbind, suggestion, ribbon, foretell and rejoin cooldown');
+  console.log('PASS: double flip, suggestion, ribbon, foretell and rejoin cooldown');
 }
 run(main);

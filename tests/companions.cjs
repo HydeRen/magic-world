@@ -1,4 +1,5 @@
 'use strict';
+// Keep the combat lane clear of the BPCC factory at x=88…98, z=16…32.
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {setTimeout:wait}=require('node:timers/promises');
@@ -8,9 +9,9 @@ const R=require('../combat.js'),C=require('../server/companions.js');
 
 function simulate(cardId){
   const pets={mode:'active',active:cardId,pets:{[cardId]:{n:1,xp:70}},shards:0};
-  const q={identityId:'owner',hp:50,maxHp:100,x:85,z:30,state:'alive',pets};
+  const q={identityId:'owner',hp:50,maxHp:100,x:85,z:45,state:'alive',pets};
   const events=[],players=new Map([[q.identityId,q]]);
-  const npcs=[6,4,8].map((d,i)=>({id:i+1,hostile:true,x:85+d,z:30,hp:200}));
+  const npcs=[6,4,8].map((d,i)=>({id:i+1,hostile:true,x:85+d,z:45,hp:200}));
   const pickups=new Map();
   const tick=C.create({players,npcs,pickups,legal:(p,t)=>p!==t&&t.hp>0,
     visible:it=>!it.taken,collect:(p,it)=>{it.taken=true;},
@@ -50,8 +51,8 @@ function unit(){
   C.note(a.q,a.npcs[0],1100,true);a.tick(1250);a.tick(1800);assert.equal(a.npcs[0].hp,104);
   C.note(a.q,a.npcs[2],1850,false);a.tick(2400);a.tick(2850);assert.equal(a.npcs[2].hp,104);
   const loot=simulate('H4');loot.pets.mode='follow';
-  loot.pickups.set('a',{id:'a',type:'coin',x:89,z:30});
-  loot.pickups.set('b',{id:'death-01',type:'coin',x:86,z:30});
+  loot.pickups.set('a',{id:'a',type:'coin',x:89,z:45});
+  loot.pickups.set('b',{id:'death-01',type:'coin',x:86,z:45});
   loot.tick(1);loot.tick(900);assert(loot.pickups.get('a').taken&&!loot.pickups.get('b').taken);
   const e=loot.pets.pets.H4;
   for(let i=0;i<53;i++)C.walk(loot.q,2,1000+i*200);
@@ -73,9 +74,9 @@ run(async()=>{
   data.prepare("UPDATE characters SET shield_until=0,pets_json=?,gold=1000,potions=3").run(JSON.stringify(st));
   data.prepare("UPDATE characters SET hp=1 WHERE class_id='stage'").run();
   const insert=data.prepare('INSERT INTO pickups(id,type,value,x,z,created_at) VALUES(?,?,?,?,?,?)');
-  insert.run('shared','coin',11,95,30,Date.now());
-  insert.run('red','potion',1,95,32,Date.now());
-  insert.run('death-test','coin',50,93,31,Date.now());
+  insert.run('shared','coin',11,95,45,Date.now());
+  insert.run('red','potion',1,95,47,Date.now());
+  insert.run('death-test','coin',50,93,46,Date.now());
   data.close();await start();
   const res=await fetch('http://'+base+'/flying-card.js?v=4');assert.equal(res.status,200);
   const a=await join('card',token),b=await join('stage',other);
@@ -89,11 +90,12 @@ run(async()=>{
   assert.equal(state.mode,'passive');assert.equal(state.vsPlayers,false);
   await action('bath');await action('bath');assert.equal(state.pets.SA.bond,4);
   await action('play');await action('call');await action('pat');
+  assert.equal(state.pets.SA.bond,10);
   const msg=await action('feed');a.send(msg);
   const replay=await a.take('petsResult',v=>v.requestId===msg.requestId);
-  assert.equal(replay.state.food,2);assert.equal(state.pets.SA.xp,60);
+  assert.equal(replay.state.food,2);assert.equal(state.pets.SA.bond,10);assert.equal(state.pets.SA.xp,60);
   await action('mode',{mode:'active',vsPlayers:false});
-  a.move(90,30);b.move(90,32);
+  a.move(90,45);b.move(90,47);
   await wait(2300);
   const loot=[...a.events,...b.events].filter(v=>v.type==='pickupResult'&&['shared','red','death-test'].includes(v.itemId));
   assert.deepEqual(loot.map(v=>v.itemId).sort(),['red','shared']);
@@ -123,7 +125,7 @@ run(async()=>{
   console.log('PASS: pet kill, exact death balance, manual recovery, revive, shield and pet retained');
   await stop();await start();
   const again=await join('card',token);
-  assert.equal(again.character.pets.pets.SA.bond,13);assert.equal(again.character.pets.mode,'follow');
+  assert.equal(again.character.pets.pets.SA.bond,10);assert.equal(again.character.pets.mode,'follow');
   assert.equal(again.character.pets.shards,9);
   console.log('PASS: persistent mode, friendship and first reward');
 });

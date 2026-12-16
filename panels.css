@@ -254,7 +254,16 @@ body #profile :is(#quality,#btnRecoveryCode){background:var(--button);color:var(
 #petDialog .petTactics input{accent-color:var(--mint);width:17px;height:17px}
 #petModeHelp{flex-basis:100%;color:#bed0de;line-height:1.5}
 #petDialog #petStageWrap{align-self:start}
-#petBond{color:#f8ccaa;font-size:13px;padding-top:8px;font-weight:bold}
+#petBond{color:#ffb5c7;font-size:14px;padding-top:8px;font-weight:bold}
+#petBondTrack{height:7px;border-radius:8px;background:#0c1221;overflow:hidden;margin:7px auto;width:88%}
+#petBondFill{height:100%;border-radius:8px;background:linear-gradient(90deg,#ed7ba7,#ffcbac)}
+#petMood{color:#ffdeb0;font-size:13px}
+#petCareActions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#petCareActions small{display:block;color:#ffb5c7;font-size:12px;margin-top:4px;font-variant-numeric:tabular-nums}
+#petCareActions .resting small{color:#c2d1ee}
+#petDialog .petFoodRow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:10px 0}
+#petDialog :is(.petFoodRow small,.petBondHint){color:#c0d2e6;font-size:12px;line-height:1.6}
+#petDialog .petBondHint{margin-top:8px}
 #petFeedback{min-height:24px;padding:6px 0;color:#f4ce88;font-size:13px}
 #petInfoLine{white-space:pre-line;line-height:1.65}
 #petDialog .petManage{padding-top:9px;border-top:1px solid var(--line)}
@@ -323,4 +332,52 @@ body dialog#birthdayCurtain[open]{margin:auto;text-align:center;color:#ffeac4;bo
   body dialog#questLog header>div small{font-size:12px}
   #questLog .qWrite input::placeholder{font-size:12px}
   #questLog .qPicks{font-size:16px}
+}
+
+/* Shared fitting room for the clothing shop and inventory. */
+.fc{display:grid;grid-template-columns:38% minmax(0,1fr);gap:20px;color:#f5e7d5;font:14px system-ui}
+.fcStage{display:flex;flex-direction:column;justify-content:center;align-items:center;border-radius:14px;background:radial-gradient(ellipse at 50% 48%,#466784,#203451 62%,#101b31);border:1px solid #877154;min-width:0;overflow:hidden}
+.fcStage>div:last-child{display:flex;align-items:center;justify-content:center;gap:12px;color:#fae3b7;font-size:13px;margin:0 0 10px}
+.fcModel{width:100%;position:relative;flex:1;min-height:210px}
+.fcModel canvas{position:absolute;width:100%;height:100%;object-fit:contain;inset:0;pointer-events:none}
+.fcCatalog{display:flex;flex-direction:column;gap:10px;min-width:0}
+body dialog[id] .fc button{background:#203653;border:1px solid #506586;color:#f8e7cb;box-shadow:none;cursor:pointer;border-radius:8px;padding:7px 11px;font:600 14px system-ui;min-height:32px}
+body dialog[id] .fc button[aria-pressed=true]{background:#51382b;color:#ffe5a4;border-color:#f5bc62;box-shadow:inset 0 0 0 1px #f3bf69}
+.fcSeries,.fcCards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+body dialog[id] .fcSeries button{padding:4px 1px;font-size:13px}
+body dialog[id] .fcCards button{padding:4px 4px 8px;display:grid;justify-items:center;gap:4px;font-size:13px}
+.fcCards img{display:block;width:100%;border-radius:6px}
+.fcCards small{font:12px system-ui;color:#e7cca2}
+.fcTitle,.fcActions{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.fcTitle{padding-top:9px;border-top:1px solid #49617a;font-size:18px}
+.fcTitle strong{color:#ffd28b;font-size:15px}
+.fcHint{font-size:13px;color:#d9e4f8;min-height:18px}
+.fcProgress{display:flex;flex-wrap:wrap;gap:5px}
+.fcProgress:empty{display:none}
+.fcProgress span{border-radius:5px;background:#3e2b31;color:#ffc39f;font-size:12px;padding:4px 6px}
+.fcProgress span.done{color:#94ebd6;background:#113d41}
+.fcActions{margin-top:auto;min-height:36px}
+.fcActions span{margin-right:auto;font-size:12px;color:#c4d0e4}
+body dialog[id] .fcActions button:last-child{background:linear-gradient(#ffdf99,#e8ab56);color:#352412;border-color:#ffdb9e}
+@media(max-width:600px) and (orientation:portrait){
+ .fc{grid-template-columns:1fr;gap:10px}
+ .fcModel{min-height:0;height:clamp(110px,26dvh,244px);flex:none}
+ .fcStage>div:last-child{margin:0 0 4px}
+ .fcCatalog{gap:7px}
+ body dialog[id] .fcCards button{font-size:clamp(10px,3vw,13px);padding:3px 2px 5px}
+ .fcCards small{font-size:11px}
+ .fcSeries,.fcCards{gap:4px}
+ .fcProgress span{padding:3px 4px}
+}
+@media(min-width:540px) and (orientation:landscape) and (max-height:565px){
+ body #bagDialog .bagTabs,body #clothShop .bagTabs{position:absolute;top:4px;left:26%;width:45%;padding:0;margin:0}
+ body #clothShop .bagTabs button{min-height:32px;font-size:12px;padding:2px}
+ .fc{grid-template-columns:34% 1fr;gap:12px}
+ .fcModel{min-height:120px}
+ .fcCatalog{gap:5px}
+ .fcCards img{max-height:clamp(42px,18vh,99px);object-fit:contain}
+ body dialog[id] .fcCards button{padding:3px;gap:1px;font-size:12px}
+ .fcTitle{padding-top:3px;font-size:15px}
+ .fcProgress span{padding:2px 4px}
+ .fcStage>div:last-child{gap:5px;font-size:12px}
 }

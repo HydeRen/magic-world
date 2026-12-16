@@ -2,7 +2,7 @@
  * 职业技能测试（战士/法师/道士新四技能）：
  * - 战士：开扇正面 180°+3s CD、拉牌拉至面前 2 米、强选下次攻击 300%
  * - 法师：射牌单体锁定、出鸽砸锁定目标头顶、火盆准星半径 2 持续灼烧、雪花纸目标头顶半径 3
- * - 道士：通灵灵体攻击/跟随/停止三形态、催眠 3 秒（概率）被打醒
+ * - 道士：通灵灵体攻击/跟随/停止三形态、催眠 5 秒（概率）被打醒
  * 仅对临时测试服运行：
  *   CLASS_DB=/tmp/opencode/class-skills.db MAGIC_WS_URL=ws://127.0.0.1:8230/ws node tests/class-skills.cjs
  */
@@ -198,7 +198,7 @@ async function normalHit(attacker, target, atkRot = 0) {
   assert(stop1 && stop2 && Math.hypot(stop2.x - stop1.x, stop2.z - stop1.z) < 1.2, 'stop spirit stays put while owner moves away');
   console.log('OK 道士通灵：跟随贴主人、停止原地不动');
 
-  // ---- 道士：催眠 3 秒（概率）+ 被打醒 ----
+  // ---- 道士：催眠 5 秒（概率）+ 被打醒 ----
   let asleep = false;
   for (let round = 0; round < 3 && !asleep; round++) {
     for (const [caster, cx] of [[M, -44], [M2, -42], [M3, -40]]) {
@@ -209,7 +209,7 @@ async function normalHit(attacker, target, atkRot = 0) {
     asleep = [M, M2, M3].some(c => c.messages.some(m => m.type === 'classSkill' && m.id === 'hypnosis' && m.asleep));
     if (!asleep) await delay(10200);
   }
-  assert(asleep, 'hypnosis eventually lands (40% x up to 9 tries)');
+  assert(asleep, 'hypnosis eventually lands (70% x up to 9 tries)');
   const vHit = V.messages.find(m => m.type === 'hit' && m.weaponId === 'hypnosis');
   assert(vHit && Number.isFinite(vHit.sleepUntil), 'victim got sleepUntil');
   // 睡眠中移动无效
@@ -227,7 +227,7 @@ async function normalHit(attacker, target, atkRot = 0) {
   await delay(800);
   const snapMoved = [...M.messages].reverse().find(m => m.type === 'snapshot')?.players.find(p => p.id === V.id);
   assert(snapMoved && snapMoved.z > 17, 'woken V can move again, z=' + (snapMoved && snapMoved.z));
-  console.log('OK 道士催眠：入睡 3 秒不能动，被打一下即醒');
+  console.log('OK 道士催眠：入睡 5 秒不能动，被打一下即醒');
 
   for (const x of [W, F1, F2, F3, P1, FT, S, T1, T2, T3, T4, M, M2, M3, V]) x.close();
   console.log('CLASS_SKILLS_OK');

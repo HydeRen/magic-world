@@ -2,10 +2,20 @@
 const R=require('../combat.js');
 const {randomInt}=require('node:crypto');
 const modes=['active','passive','follow'];
-const care={pat:[2,60],bath:[4,600],play:[3,180],call:[1,120],feed:[3,0]};
+const care=R.petCare;
+// Only called once per eligible participant. Independent of the box roll and its pity counter.
+const candyLimit=30;
+function rollCandy(st,roll=()=>randomInt(100)){
+  st.candyDry=(st.candyDry||0)+1;
+  if(st.candyDry<candyLimit && roll()!==0)return false;
+  st.candyDry=0;
+  st.food++;
+  return true;
+}
 function bond(entry,action,at){
   const [value,seconds]=care[action];
   entry.careAt=at;
+  if(!value || entry.bond>=100)return;
   entry.gains??={};
   if(at<(entry.gains[action]||0))return;
   entry.gains[action]=at+seconds*1000;
@@ -26,7 +36,7 @@ function note(p,t,at,counter){
 }
 function walk(p,d,at){
   const st=p.pets,e=st?.pets[st.active];
-  if(!e||p.hall||d<=0||d>3.5)return false;
+  if(!e||e.bond>=100||p.hall||d<=0||d>3.5)return false;
   const elapsed=Math.min(500,at-(p.petWalkAt||at));
   p.petWalkAt=at;
   e.walk=(e.walk||0)+Math.min(d,elapsed*.012);
@@ -135,4 +145,4 @@ function create({players,npcs,pickups,visible,collect,legal,strike,power,notify,
   }
   return tick;
 }
-module.exports={modes,care,absorb,bond,walk,reset,note,create};
+module.exports={modes,care,rollCandy,candyLimit,absorb,bond,walk,reset,note,create};
