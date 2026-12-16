@@ -5,24 +5,26 @@ const {readFileSync}=require('node:fs'), vm=require('node:vm'), R=require('../co
 const source=readFileSync(require.resolve('../sounds.js'),'utf8');
 const storage=new Map();
 function setup(supported=true){
-  const samples=[],controls={},param=()=>({value:0,setTargetAtTime(v){this.value=v;}});
+  const samples=[],loops=[],controls={},param=()=>({value:0,setTargetAtTime(v){this.value=v;}});
   const el=()=>({events:{},addEventListener(name,f){this.events[name]=f;},getAttribute(){},setAttribute(){},matches(){return false;}});
   const document={...el(),hidden:false,getElementById:id=>controls[id]??=el()};
   let t=0,ctx;
   class Context{
-    constructor(){ctx=this;this.state='running';this.sampleRate=44100;}
+    constructor(){ctx=this;this.currentTime=0;this.state='running';this.sampleRate=44100;}
     createGain(){return {gain:param(),connect(){},disconnect(){}};}
     createDynamicsCompressor(){return {connect(){},threshold:param(),knee:param(),ratio:param(),attack:param(),release:param()};}
     createBuffer(n,len){const arr=new Float32Array(len);return {getChannelData:()=>arr};}
     createBufferSource(){
-      return {playbackRate:param(),connect(){},disconnect(){},start(){samples.push(this.buffer.getChannelData(0));this.onended();}};
+      return {context:this,playbackRate:param(),connect(){},disconnect(){},
+        start(){if(this.loop){loops.push(this);return;}samples.push(this.buffer.getChannelData(0));this.onended();},
+        stop(){assert(!this.stopped);this.stopped=true;this.onended();}};
     }
   }
   const window={AudioContext:supported?Context:undefined};
   vm.runInNewContext(source,{window,document,performance:{now:()=>t},
     localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
   const click=()=>document.events.click({isTrusted:true,target:{closest:()=>el()},detail:1});
-  return {samples,controls,document,click,sfx:window.MagicSounds,advance:()=>{t+=300;},ctx:()=>ctx};
+  return {samples,loops,controls,document,click,sfx:window.MagicSounds,advance:()=>{t+=300;},ctx:()=>ctx};
 }
 const {samples,controls,document,click,sfx,advance,ctx}=setup();
 sfx.play('hurt');assert.equal(samples.length,0);
@@ -63,3 +65,24 @@ next.sfx.play('hit');assert.equal(next.samples.length,1);
 assert.equal(setup().controls.soundVolume.value,42);
 const silent=setup(false);silent.click();silent.sfx.skill('dove');assert.equal(silent.samples.length,0);
 console.log('PASS: UI, jump, landing, footsteps, 12 skills, 9 projectiles, strikes and hurt, caching, mute, volume and audio fallback');
+// A race uses one continuous voice. The next match reuses the same sample.
+const car=setup();
+car.sfx.engine(0);assert.equal(car.samples.length,0);
+car.click();car.sfx.engine(0);
+const idle=car.loops[0],basePitch=idle.playbackRate.value;
+assert(idle.buffer.getChannelData(0).every(Number.isFinite));
+assert(idle.buffer.getChannelData(0).some(v=>Math.abs(v)>.1));
+for(let i=0;i<300;i++)car.sfx.engine(19,1);
+assert.equal(car.loops.length,1);assert(idle.playbackRate.value>basePitch*2);
+car.sfx.engine(0);assert.equal(idle.playbackRate.value,basePitch);
+car.controls.soundToggle.events.click();assert(idle.stopped);
+car.sfx.engine(12);assert.equal(car.loops.length,1);
+car.controls.soundToggle.events.click();car.sfx.engine(-5,-1);
+assert.equal(car.loops[1].buffer,idle.buffer);
+car.document.hidden=true;car.document.events.visibilitychange();assert(car.loops[1].stopped);
+car.document.hidden=false;car.document.events.visibilitychange();car.sfx.engine(10);
+car.sfx.stopEngine();car.sfx.stopEngine();assert(car.loops[2].stopped);
+car.sfx.engine(0);car.controls.soundVolume.value=0;car.controls.soundVolume.events.input();
+assert(car.loops[3].stopped);
+silent.sfx.engine(19,1);silent.sfx.stopEngine();assert.equal(silent.loops.length,0);
+console.log('PASS: idle, acceleration, coast, reverse, one loop, mute, visibility, stop, buffer reuse, unsupported browser');

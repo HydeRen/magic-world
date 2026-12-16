@@ -11,10 +11,48 @@ function silhouette(kind,color){
   ${kind==='ambulance'?'<path fill="#ed535f" d="M32 10h7v7h7v7h-7v7h-7v-7h-7v-7h7zM9 33h70v4H9z"/>':''}
   <g fill="#101729" stroke="#bacedc" stroke-width="3"><circle cx="29" cy="43" r="10"/><circle cx="97" cy="43" r="10"/></g></svg>`;
 }
-export function circuit({outside,player,marshal,label,makeCar,makeAmbulance,send,sfx,sparks,toggle,toast,resetKeys,position}){
+// Reuse the island mesh, roadside signs and real ring road. Only the
+// static, solid-colour parts of these copies are batched, once per page.
+function buildCourse(backdrop,batchScenery){
+  const course=new T.Scene(),road=backdrop.outer.clone();
+  road.add(...backdrop.props);
+  batchScenery(road,new Set());
+  const sky=backdrop.stars.clone();
+  sky.scale.setScalar(.45);
+  course.background=new T.Color(0x302153);
+  course.fog=new T.Fog(0x433263,45,140);
+  const sun=new T.DirectionalLight(0xffe7cb,2.05);
+  sun.position.set(-24,38,18);
+  course.add(sky,road,backdrop.island.clone(),sun,
+    new T.HemisphereLight(0xfff0d8,0xa88bb0,1.5),new T.AmbientLight(0x8f7bd8,.32));
+  // Fixed transforms, no shadow-map pass or changing point-light variants.
+  road.updateMatrixWorld(true);
+  road.traverse(o=>{o.matrixAutoUpdate=false;});
+  road.matrixWorldAutoUpdate=false;
+  return course;
+}
+export function circuit({outside,backdrop,batchScenery,player,marshal,label,makeCar,makeAmbulance,send,sfx,glowTex,warm,toggle,toast,resetKeys,position}){
   let state=null,received=0,lastInput=0,pass=0,flash=0,quitAt=0,guide=false,slot=null,selection='audi',tab='garage',scores,notice='';
   const dialog=$('raceBox'),cars=new Map(),visible=[],gates=[];
+  let course=null,offset=0;
   const group=new T.Group();outside.add(group);group.userData.raceDynamic=true;
+  // Reuse one effect across all 36 checkpoints instead of allocating,
+  // uploading, then disposing a geometry and a GPU program at each gate.
+  const points=new T.BufferGeometry(),vel=new Float32Array(24*3);
+  const pos=new T.BufferAttribute(new Float32Array(vel.length),3).setUsage(T.DynamicDrawUsage);
+  points.setAttribute('position',pos);
+  const trail=new T.Points(points,new T.PointsMaterial({map:glowTex,size:.23,
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
+  trail.visible=false;trail.frustumCulled=false;
+  let age=0;
+  function sparks(color){
+    age=0;trail.visible=true;trail.material.color.setHex(color);
+    trail.position.copy(player.root.position);trail.position.y+=1;
+    for(let i=0;i<vel.length;i+=3){
+      const a=Math.random()*Math.PI*2,speed=1+Math.random()*3;
+      vel[i]=Math.cos(a)*speed;vel[i+1]=Math.random()*4;vel[i+2]=Math.sin(a)*speed;
+    }
+  }
   const box=new T.BoxGeometry(1,1,1);
   function piece(parent,x,y,z,w,h,d,c,opacity=1){
     const o=new T.Mesh(box,new T.MeshBasicMaterial({color:c,transparent:opacity<1,opacity,depthWrite:opacity===1}));
@@ -147,7 +185,8 @@ export function circuit({outside,player,marshal,label,makeCar,makeAmbulance,send
   }
   function end(result){
     if(!state)return;
-    state=null;toggle(false,result);resetKeys();
+    sfx.stopEngine?.();
+    state=null;trail.visible=false;outside.add(group);toggle(false,result);resetKeys();
     for(const v of visible)v.car.visible=false;
     visible.length=0;
     for(const g of gates)g.visible=false;
@@ -171,7 +210,11 @@ export function circuit({outside,player,marshal,label,makeCar,makeAmbulance,send
     received=performance.now();
     if(!state||m.race!==state.race){
       if(state)end();
-      state=m;pass=me.passed;guide=false;quitAt=0;lastInput=0;$('raceQuit').textContent='退出';
+      const first=!course;
+      course??=buildCourse(backdrop,batchScenery);
+      course.add(group);stand.visible=false;start.visible=true;marshal.root.visible=false;
+      offset=m.at-received;
+      state=m;pass=-1;guide=false;quitAt=0;lastInput=0;$('raceQuit').textContent='退出';
       for(const el of document.querySelectorAll('dialog[open]'))el.close();
       toggle(true,me);resetKeys();
       for(const id of ['raceHud','raceButtons','raceArrow'])$(id).hidden=false;
@@ -181,6 +224,10 @@ export function circuit({outside,player,marshal,label,makeCar,makeAmbulance,send
         let v=cars.get(key);
         if(!v){
           v=d.kind==='ambulance'?makeAmbulance():makeCar(d.kind);
+          const shade=new T.Mesh(new T.CircleGeometry(1,16),
+            new T.MeshBasicMaterial({color:0x180f2e,transparent:true,opacity:.36,depthWrite:false}));
+          shade.rotation.x=-Math.PI/2;shade.scale.set(1.55,2.9,1);shade.position.y=.115;
+          v.car.add(shade);
           const tag=label(i===0?'01':'02');tag.scale.set(2,.55,1);tag.position.y=3.5;
           v.car.add(tag);v.tag=tag;
           group.add(v.car);cars.set(key,v);
@@ -188,15 +235,21 @@ export function circuit({outside,player,marshal,label,makeCar,makeAmbulance,send
         v.car.visible=true;v.tag.visible=i!==m.me;
         v.car.position.set(d.x,0,d.z);v.car.rotation.y=d.rot;visible.push(v);
       }
+      if(first){course.add(trail);warm(course);}
     }
+    // Estimate the server clock from the least delayed packets. A late
+    // packet should not pull both the camera and timer backwards.
+    offset=Math.max(offset-.12,m.at-received);
     state=m;
     if(old&&me.bump&&me.bump!==old.bump){sparks(0xff985e);sfx.play('hurt',.65);}
-    if(pass<me.passed){sparks(0xffda69);sfx.play('coin',.75);flash=received+450;}
-    pass=me.passed;
-    gate(gates[0],pass+1);gate(gates[1],pass+2);
-    $('raceLap').textContent='第 '+(1+Math.floor(pass/12))+' / 3 圈';
-    $('raceGate').textContent='光门 '+(pass%12)+' / 12';
-    Array.from($('racePips').children).forEach((el,i)=>el.className=i<pass%12?'lit':i===pass%12?'next':'');
+    if(pass>=0&&pass<me.passed){sparks(0xffda69);sfx.play('coin',.75);flash=received+450;}
+    if(pass!==me.passed){
+      pass=me.passed;
+      gate(gates[0],pass+1);gate(gates[1],pass+2);
+      $('raceLap').textContent='第 '+(1+Math.floor(pass/12))+' / 3 圈';
+      $('raceGate').textContent='光门 '+(pass%12)+' / 12';
+      Array.from($('racePips').children).forEach((el,i)=>el.className=i<pass%12?'lit':i===pass%12?'next':'');
+    }
     const other=m.riders[1-m.me];
     $('racePlace').textContent=other?(me.s>=other.s?'第 1 名':'第 2 名'):'免费练习';
     $('raceGap').textContent=other?(other.off?'对手断线 '+Math.ceil((other.off-m.at)/1000)+'s':
@@ -207,20 +260,39 @@ export function circuit({outside,player,marshal,label,makeCar,makeAmbulance,send
   }
   function tick(dt,gas,steer,brake){
     const now=performance.now(),m=state,d=m.riders[m.me];
-    if(now-lastInput>=65){lastInput=now;packet('drive',{gas,steer,brake});}
-    const lag=Math.min(140,now-received),at=m.at+lag;
+    if(now-lastInput>=65){
+      lastInput=now;packet('drive',{gas,steer,brake});
+      if(now-received>2000)sfx.stopEngine?.();
+      else sfx.engine?.(d.speed,brake||m.at<m.start||d.freeze>m.at?0:gas);
+    }
+    // Bridge short delivery gaps on the circular road, with a hard cap
+    // on extrapolation. Scoring, impacts and respawns stay server-owned.
+    const lag=Math.min(300,Math.max(0,now+offset-m.at)),at=m.at+lag;
     for(const [i,r] of m.riders.entries()){
       const v=visible[i],o=v.car;
-      const advance=r.speed*lag/1000;
-      const x=r.x+Math.sin(r.rot)*advance,z=r.z+Math.cos(r.rot)*advance;
-      const t=Math.hypot(o.position.x-x,o.position.z-z)>5?1:1-Math.exp(-dt*19);
+      const advance=r.off||r.freeze>m.at?0:r.speed*lag/1000;
+      const radius=Math.hypot(r.x,r.z),angle=Math.atan2(r.x,r.z);
+      const turn=r.rot-angle-Math.PI/2;
+      const arc=advance*Math.cos(turn)/radius;
+      const lane=Math.max(113.35,Math.min(118.65,radius-advance*Math.sin(turn)));
+      const x=Math.sin(angle+arc)*lane,z=Math.cos(angle+arc)*lane;
+      const t=r.freeze>m.at||Math.hypot(o.position.x-x,o.position.z-z)>6?1:1-Math.exp(-dt*19);
       o.position.x+=(x-o.position.x)*t;o.position.z+=(z-o.position.z)*t;
-      o.rotation.y+=delta(r.rot-o.rotation.y)*t;
+      o.rotation.y+=delta(r.rot+arc-o.rotation.y)*t;
       o.visible=i===m.me||(!r.off&&at>r.ghost);
       for(const w of v.wheels)w.rotation.x+=r.speed*dt/(v.wheelRadius||.56);
       if(i===m.me){
         player.root.position.copy(o.position);player.root.rotation.y=o.rotation.y;
       }
+    }
+    if(trail.visible){
+      age+=dt;
+      for(let i=0;i<vel.length;i+=3){
+        pos.setXYZ(i/3,vel[i]*age,vel[i+1]*age-2*age*age,vel[i+2]*age);
+      }
+      pos.needsUpdate=true;
+      trail.material.opacity=Math.max(0,1-age/.55);
+      trail.visible=age<.55;
     }
     const left=Math.ceil((Math.max(m.start,d.freeze)-at)/1000);
     const caption=now-received>2000?'等待连接':left>0?(d.freeze?'复位 '+left:String(left)):at<m.start+750?'GO!':
@@ -250,5 +322,5 @@ export function circuit({outside,player,marshal,label,makeCar,makeAmbulance,send
     start.visible=d<85;
     if(canEnter&&d<28&&performance.now()>nextBoard){nextBoard=performance.now()+20000;packet('board');}
   }
-  return {receive,tick,nearby,get active(){return !!state;},get modal(){return dialog.open||$('raceFinish').open;},clear:()=>end()};
+  return {receive,tick,nearby,get scene(){return course;},get active(){return !!state;},get modal(){return dialog.open||$('raceFinish').open;},clear:()=>end()};
 }

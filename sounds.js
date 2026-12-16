@@ -18,6 +18,7 @@
     toggle.textContent=Audio?(muted||!volume?'音效关':'音效开'):'不支持音效';
     toggle.setAttribute('aria-pressed',String(!!Audio&&!muted&&volume>0));
     toggle.disabled=slider.disabled=!Audio;
+    if(!gain())stopEngine();
     if(master)master.gain.setTargetAtTime(gain(),ctx.currentTime,.012);
     if(persist)try{localStorage.setItem('mw.sfx.v1',JSON.stringify({muted,volume}));}catch{}
   }
@@ -107,6 +108,54 @@
     cache.set(key,buffer);
     return buffer;
   }
+  // One seamless mono loop for the local race car. Firing pulses, a little
+  // crank wobble and filtered exhaust noise keep it audible on phone speakers.
+  let motor=null;
+  function engineBuffer(){
+    if(cache.has('engine'))return cache.get('engine');
+    const n=Math.round(ctx.sampleRate*.5);
+    const buffer=ctx.createBuffer(1,n,ctx.sampleRate),data=buffer.getChannelData(0);
+    let low=0,mid=0;
+    for(let i=0;i<n;i++){
+      const a=2*Math.PI*i/n;
+      const phase=24*a+.16*Math.sin(3*a)+.06*Math.sin(7*a);
+      const noise=Math.random()*2-1;
+      mid+=.23*(noise-mid);low+=.045*(noise-low);
+      const exhaust=(mid-low)*Math.min(1,i/96,(n-1-i)/96);
+      const beat=.78+.16*Math.cos(phase)+.06*Math.sin(phase/2);
+      data[i]=beat*(.27*Math.sin(phase)+.29*Math.sin(2*phase)+.13*Math.sin(3*phase+.3)
+        +.09*Math.sin(5*phase)+.05*Math.sin(8*phase)+.48*exhaust);
+    }
+    cache.set('engine',buffer);
+    return buffer;
+  }
+  function stopEngine(){
+    if(!motor)return;
+    const {src,trim}=motor,at=src.context.currentTime;
+    motor=null;
+    trim.gain.setTargetAtTime(0,at,.018);
+    src.stop(at+.1);
+  }
+  function engine(speed,throttle=0){
+    if(!Number.isFinite(speed)||!gain()||ctx?.state!=='running'){
+      stopEngine();return;
+    }
+    const at=ctx.currentTime;
+    if(!motor){
+      const src=ctx.createBufferSource(),trim=ctx.createGain();
+      src.buffer=engineBuffer();src.loop=true;
+      src.playbackRate.value=.82;trim.gain.value=0;
+      src.connect(trim);trim.connect(bus);
+      src.onended=()=>{src.disconnect();trim.disconnect();};
+      src.start();motor={src,trim};
+    }
+    const v=Math.min(1,Math.abs(speed)/19),load=Math.min(1,Math.abs(throttle));
+    const pitch=.82+1.95*v+.33*load;
+    const level=.14+.13*v+.15*load;
+    motor.src.playbackRate.setTargetAtTime(pitch,at,.09);
+    motor.trim.gain.setTargetAtTime(level,at,.055);
+  }
+
   function play(key,level=1,pitch=1){
     if(!ctx||!gain()||active>=16||!Number.isFinite(level)||level<=0||ctx.state==='closed')return;
     if(ctx.state!=='running' && (!['click','jump'].includes(key)||active))return;
@@ -144,6 +193,7 @@
       if(name==='pointerdown'?e.button===0&&b.matches(pressOnly):(!b.matches(pressOnly)||!e.detail))play('click');
     },{capture:true,passive:true});
   }
+  window.addEventListener?.('pagehide',stopEngine);
   let distance=0,side=1;
   function walk(meters,running){
     if(!meters||meters>1){distance=0;return;}
@@ -154,6 +204,6 @@
     play('step',running?.94:.74,1+side*.05+Math.random()*.045+(running?.09:0));
   }
   update();
-  window.MagicSounds=Object.freeze({walk,play,skill:(id,level)=>play(Object.hasOwn(motifs,id)?id:'skill',level),
+  window.MagicSounds=Object.freeze({walk,play,engine,stopEngine,skill:(id,level)=>play(Object.hasOwn(motifs,id)?id:'skill',level),
     cast:(fx,level)=>play(['moon','heart','star','mind','white','red','blue','lightning'].includes(fx)?fx:'cast',level,.98+Math.random()*.04)});
 })();
