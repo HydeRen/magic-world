@@ -4273,7 +4273,7 @@ function checkDeaths() {
       saveCharacter(p);
       sendCombat(p);
       send(p.ws, { type: 'respawn', x: p.x, z: p.z, hp: p.hp, shieldUntil: p.shieldUntil, room:p.room||'world' });
-      if(oldRoom!==(p.room||'world'))sendPickups(p.ws);
+      sendPickups(p.ws);
     }
   }
 }
