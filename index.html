@@ -3146,7 +3146,9 @@ function mceLogoTexture(){
     // 背面略缩回的衬板 + 立柱
     const poleG=new THREE.CylinderGeometry(.09,.12,3.4,8); const Mp=new THREE.Matrix4().makeTranslation(x,1.7,z);
     pushGeo(frameBuf,poleG,Mp,darkPole); poleG.dispose();
-    const frG=new THREE.BoxGeometry(3.7,1.9,.14); const Mf=new THREE.Matrix4().makeRotationY(ry).setPosition(x,3.3,z);
+    // 衬板略向后缩，避免实心框盒遮住正面海报（否则广告牌只剩一块黑板）
+    const frG=new THREE.BoxGeometry(3.7,1.9,.14);
+    const Mf=new THREE.Matrix4().makeRotationY(ry).setPosition(x-Math.sin(ry)*.08,3.3,z-Math.cos(ry)*.08);
     pushGeo(frameBuf,frG,Mf,darkFrame); frG.dispose();
     const topG=new THREE.BoxGeometry(3.8,.14,.2); const Mt=new THREE.Matrix4().makeRotationY(ry).setPosition(x,4.32,z);
     pushGeo(frameBuf,topG,Mt,gold); topG.dispose();
