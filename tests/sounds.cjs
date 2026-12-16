@@ -5,7 +5,7 @@ const {readFileSync}=require('node:fs'), vm=require('node:vm'), R=require('../co
 const source=readFileSync(require.resolve('../sounds.js'),'utf8');
 const storage=new Map();
 function setup(supported=true){
-  const samples=[],loops=[],controls={},param=()=>({value:0,setTargetAtTime(v){this.value=v;}});
+  const samples=[],levels=[],loops=[],controls={},param=()=>({value:0,setTargetAtTime(v){this.value=v;}});
   const el=()=>({events:{},addEventListener(name,f){this.events[name]=f;},getAttribute(){},setAttribute(){},matches(){return false;}});
   const document={...el(),hidden:false,getElementById:id=>controls[id]??=el()};
   let t=0,ctx;
@@ -15,8 +15,8 @@ function setup(supported=true){
     createDynamicsCompressor(){return {connect(){},threshold:param(),knee:param(),ratio:param(),attack:param(),release:param()};}
     createBuffer(n,len){const arr=new Float32Array(len);return {getChannelData:()=>arr};}
     createBufferSource(){
-      return {context:this,playbackRate:param(),connect(){},disconnect(){},
-        start(){if(this.loop){loops.push(this);return;}samples.push(this.buffer.getChannelData(0));this.onended();},
+      return {context:this,playbackRate:param(),connect(target){this.target=target;},disconnect(){},
+        start(){if(this.loop){loops.push(this);return;}levels.push(this.target.gain.value);samples.push(this.buffer.getChannelData(0));this.onended();},
         stop(){assert(!this.stopped);this.stopped=true;this.onended();}};
     }
   }
@@ -24,9 +24,9 @@ function setup(supported=true){
   vm.runInNewContext(source,{window,document,performance:{now:()=>t},
     localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
   const click=()=>document.events.click({isTrusted:true,target:{closest:()=>el()},detail:1});
-  return {samples,loops,controls,document,click,sfx:window.MagicSounds,advance:()=>{t+=300;},ctx:()=>ctx};
+  return {samples,levels,loops,controls,document,click,sfx:window.MagicSounds,advance:()=>{t+=300;},ctx:()=>ctx};
 }
-const {samples,controls,document,click,sfx,advance,ctx}=setup();
+const {samples,levels,controls,document,click,sfx,advance,ctx}=setup();
 sfx.play('hurt');assert.equal(samples.length,0);
 click();assert.equal(samples.length,1);
 function check(fn){
@@ -35,6 +35,9 @@ function check(fn){
   return a;
 }
 check(()=>{for(let n=0;n<5;n++)sfx.walk(.5,false);});
+assert.equal(levels.at(-1),0.74/2);
+check(()=>{for(let n=0;n<6;n++)sfx.walk(.5,true);});
+assert.equal(levels.at(-1),0.94/2);
 const jump=check(()=>sfx.play('jump')), land=check(()=>sfx.play('land'));
 assert(jump.length>land.length && jump.length<44100*.3);
 assert.equal(check(()=>sfx.play('jump')),jump);

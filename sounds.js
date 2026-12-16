@@ -201,7 +201,7 @@
     const stride=running?2.65:2.07;
     if(distance<stride)return;
     distance%=stride;side*=-1;
-    play('step',running?.94:.74,1+side*.05+Math.random()*.045+(running?.09:0));
+    play('step', running ? 0.47 : 0.37,1+side*.05+Math.random()*.045+(running?.09:0));
   }
   update();
   window.MagicSounds=Object.freeze({walk,play,engine,stopEngine,skill:(id,level)=>play(Object.hasOwn(motifs,id)?id:'skill',level),

@@ -1119,6 +1119,7 @@ function keepDeadlines(p){
 function deactivateSession(session) {
   const p = session.player;
   if (p && players.get(p.identityId) === p) {
+    leaveStars(p);
     racing.detach(p);
     park(p,true);
     saveCharacter(p);
@@ -3406,12 +3407,56 @@ function handleChat(session,msg) {
   }
   if(text.replace(/\s/g,'').includes('生日快乐'))celebrate(p,at);
 }
+// 星空中的坐标仅用于合影，角色本人留在西舞台安全区。无存档、无战斗和经济效果。
+function sendStarRoster(){
+  const group=[...players.values()].filter(p=>p.star && onStage(p) && !p.racing);
+  const members=group.map(p=>{
+    const {id,name,color,classId,gender,robeId,hatId,wandId,magicBunny,fashionId}=snapshotPlayer(p,now());
+    return {id,name,color,classId,gender,robeId,hatId,wandId,magicBunny,fashionId,
+      host:id===BIRTHDAY_PLAYER_ID,pose:p.star.pose};
+  });
+  for(const p of group)send(p.ws,{type:'starRoster',members,serverTime:now(),curtain:party.curtain,at:party.revealedAt});
+}
+function leaveStars(p){
+  if(!p?.star)return;
+  delete p.star;sendStarRoster();
+}
+function handleStars(session,m){
+  const p=session.player,at=now();
+  if(!p)return;
+  if(m.action==='leave')return leaveStars(p);
+  if(!onStage(p)||p.racing||(!party.curtain&&!party.revealedAt)){
+    leaveStars(p);
+    return send(p.ws,{type:'starDenied'});
+  }
+  if(m.action==='join'){
+    if(!p.star){p.star={};sendStarRoster()}
+    return;
+  }
+  if(!p.star||!party.revealedAt)return;
+  const event={type:'starPulse',id:p.identityId,action:m.action};
+  if(m.action==='move'){
+    if(at<(session.starMoveAt||0)||!Number.isFinite(m.x)||!Number.isFinite(m.z)||Math.hypot(m.x,m.z)>6.46)return;
+    session.starMoveAt=at+65;
+    p.star.pose={x:m.x,z:m.z};Object.assign(event,p.star.pose,{jump:m.jump===true});
+  }else if(m.action==='heart'||m.action==='fire'){
+    if(at<(session.starFxAt||0))return;
+    session.starFxAt=at+3000;
+  }else return;
+  for(const q of players.values())if(q!==p&&q.star&&onStage(q)&&!club.blocked(p.identityId,q.identityId))send(q.ws,event);
+}
+
+
 function handleMessage(session, msg) {
   if (!msg || typeof msg !== 'object') return;
   const type = String(msg.type || '');
   try {
     if (type === 'hello') return handleHello(session, msg);
     if (!session.authenticated) { sendError(session.ws, '连接还没有完成登录。', 'auth'); return; }
+    if(type==='starParty')return handleStars(session,msg);
+    if(session.player?.star && !['chat','getRecoveryCode','club'].includes(type)){
+      if(type!=='questInteract'||msg.lineId!=='final'||msg.action!=='reveal')return;
+    }
     if(type==='race')return racing.handle(session.player,msg);
     if(session.player?.racing&&!['chat','getRecoveryCode'].includes(type))return;
     if (type === 'quizAnswer') return handleQuizAnswer(session, msg);
@@ -3735,6 +3780,7 @@ const STATIC_FILES = {
   '/fashion-ui.js': 'fashion-ui.js',
   '/thumbs.js': 'thumbs.js',
   '/panels.css': 'panels.css',
+  '/star-party.js': 'star-party.js',
   '/circuit.js': 'circuit.js',
   '/circuit.css': 'circuit.css',
   '/bacon-magic.png': 'bacon-magic.png',
