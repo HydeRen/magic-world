@@ -20,7 +20,7 @@ const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT || 8000);
 const HOST = process.env.HOST || '127.0.0.1';
 const DB_PATH = process.env.MAGIC_DB_PATH || path.join(ROOT, 'data', 'magic-world.sqlite');
-const WORLD_R = 340; // 直径由 216m 扩到 432m：保留核心区坐标不变，只向外圈加新区
+const WORLD_R = 360; // 扩到 360m，给北侧机场跑道和进近线路留空间
 const SNAPSHOT_MS = 100;
 const NEARBY_RANGE = 110;
 const SHOP_FRONT = { x: 0, z: 63 };
@@ -179,7 +179,7 @@ const LANDMARKS = [
   { id: 'market', name: '魔术菜市场', x: 128, z: 92, r: 18, xp: 15 },
   { id: 'farm', name: '南岛农场', x: -20, z: 150, r: 18, xp: 15 },
   { id: 'westfield', name: '西边草甸', x: -150, z: 45, r: 18, xp: 15 },
-  { id: 'northhill', name: '城堡后山', x: -35, z: -150, r: 18, xp: 15 },
+  { id: 'northhill', name: '城堡后山', x: -175, z: -110, r: 18, xp: 15 },
 ];
 // 只读写旧存档的收藏，不参与战斗或交易。
 const LEGACY_WEAPONS = ['cards', 'coin', 'rings', 'vanish'];
@@ -1345,8 +1345,8 @@ function handleMove(session, msg) {
   const veh=drivenCar(p);
   if(!!msg.driving!==!!veh)return;
   if (!isNum(msg.x) || !isNum(msg.z)) return;
-  let x = clamp(msg.x, -200, 200);
-  let z = clamp(msg.z, -200, 200);
+  let x = clamp(msg.x, -WORLD_R, WORLD_R);
+  let z = clamp(msg.z, -WORLD_R, WORLD_R);
   const r = Math.hypot(x, z);
   const maxR = p.hall ? 11 : WORLD_R - 0.5;
   if (r > maxR && r > 0) { x *= maxR / r; z *= maxR / r; }
@@ -1623,7 +1623,7 @@ for (const [id, name, x, z] of [
   ['farm-keeper', '农场·石叔', -8, 157],
   ['west-shepherd', '牧童·阿牧', -150, 40],
   ['west-fisher', '钓翁·老篙', -134, 54],
-  ['north-hermit', '守山人·白翁', -35, -148],
+  ['north-hermit', '守山人·白翁', -175, -108],
 ]) {
   npcs.push({ id, name, hostile: false, fan: true, spots: [[x, z]], maxHp: 60, radius: 3.5,
     x, z, angle: Math.atan2(-x, -z), moving: false, tx: x, tz: z, windup: 0, castMs: 0, nextGuardAt: 0 });

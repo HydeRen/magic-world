@@ -59,7 +59,7 @@ function unit(){
   assert.equal(e.bond,1);
   assert(R.sightBlocked(40,66,40,78));assert(R.sightBlocked(-48,42,-34,42));
   assert(!R.sightBlocked(-4,-60,4,-60));assert(!R.sightBlocked(-36,42,-34,42));
-  for(const [x,z] of [[0,72],[-39,57],[-40,41],[0,-70],[-42,162],[132,82],[-35,-156],[136,108]]){
+  for(const [x,z] of [[0,72],[-39,57],[-40,41],[0,-70],[-42,162],[132,82],[-175,-116],[136,108]]){
     const a=R.pushWalls({x,z},.55);assert(R.range(a,{x,z})>1);
     assert(R.range(a,R.pushWalls({...a},.55))<1e-6);
   }

@@ -1235,7 +1235,7 @@ const trackBackdrop={props:[]};
 }
 
 /* ---------- 浮岛地面 ---------- */
-const WORLD_R = 340;
+const WORLD_R = 360;
 {
   const grass=decorate(scene,mulberry32(47));
   const island = new THREE.Mesh(
@@ -2301,143 +2301,381 @@ function nearShop(){
 }
 
 /* ---------- 野外机场：真实比例航站楼 + 双跑道 + 停车场 + 自主起降客机 ---------- */
-const AIRPORT = { x: 0, z: -190, runwayZ: -300, runwayZ2: -322, rwLen: 220 };
+const AIRPORT = { x: 0, z: -190, runwayZ: -316, runwayZ2: -338, rwLen: 220 };
 {
   const g = new THREE.Group(); g.position.set(AIRPORT.x, 0, AIRPORT.z); scene.add(g);
-  const asphalt = new THREE.MeshLambertMaterial({ color: 0x4a4f57 });
-  const concrete = new THREE.MeshLambertMaterial({ color: 0x8d9299 });
-  const paint = new THREE.MeshLambertMaterial({ color: 0xf2f0e4 });
-  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; g.add(m); return m; };
 
-  // 停机坪（航站楼与指廊脚下） + 滑行道
-  add(new THREE.BoxGeometry(250, .12, 96), concrete, 0, .02, -52);
-  add(new THREE.BoxGeometry(220, .12, 26), concrete, 0, .03, -84);
-  // 两条跑道（东西向，北侧）
-  for (const [rz, len, w] of [[-110, 220, 20], [-132, 190, 16]]) {
-    add(new THREE.BoxGeometry(len, .14, w), asphalt, 0, .08, rz);
-    for (let i = -9; i <= 9; i++) add(new THREE.BoxGeometry(7, .02, 1.1), paint, i * 11, .16, rz);
-    for (const ex of [-1, 1]) for (let k = -2; k <= 2; k++) add(new THREE.BoxGeometry(3, .02, 1.3), paint, ex * (len / 2 - 7), .16, rz + k * (w / 6));
-  }
-  // 停车场（航站楼东南侧）+ 车位线
-  add(new THREE.BoxGeometry(96, .12, 34), asphalt, 52, .06, 50);
-  for (let i = -11; i <= 11; i++) add(new THREE.BoxGeometry(.3, .02, 15), paint, 52 + i * 4, .14, 52);
-
-  // 航站楼（Sculta 生成，真实比例 210×110×59 含塔台）
-  import('/vendor/three/examples/jsm/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-    const loader = new GLTFLoader();
-    const term = await loader.loadAsync('/airport/terminal-real.glb').catch(() => null);
-    if (term) { term.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.add(term.scene); }
-
-    // 停车场：Sculta 真车，5 款 × 多色
-    const CAR_MODELS = ['sedan', 'hatch', 'suv', 'van', 'pickup'];
-    const CAR_COLORS = [0x2f6fd0, 0xc23b6e, 0xf2e3b8, 0x2b2f36, 0x9aa4b0, 0x14665c, 0xb03a30, 0x6d4fa3];
-    const carScenes = await Promise.all(CAR_MODELS.map(m => loader.loadAsync(`/airport/car-${m}.glb`).then(x => x.scene).catch(() => null)));
-    let slot = 0;
-    for (let row = 0; row < 2; row++) for (let col = 0; col < 9; col++) {
-      const model = carScenes[slot % carScenes.length];
-      if (!model) { slot++; continue; }
-      const car = model.clone(true);
-      const color = CAR_COLORS[slot % CAR_COLORS.length];
-      car.traverse(o => {
-        if (o.isMesh && o.material) {
-          o.material = o.material.clone();
-          if (o.material.name === 'paint') o.material.color.setHex(color);
-        }
-      });
-      car.position.set(52 - 40 + col * 4, .08, 46 + row * 8);
-      car.rotation.y = row ? Math.PI : 0;
-      g.add(car);
-      slot++;
-    }
-
-    // 三架客机：C919 / A320 / B787，错峰起降（同一时间只飞一架，落地后冷却）
-    const PLANES = [
-      { file: 'c919', gate: -46, cruiseY: 72, speed: 40, wait: 12, parkFor: 120 },
-      { file: 'a320', gate: 0, cruiseY: 78, speed: 42, wait: 95, parkFor: 120 },
-      { file: 'b787', gate: 46, cruiseY: 88, speed: 48, wait: 190, parkFor: 120 },
-    ];
-    const fleet = [];
-    for (const conf of PLANES) {
-      const gltf = await loader.loadAsync(`/airport/plane-${conf.file}.glb`).catch(() => null);
-      if (!gltf) continue;
-      gltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      const holder = new THREE.Group(); holder.add(gltf.scene); g.add(holder);
-      holder.position.set(conf.gate, 0, -88);
-      holder.rotation.y = Math.PI;
-      fleet.push({ holder, conf, state: 'parked', t: 0, wait: conf.wait, x: conf.gate, z: -88, y: 0, rot: Math.PI, speed: 0, laps: 0 });
-    }
-
-    const RW = { x0: -105, x1: 105, z: -110 };
-    const CIRCLE = { cx: 0, cz: -40, r: 95, y: 0 };
-    let departCooldown = 0;          // 落地后冷却秒数，避免连续起降
-    const setPlane = (pl, x, z, y, rotY, bank) => {
-      pl.x = x; pl.z = z; pl.y = y;
-      pl.holder.position.set(x, y, z);
-      pl.holder.rotation.y = rotY;
-      pl.holder.rotation.z = bank || 0;
-    };
-    const lerp = (a, b, k) => a + (b - a) * k;
-    window.__airportTick = (dt) => {
-      if (departCooldown > 0) departCooldown = Math.max(0, departCooldown - dt);
-      for (const pl of fleet) {
-        const conf = pl.conf;
-        pl.t += dt;
-        if (pl.state === 'parked') {
-          if (pl.wait > 0) pl.wait = Math.max(0, pl.wait - dt);
-          setPlane(pl, conf.gate, -88, 0, Math.PI, 0);
-          const othersFlying = fleet.some(o => o !== pl && o.state !== 'parked');
-          if (pl.wait <= 0 && departCooldown <= 0 && !othersFlying) {
-            pl.state = 'taxiOut'; pl.t = 0; pl.wait = 0;
-          }
-        } else if (pl.state === 'taxiOut') {
-          const k = Math.min(1, pl.t / 11);
-          setPlane(pl, lerp(conf.gate, RW.x0, k), lerp(-88, RW.z, k), 0, Math.PI / 2, 0);
-          if (k >= 1) { pl.state = 'roll'; pl.t = 0; pl.speed = 6; }
-        } else if (pl.state === 'roll') {
-          pl.speed = Math.min(conf.speed, pl.speed + 9 * dt);
-          const nx = Math.min(RW.x1, pl.x + pl.speed * dt);
-          setPlane(pl, nx, RW.z, 0, Math.PI / 2, 0);
-          if (nx >= 45) { pl.state = 'climb'; pl.t = 0; pl.vy = 0; }
-        } else if (pl.state === 'climb') {
-          pl.vy = Math.min(11, (pl.vy || 0) + 5 * dt);
-          const ny = Math.min(conf.cruiseY, pl.y + pl.vy * dt);
-          const nx = Math.min(115, pl.x + pl.speed * 0.75 * dt);
-          setPlane(pl, nx, RW.z, ny, Math.PI / 2 - Math.min(0.5, pl.t * 0.12), -0.16 * Math.min(1, pl.t / 2));
-          if (ny >= conf.cruiseY) {
-            pl.state = 'circuit'; pl.t = 0; pl.angle = Math.atan2(RW.z - CIRCLE.cz, pl.x - CIRCLE.cx);
-          }
-        } else if (pl.state === 'circuit') {
-          pl.angle += dt * (conf.speed / CIRCLE.r) * 0.8;
-          const cx = CIRCLE.cx + Math.cos(pl.angle) * CIRCLE.r;
-          const cz = CIRCLE.cz + Math.sin(pl.angle) * CIRCLE.r;
-          setPlane(pl, cx, cz, conf.cruiseY, -pl.angle + Math.PI / 2, -0.22);
-          if (pl.angle > Math.PI * 2 * 1.15) { pl.state = 'approach'; pl.t = 0; pl.from = { x: cx, z: cz, y: conf.cruiseY }; }
-        } else if (pl.state === 'approach') {
-          const k = Math.min(1, pl.t / 14);
-          setPlane(pl, lerp(pl.from.x, RW.x0, k), lerp(pl.from.z, RW.z, k), lerp(pl.from.y, 0, k), Math.PI / 2, 0.06 * (1 - k));
-          if (k >= 1) { pl.state = 'rollout'; pl.t = 0; pl.speed = conf.speed * 0.7; }
-        } else if (pl.state === 'rollout') {
-          pl.speed = Math.max(0, pl.speed - 13 * dt);
-          const nx = Math.min(RW.x1, pl.x + pl.speed * dt);
-          setPlane(pl, nx, RW.z, 0, Math.PI / 2, 0);
-          if (pl.speed <= 0.2) { pl.state = 'taxiIn'; pl.t = 0; }
-        } else if (pl.state === 'taxiIn') {
-          const k = Math.min(1, pl.t / 12);
-          setPlane(pl, lerp(pl.x, conf.gate, k), lerp(RW.z, -88, k), 0, lerp(Math.PI / 2, Math.PI, Math.min(1, k * 1.6)), 0);
-          if (k >= 1) {
-            pl.state = 'parked'; pl.t = 0;
-            pl.wait = conf.parkFor;
-            departCooldown = 45;       // 落地后 45 秒内不起飞下一架
-          }
-        }
+  // 把若干纯色网格烘焙成一个带顶点色的网格（合批，减少绘制调用）
+  function bakeColored(root, opts = {}, filter = null) {
+    root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const pos = [], nor = [], col = [];
+    root.traverse(o => {
+      if (!o.isMesh || o.isInstancedMesh || o === root) return;
+      if (filter && !filter(o)) return;
+      const src = o.geometry;
+      if (!src || !src.attributes || !src.attributes.position) return;
+      const geo = src.index ? src.toNonIndexed() : src.clone();
+      const M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+      geo.applyMatrix4(M);
+      const P = geo.attributes.position, N = geo.attributes.normal;
+      const c = (o.material && o.material.color) ? o.material.color : { r: 1, g: 1, b: 1 };
+      for (let i = 0; i < P.count; i++) {
+        pos.push(P.getX(i), P.getY(i), P.getZ(i));
+        if (N) nor.push(N.getX(i), N.getY(i), N.getZ(i)); else nor.push(0, 1, 0);
+        col.push(c.r, c.g, c.b);
       }
-    };
+      geo.dispose();
+    });
+    if (!pos.length) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const mat = opts.lambert
+      ? new THREE.MeshLambertMaterial({ vertexColors: true })
+      : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: opts.roughness ?? .55, metalness: opts.metalness ?? .15 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = !!opts.shadow;
+    mesh.receiveShadow = !!opts.receive;
+    return mesh;
+  }
 
-  }).catch(() => {});
+  // ---- 静态地面：停机坪/跑道/滑行道/停车场/进场道路/标线 合并成 1 个网格 ----
+  const raw = new THREE.Group();
+  const addRaw = (geo, color, x, y, z) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
+    m.position.set(x, y, z); raw.add(m); return m;
+  };
+  // 停机坪：从北侧跑道一直铺到航站楼前广场与停车场
+  addRaw(new THREE.BoxGeometry(250, .12, 214), 0x8d9299, 0, .02, -29);
+  // 两条跑道（东西向，北侧）：z=-126 专起飞，z=-148 专降落
+  for (const [rz, len, w] of [[-126, 220, 20], [-148, 190, 16]]) {
+    addRaw(new THREE.BoxGeometry(len, .14, w), 0x4a4f57, 0, .08, rz);
+    // 跑道边线
+    for (const side of [-1, 1]) addRaw(new THREE.BoxGeometry(len - 2, .02, .28), 0xf2f0e4, 0, .16, rz + side * (w / 2 - .55));
+    // 中线虚线
+    for (let x = -(len / 2 - 14); x <= len / 2 - 14; x += 11) addRaw(new THREE.BoxGeometry(5.6, .02, .55), 0xf2f0e4, x, .16, rz);
+    // 两端阈值标线
+    for (const ex of [-1, 1]) for (let k = -2; k <= 2; k++) addRaw(new THREE.BoxGeometry(3, .02, 1.3), 0xf2f0e4, ex * (len / 2 - 7), .16, rz + k * (w / 6));
+  }
+  // 滑行道连接道：跑道 z=-148 经停机坪接回航站楼
+  for (const cx of [-50, 0, 50]) addRaw(new THREE.BoxGeometry(11, .12, 26), 0x7c8188, cx, .07, -138);
+  // 停车场：30×20，两排各 9 个标准车位，中间 8m 车道
+  addRaw(new THREE.BoxGeometry(30, .12, 20), 0x4a4f57, 52, .06, 46);
+  for (let i = 0; i <= 9; i++) {
+    const lx = 52 + (i - 4.5) * 2.9;
+    addRaw(new THREE.BoxGeometry(.18, .02, 6), 0xf2f0e4, lx, .14, 39);
+    addRaw(new THREE.BoxGeometry(.18, .02, 6), 0xf2f0e4, lx, .14, 53);
+  }
+  // 进场道路：从北环路接进停车场，画边线和中线虚线
+  addRaw(new THREE.BoxGeometry(8, .12, 32), 0x4a4f57, 52, .05, 72);
+  for (const lx of [48.25, 55.75]) addRaw(new THREE.BoxGeometry(.18, .02, 32), 0xf2f0e4, lx, .12, 72);
+  for (let z = 60; z <= 84; z += 6) addRaw(new THREE.BoxGeometry(.22, .02, 2.4), 0xf2f0e4, 52, .12, z);
+  // 进场道路路灯（合并进静态地面，不额外占 draw call）
+  for (const lz of [62, 76]) for (const lx of [44.2, 59.8]) {
+    addRaw(new THREE.BoxGeometry(.18, 4.4, .18), 0x3e4654, lx, 2.2, lz);
+    addRaw(new THREE.BoxGeometry(1.15, .12, .14), 0x3e4654, lx + (lx < 52 ? .5 : -.5), 4.4, lz);
+    addRaw(new THREE.BoxGeometry(.5, .2, .34), 0xffe7a6, lx + (lx < 52 ? .95 : -.95), 4.28, lz);
+  }
+  const groundMesh = bakeColored(raw, { lambert: true, receive: true });
+  if (groundMesh) g.add(groundMesh);
 
-  // 碰撞：航站楼主体 + 指廊，停车场地坪可走
+  // 指示牌与停车场牌
+  const apSign = makeNameSprite('✈ 魔术世界机场');
+  apSign.scale.set(5.4, 1.35, 1);
+  apSign.position.set(44, 5.2, 85);
+  g.add(apSign);
+  const parkSign = makeNameSprite('P · 停车场');
+  parkSign.scale.set(4.2, 1.05, 1);
+  parkSign.position.set(52, 4.2, 58.5);
+  g.add(parkSign);
+
+  // 碰撞：航站楼主体 + 指廊 + 三条登机桥（桥下也挡住）
   for (let lx = -100; lx <= 100; lx += 12) for (let lz = -28; lz <= 28; lz += 12) addObstacle(AIRPORT.x + lx, AIRPORT.z + lz, 6.2, 9);
   for (let lx = -70; lx <= 70; lx += 14) for (let lz = -60; lz <= -30; lz += 12) addObstacle(AIRPORT.x + lx, AIRPORT.z + lz, 6.2, 9);
+  for (const bx of [-45, 0, 45]) for (const bz of [-64, -70, -76, -80]) addObstacle(AIRPORT.x + bx, AIRPORT.z + bz, 4.3, 9);
+
+  // ---- 异步资产（延迟到玩家靠近机场才加载） ----
+  const fleet = [];
+  let loading = false, loaded = false, departCooldown = 0;
+  const GATE_Z = -98.5;
+  const RW1 = { x0: -105, z: -126, liftX: 45 };   // 起飞跑道：西端进，向东起飞
+  const RW2 = { x0: -95, x1: 95, z: -148 };       // 降落跑道：西端落，向东滑跑
+  const CIRCLE = { r: 135 };
+  const CLIMB_R = 90, CLIMB_CZ = -36;
+  const CLIMB_ARC = Math.PI / 2 * CLIMB_R;
+  const CLIMB_LEN = CLIMB_ARC + 36;
+  const AP_TURN_R = 35, AP_TURN_CZ = -113;
+  const AP_ARC = Math.PI / 2 * AP_TURN_R;
+  const AP_LEN = 113 + AP_ARC + 5;
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const angleDelta = (a, b) => {
+    let d = (b - a) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  };
+  const angleToward = (cur, target, k) => cur + angleDelta(cur, target) * Math.min(1, k);
+  const setPose = (pl, x, z, y, rot, bank, pitch) => {
+    pl.x = x; pl.z = z; pl.y = y; pl.rot = rot;
+    pl.holder.position.set(x, y, z);
+    pl.holder.rotation.set(pitch || 0, rot, bank || 0);
+  };
+  function fitRealCarGeometry(mesh, targetLen) {
+    const geo = mesh.geometry.clone();
+    geo.applyMatrix4(mesh.matrixWorld);
+    geo.computeBoundingBox();
+    const sz = new THREE.Vector3(); geo.boundingBox.getSize(sz);
+    const k = targetLen / Math.max(sz.z, .001);
+    geo.scale(k, k, k);
+    geo.computeBoundingBox();
+    const c = new THREE.Vector3(); geo.boundingBox.getCenter(c);
+    geo.translate(-c.x, -geo.boundingBox.min.y, -c.z);
+    return geo;
+  }
+  function initPath(pl, pts, speed) {
+    pl.path = pts;
+    pl.pathIdx = 1;
+    pl.pathSpeed = speed;
+    pl.x = pts[0].x; pl.z = pts[0].z;
+    if (pts.length > 1) pl.rot = Math.atan2(pts[1].x - pts[0].x, pts[1].z - pts[0].z);
+  }
+  function advancePath(pl, dt) {
+    const pts = pl.path;
+    let remain = pl.pathSpeed * dt;
+    while (remain > 0 && pl.pathIdx < pts.length) {
+      const t = pts[pl.pathIdx];
+      const dx = t.x - pl.x, dz = t.z - pl.z, d = Math.hypot(dx, dz);
+      if (d <= remain || d < 1e-4) {
+        pl.x = t.x; pl.z = t.z; remain -= d; pl.pathIdx++;
+      } else {
+        const k = remain / d;
+        pl.x += dx * k; pl.z += dz * k; remain = 0;
+        pl.rot = angleToward(pl.rot, Math.atan2(dx, dz), dt * 4.5);
+      }
+    }
+    return pl.pathIdx >= pts.length;
+  }
+
+  async function initAirportModels() {
+    if (loading || loaded) return;
+    loading = true;
+    try {
+      const { GLTFLoader } = await import('/vendor/three/examples/jsm/loaders/GLTFLoader.js');
+      const loader = new GLTFLoader();
+
+      const PLANES = [
+        { file: 'c919', gate: -50, cruiseY: 72, speed: 40, wait: 12, parkFor: 120 },
+        { file: 'a320', gate: 0, cruiseY: 78, speed: 42, wait: 95, parkFor: 120 },
+        { file: 'b787', gate: 50, cruiseY: 88, speed: 48, wait: 190, parkFor: 120 },
+      ];
+      const CAR_MODELS = [
+        { kind: 'sedan', len: 4.70, tints: [0xffffff, 0xe8edf5, 0xd7e2f2, 0xf0e6d8] },
+        { kind: 'hatch', len: 4.10, tints: [0xffffff, 0xf2f2f2, 0xe2e8f0, 0xf5e6e0] },
+        { kind: 'suv', len: 4.75, tints: [0xffffff, 0xf0f4f8] },
+        { kind: 'van', len: 5.05, tints: [0xffffff, 0xfff2e6] },
+        { kind: 'pickup', len: 5.30, tints: [0xffffff, 0xf5e8dc] },
+      ];
+      // 航站楼、5 款真车、3 架客机并行加载
+      const [term, carGltfs, planeGltfs] = await Promise.all([
+        loader.loadAsync('/airport/terminal-real.glb').catch(() => null),
+        Promise.all(CAR_MODELS.map(c => loader.loadAsync(`/airport/car-${c.kind}.glb`).catch(() => null))),
+        Promise.all(PLANES.map(p => loader.loadAsync(`/airport/plane-${p.file}.glb`).catch(() => null))),
+      ]);
+
+      // 航站楼：7 个网格合批成 1 个
+      if (term) {
+        const merged = bakeColored(term.scene, { roughness: .52, metalness: .12, shadow: true, receive: true });
+        if (merged) g.add(merged);
+      }
+
+      // 停车场：18 辆 CC0 真车（5 款）→ 每个车型 InstancedMesh 合批，共 5 次绘制
+      const slots = [];
+      for (let row = 0; row < 2; row++) for (let col = 0; col < 9; col++)
+        slots.push({ x: 52 + (col - 4) * 2.9, z: row ? 53 : 39, rot: row ? Math.PI : 0 });
+      const byKind = new Map(CAR_MODELS.map(c => [c.kind, []]));
+      slots.forEach((slot, i) => byKind.get(CAR_MODELS[i % CAR_MODELS.length].kind).push(slot));
+      const dummy = new THREE.Object3D();
+      const tmpColor = new THREE.Color();
+      CAR_MODELS.forEach((c, ci) => {
+        const list = byKind.get(c.kind);
+        const gltf = carGltfs[ci];
+        if (!list.length || !gltf) return;
+        gltf.scene.updateMatrixWorld(true);
+        let srcMesh = null;
+        gltf.scene.traverse(o => { if (o.isMesh && !srcMesh) srcMesh = o; });
+        if (!srcMesh) return;
+        const geo = fitRealCarGeometry(srcMesh, c.len);
+        const mat = (srcMesh.material || new THREE.MeshStandardMaterial({ color: 0xdddddd })).clone();
+        mat.vertexColors = false;
+        const inst = new THREE.InstancedMesh(geo, mat, list.length);
+        inst.castShadow = true; inst.receiveShadow = true;
+        inst.frustumCulled = false;
+        list.forEach((slot, i) => {
+          dummy.position.set(slot.x, .14, slot.z);
+          dummy.rotation.set(0, slot.rot, 0);
+          dummy.scale.setScalar(1);
+          dummy.updateMatrix();
+          inst.setMatrixAt(i, dummy.matrix);
+          if (inst.setColorAt) inst.setColorAt(i, tmpColor.setHex(c.tints[i % c.tints.length]));
+        });
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        g.add(inst);
+      });
+
+      // 三架客机：每架合批成“机身 1 + 起落架 1”，起落架可收起
+      PLANES.forEach((conf, ci) => {
+        const gltf = planeGltfs[ci];
+        if (!gltf) return;
+        const isGear = o => String(o.name || '').toLowerCase().includes('gear');
+        const body = bakeColored(gltf.scene, { roughness: .42, metalness: .30, shadow: true, receive: true }, o => !isGear(o));
+        const gear = bakeColored(gltf.scene, { roughness: .5, metalness: .35, shadow: true }, isGear);
+        const holder = new THREE.Group();
+        holder.rotation.order = 'YXZ';
+        if (body) holder.add(body);
+        if (gear) holder.add(gear);
+        g.add(holder);
+        holder.position.set(conf.gate, .14, GATE_Z);
+        fleet.push({ holder, conf, gear, state: 'parked', t: 0, wait: conf.wait, x: conf.gate, z: GATE_Z, y: .14, rot: 0, speed: 0 });
+      });
+      loaded = true;
+    } catch (e) {
+      loading = false;
+    }
+  }
+
+  window.__airportMaybeLoad = (px, pz) => {
+    if (loading || loaded) return;
+    const dx = px - AIRPORT.x, dz = pz - (AIRPORT.z + 30);
+    if (dx * dx + dz * dz < 150 * 150) initAirportModels();
+  };
+
+  window.__airportTick = (dt) => {
+    if (departCooldown > 0) departCooldown = Math.max(0, departCooldown - dt);
+    for (const pl of fleet) {
+      const conf = pl.conf;
+      pl.t += dt;
+      if (pl.state === 'parked') {
+        if (pl.wait > 0) pl.wait = Math.max(0, pl.wait - dt);
+        setPose(pl, conf.gate, GATE_Z, .14, 0, 0, 0);
+        const othersFlying = fleet.some(o => o !== pl && o.state !== 'parked');
+        if (pl.wait <= 0 && departCooldown <= 0 && !othersFlying) {
+          pl.state = 'taxiTurn'; pl.t = 0;
+        }
+      } else if (pl.state === 'taxiTurn') {
+        // 停机位机头朝航站楼，先原地转 180° 再向北滑出（机位间距 50m，不会碰到邻机）
+        const k = Math.min(1, pl.t / 2.4);
+        setPose(pl, conf.gate, GATE_Z, .14, Math.PI * k, 0, 0);
+        if (k >= 1) {
+          pl.state = 'taxiOut'; pl.t = 0;
+          initPath(pl, [{ x: conf.gate, z: GATE_Z }, { x: conf.gate, z: RW1.z }, { x: RW1.x0, z: RW1.z }], 15);
+        }
+      } else if (pl.state === 'taxiOut') {
+        const done = advancePath(pl, dt);
+        setPose(pl, pl.x, pl.z, .14, pl.rot, 0, 0);
+        if (done) {
+          pl.state = 'lineup'; pl.t = 0;
+          pl.lineupFrom = -Math.PI / 2; pl.lineupTo = Math.PI / 2;
+          pl.rot = -Math.PI / 2;
+        }
+      } else if (pl.state === 'lineup') {
+        const k = Math.min(1, pl.t / 2.2);
+        const rot = lerp(pl.lineupFrom, pl.lineupTo, k);
+        setPose(pl, RW1.x0, RW1.z, .14, rot, 0, 0);
+        if (k >= 1) { pl.state = 'roll'; pl.t = 0; pl.speed = 0.3; pl.rot = pl.lineupTo; }
+      } else if (pl.state === 'roll') {
+        pl.speed = Math.min(conf.speed, pl.speed + 6 * dt);
+        const nx = pl.x + pl.speed * dt;
+        if (nx >= RW1.liftX) {
+          pl.state = 'climb'; pl.t = 0; pl.climbS = 0; pl.x = RW1.liftX; pl.z = RW1.z;
+          pl.climbSpeed = conf.speed * 0.55;
+        } else {
+          setPose(pl, nx, RW1.z, .14, pl.rot, 0, 0);
+        }
+      } else if (pl.state === 'climb') {
+        pl.climbS += pl.climbSpeed * dt;
+        const sC = pl.climbS;
+        const pC = Math.min(1, sC / CLIMB_LEN);
+        let cx, cz, rot, bank = 0;
+        if (sC <= CLIMB_ARC) {
+          const phi = -Math.PI / 2 + sC / CLIMB_R;
+          cx = RW1.liftX + CLIMB_R * Math.cos(phi);
+          cz = CLIMB_CZ + CLIMB_R * Math.sin(phi);
+          rot = -phi;
+          bank = 0.18 * Math.min(1, pC * 5);
+        } else {
+          cx = CIRCLE.r;
+          cz = CLIMB_CZ + (sC - CLIMB_ARC);
+          rot = 0;
+        }
+        const y = lerp(.14, conf.cruiseY, pC);
+        setPose(pl, cx, cz, y, rot, bank, -0.16 * (1 - pC));
+        if (sC >= CLIMB_LEN) {
+          pl.state = 'circuit'; pl.t = 0; pl.angle = 0;
+          setPose(pl, CIRCLE.r, 0, conf.cruiseY, 0, 0, 0);
+        }
+      } else if (pl.state === 'circuit') {
+        pl.angle += dt * (conf.speed * 0.68 / CIRCLE.r);
+        if (pl.angle >= Math.PI) {
+          pl.angle = Math.PI;
+          pl.state = 'approach'; pl.t = 0; pl.appS = 0;
+          setPose(pl, -CIRCLE.r, 0, conf.cruiseY, -Math.PI, 0, 0);
+        } else {
+          const cx = CIRCLE.r * Math.cos(pl.angle);
+          const cz = CIRCLE.r * Math.sin(pl.angle);
+          setPose(pl, cx, cz, conf.cruiseY, -pl.angle, .22, 0);
+        }
+      } else if (pl.state === 'approach') {
+        pl.appS += conf.speed * 0.5 * dt;
+        const sA = pl.appS;
+        const pA = Math.min(1, sA / AP_LEN);
+        const y = lerp(conf.cruiseY, .14, pA);
+        let cx, cz, rot, bank = 0, pitch = .05 * (1 - pA);
+        if (sA <= 113) {
+          cx = -135; cz = -sA; rot = -Math.PI;
+        } else if (sA <= 113 + AP_ARC) {
+          const u = (sA - 113) / AP_TURN_R;
+          const phi = Math.PI + u;
+          cx = -100 + AP_TURN_R * Math.cos(phi);
+          cz = AP_TURN_CZ + AP_TURN_R * Math.sin(phi);
+          rot = -Math.PI - u;
+          bank = .16;
+        } else {
+          cx = -100 + (sA - 113 - AP_ARC);
+          cz = -148; rot = -Math.PI * 1.5;
+        }
+        setPose(pl, cx, cz, y, rot, bank, pitch);
+        if (sA >= AP_LEN) {
+          pl.state = 'rollout'; pl.t = 0; pl.speed = conf.speed * .45;
+          setPose(pl, RW2.x0, RW2.z, .14, -Math.PI * 1.5, 0, 0);
+        }
+      } else if (pl.state === 'rollout') {
+        pl.speed = Math.max(0, pl.speed - 8 * dt);
+        const nx = Math.min(RW2.x1, pl.x + pl.speed * dt);
+        setPose(pl, nx, RW2.z, .14, -Math.PI * 1.5, 0, 0);
+        if (pl.speed <= .3) {
+          pl.state = 'taxiIn'; pl.t = 0;
+          initPath(pl, [{ x: nx, z: RW2.z }, { x: conf.gate, z: RW2.z }, { x: conf.gate, z: GATE_Z }], 14);
+        }
+      } else if (pl.state === 'taxiIn') {
+        const done = advancePath(pl, dt);
+        setPose(pl, pl.x, pl.z, .14, pl.rot, 0, 0);
+        if (done) {
+          pl.state = 'parked'; pl.t = 0;
+          pl.wait = conf.parkFor;
+          departCooldown = 45;
+          setPose(pl, conf.gate, GATE_Z, .14, 0, 0, 0);
+        }
+      }
+      if (pl.gear) {
+        if (pl.state === 'climb' || pl.state === 'circuit') pl.gear.visible = pl.state === 'climb' && pl.y < 4;
+        else if (pl.state === 'approach') pl.gear.visible = pl.y < 30;
+        else pl.gear.visible = true;
+      }
+    }
+  };
 }
 
 /* ---------- 造梦工厂：奥莱店面（方形黑标 + 侧招） ---------- */
@@ -2688,7 +2926,7 @@ function mceLogoTexture(){
   billboard(84,58,-0.7,billboardTex('魔术奥莱 · 招商中','三家旺铺 欢迎入驻'));
   billboard(-10,126,0.15,billboardTex('南岛农场','采摘 · 瓜果飘香','#eaffd8','#2e4a2e'));
   billboard(-122,28,-1.1,billboardTex('西边草甸','小湖 · 钓翁在那儿','#d8f6ff','#27455e'));
-  billboard(-22,-118,0.2,billboardTex('城堡后山','松林 · 小祠','#e6e2ff','#2e3352'));
+  billboard(-148,-86,0.9,billboardTex('城堡后山','松林 · 小祠','#e6e2ff','#2e3352'));
   billboard(70,-70,0.9,billboardTex('魔术奥莱 · 招商中','三家旺铺 欢迎入驻'));
   billboard(112,-52,1.2,billboardTex('胖虎四十大寿','12月18日 · 欢迎来庆典','#ffe9a8','#5d1030'));
   billboard(-52,104,0.3,billboardTex('南岛农场','采摘 · 瓜果飘香','#eaffd8','#2e4a2e'));
@@ -3366,43 +3604,48 @@ for(const [id,kind,name,x,z,color,rot] of [
   view.detail=detail; view.kind=kind; view.color=color;
   carViews.set(id,{...view,state:{id,name,x,z,rot:rot||0,driver:null}});
 }
-// 用 Sculta 车模替换旧代码车身（失败则保留原车），轮子按包围盒重心归位后可旋转
+// 用 CC0 真实车型替换旧代码车身（失败保留旧车）；按车长真实比例缩放
 (async()=>{
   try{
     const {GLTFLoader}=await import('/vendor/three/examples/jsm/loaders/GLTFLoader.js');
     const loader=new GLTFLoader();
-    const MAP={audi:'sedan',bmw:'sedan',wagon:'hatch',ambulance:'ambulance'};
-    const RADIUS={sedan:.33,hatch:.31,suv:.38,van:.35,pickup:.37,ambulance:.37};
+    const MAP={
+      audi:{model:'sedan',len:4.70},
+      bmw:{model:'sedan',len:4.70},
+      wagon:{model:'hatch',len:4.10},
+      ambulance:{model:'van',len:5.30},
+    };
     const cache=new Map();
-    const load=k=>{ if(!cache.has(k)) cache.set(k, loader.loadAsync(`/airport/car-${k}.glb`).then(g=>g.scene).catch(()=>null)); return cache.get(k); };
+    const load=(kind)=>cache.get(kind)||cache.set(kind,loader.loadAsync(`/airport/car-${kind}.glb`).catch(()=>null)).get(kind);
     for(const [,view] of carViews){
-      const mk=MAP[view.kind]||'sedan';
-      const model=await load(mk);
-      if(!model||!view.detail) continue;
-      const inst=model.clone(true);
-      const col=view.color ?? (view.kind==='bmw'?0xf2f3f5:view.kind==='wagon'?0xb03a30:view.kind==='ambulance'?0xf2f4f6:0x229fe7);
-      inst.traverse(o=>{
-        if(o.isMesh&&o.material){
-          o.material=o.material.clone();
-          if(o.material.name==='paint')o.material.color.setHex(col);
-          o.castShadow=true;
-        }
-      });
-      const wheels=[];
-      for(const n of ['wheel_fl','wheel_fr','wheel_rl','wheel_rr']){
-        const w=inst.getObjectByName(n);
-        if(!w||!w.geometry)continue;
-        w.geometry=w.geometry.clone();        // 四个轮子共用几何，必须先复制
-        w.geometry.computeBoundingBox();
-        const c=new THREE.Vector3(); w.geometry.boundingBox.getCenter(c);
-        w.geometry.translate(-c.x,-c.y,-c.z);   // 重心归零，原地旋转
-        w.position.copy(c);
-        wheels.push(w);
+      const cfg=MAP[view.kind]||MAP.audi;
+      const gltf=await load(cfg.model);
+      if(!gltf||!view.detail) continue;
+      const src=gltf.scene; src.updateMatrixWorld(true);
+      let mesh=null; src.traverse(o=>{if(o.isMesh&&!mesh)mesh=o;});
+      if(!mesh) continue;
+      const geo=mesh.geometry.clone(); geo.applyMatrix4(mesh.matrixWorld);
+      geo.computeBoundingBox();
+      const sz=new THREE.Vector3(); geo.boundingBox.getSize(sz);
+      const k=cfg.len/Math.max(sz.z,.001); geo.scale(k,k,k);
+      geo.computeBoundingBox();
+      const c=new THREE.Vector3(); geo.boundingBox.getCenter(c);
+      geo.translate(-c.x,-geo.boundingBox.min.y,-c.z);
+      const material=(mesh.material||new THREE.MeshStandardMaterial({color:0xcccccc})).clone();
+      const tint=view.color ?? (view.kind==='bmw'?0xf2f3f5:view.kind==='wagon'?0xb03a30:view.kind==='ambulance'?0xf2f4f6:0x229fe7);
+      if(material.color) material.color.lerp(new THREE.Color(tint),0.35);
+      const carMesh=new THREE.Mesh(geo,material); carMesh.castShadow=true; carMesh.receiveShadow=true;
+      const wrap=new THREE.Group(); wrap.add(carMesh);
+      if(view.kind==='ambulance'){
+        const red=new THREE.MeshStandardMaterial({color:0xd92b2b,emissive:0x551111,roughness:.5});
+        const stripeGeo=new THREE.BoxGeometry(.06,.36,3.0);
+        for(const sx of [-1,1]){ const st=new THREE.Mesh(stripeGeo,red); st.position.set(sx*1.02,1.05,-.2); wrap.add(st); }
+        const beaconGeo=new THREE.BoxGeometry(.32,.16,.24);
+        for(const sx of [-.42,.42]){ const b=new THREE.Mesh(beaconGeo,new THREE.MeshBasicMaterial({color:0xff3044})); b.position.set(sx,2.58,.45); wrap.add(b); }
       }
-      view.detail.clear();
-      view.detail.add(inst);
-      if(wheels.length)view.wheels=wheels;
-      view.wheelRadius=RADIUS[mk]||.34;
+      view.detail.clear(); view.detail.add(wrap);
+      view.wheels=[]; view.wheelRadius=0;
+      view.setDetail=()=>0;      // 真车单网格，不再使用旧车低模代理
     }
   }catch(_){}
 })();
@@ -3850,7 +4093,8 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
     outerSign('菜市场 →', 94, 68, 3.8, 0xffd76a);
     outerSign('农场 ↓', -12, 115, 3.8, 0xa7f2b0);
     outerSign('草甸 ←', -111, 34, 3.8, 0x9fe8ff);
-    outerSign('后山 ↑', -26, -113, 3.8, 0xcfd8ff);
+    outerSign('后山 ←', -26, -113, 3.8, 0xcfd8ff);
+    outerSign('机场 ↗', 42, -102, 3.8, 0x9fe8ff);
     outerSign('祭坛 ↗', 82, -82, 3.8, 0xffe6b0);
   }
   // 菜市场中央巷道与管理处：摊位沿巷两侧排布，老街长坐镇管理
@@ -3932,13 +4176,13 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
   box(3.4, .14, 1.2, 0x8a6a45, -138, .55, 58, -.5, 1.2);
   for (const [lx, lz] of [[-1.3,-.4],[1.3,-.4],[-1.3,.4],[1.3,.4]]) box(.14, .55, .14, 0x5d4630, -138 + lx, .27, 58 + lz, 0, 0);
   // 北：城堡后山松林与小祠
-  outerSign('城堡后山', -35, -150, 5.2, 0xcfd8ff);
-  box(3.2, 2.4, 2.2, 0x8f8577, -35, 1.2, -156, .2, 1.8);
+  outerSign('城堡后山', -175, -110, 5.2, 0xcfd8ff);
+  box(3.2, 2.4, 2.2, 0x8f8577, -175, 1.2, -116, .2, 1.8);
   const shrineRoof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.4, 4), std(0x272339));
-  shrineRoof.position.set(-35, 3.1, -156); shrineRoof.rotation.y = Math.PI / 4 + .2; shrineRoof.castShadow = true; outer.add(shrineRoof);
+  shrineRoof.position.set(-175, 3.1, -116); shrineRoof.rotation.y = Math.PI / 4 + .2; shrineRoof.castShadow = true; outer.add(shrineRoof);
   for (let i = 0; i < 10; i++) {
     const a = i / 10 * Math.PI * 2 + .4;
-    tree(-35 + Math.cos(a) * (13 + (i % 3) * 3), -150 + Math.sin(a) * (13 + (i % 4) * 3), 1 + (i % 3) * .18);
+    tree(-175 + Math.cos(a) * (13 + (i % 3) * 3), -110 + Math.sin(a) * (13 + (i % 4) * 3), 1 + (i % 3) * .18);
   }
   // 外圈缓丘实体：与 terrainHeight 的丘面一致，人物和树木贴着丘面走
   OUTER_HILLS.forEach(([hx,hz,hr,hh],i)=>{
@@ -3948,17 +4192,18 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
   });
   // 外圈点缀：确定性种子散布树木、石块和花点，避开四个新区中心
   const rr = mulberry32(216);
-  const centers = [[128,92],[-20,150],[-150,45],[-35,-150],[0,0]];
+  const centers = [[128,92],[-20,150],[-150,45],[-175,-110],[0,0]];
   const outerRoads = [[38,58,118,90],[0,78,-20,146],[-82,0,-146,42],[0,-82,-33,-140],[82,-82,125,-125]];
   const segDistOuter = (x, z, x1, z1, x2, z2) => { const dx = x2 - x1, dz = z2 - z1; const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / ((dx * dx + dz * dz) || 1))); return Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t)); };
   const nearOuterRoad = (x, z, pad = 5) => outerRoads.some(([x1, z1, x2, z2]) => segDistOuter(x, z, x1, z1, x2, z2) < pad);
+  const inAirport = (x, z) => (Math.abs(x) < 132 && z < -108) || (Math.abs(x - 52) < 9 && z > -150 && z < -94);
   let placedTrees = 0, placedRocks = 0;
   for (let i = 0; i < 220 && (placedTrees < 42 || placedRocks < 20); i++) {
     const a = rr() * Math.PI * 2, d = 118 + rr() * 82;
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (centers.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 24)) continue;
     if (d > 107 && d < 125) continue; // 避开一环路路面
-    if (nearOuterRoad(x, z)) continue;
+    if (nearOuterRoad(x, z) || inAirport(x, z)) continue;
     if (placedTrees < 42 && rr() < .68) { tree(x, z, .8 + rr() * .5); placedTrees++; continue; }
     if (placedRocks < 20) {
       const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(.6 + rr() * .9, 0), std(0x8a8296));
@@ -3972,7 +4217,7 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
     for(const t of [.3,.5,.7,.88]){
       const side=((t*10)|0)%2?1:-1;
       const bx=x1+dx*t+px*side*7, bz=z1+dz*t+pz*side*7;
-      if(Math.hypot(bx,bz)>205)continue;
+      if(Math.hypot(bx,bz)>205||inAirport(bx,bz))continue;
       tree(bx,bz,.85+(((t*10)|0)%3)*.12);
     }
   }
@@ -3985,7 +4230,7 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (centers.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 20)) continue;
       if (d > 107 && d < 125) continue;
-      if (nearOuterRoad(x, z, 3)) continue;
+      if (nearOuterRoad(x, z, 3) || inAirport(x, z)) continue;
       pos[made * 3] = x; pos[made * 3 + 1] = terrainHeight(x, z) + .28; pos[made * 3 + 2] = z;
       const c = cols[made % cols.length]; col[made * 3] = c.r; col[made * 3 + 1] = c.g; col[made * 3 + 2] = c.b;
       made++;
@@ -5112,8 +5357,8 @@ const LANDMARKS_MINI=[
   {x:0,z:-68,t:'城堡',c:'#7ab8ff'},{x:0,z:68,t:'奥莱',c:'#ffd76a'},
   {x:44,z:-34,t:'营地',c:'#7ee787'},{x:-38,z:42,t:'剧场',c:'#c9a4ff'},
   {x:125,z:-125,t:'祭坛',c:'#ffe6b0'},{x:-64,z:0,t:'庆典',c:'#ff8aa0'},
-  {x:40,z:-66,t:'停车',c:'#9fb6cc'},{x:0,z:-230,t:'机场',c:'#9fe8ff'},{x:88,z:24,t:'印厂',c:'#ffb27a'},{x:128,z:92,t:'菜市',c:'#ffd76a'},
-  {x:-20,z:150,t:'农场',c:'#a7f2b0'},{x:-150,z:45,t:'草甸',c:'#9fe8ff'},{x:-35,z:-150,t:'后山',c:'#cfd8ff'},
+  {x:40,z:-66,t:'停车',c:'#9fb6cc'},{x:0,z:-205,t:'机场',c:'#9fe8ff'},{x:88,z:24,t:'印厂',c:'#ffb27a'},{x:128,z:92,t:'菜市',c:'#ffd76a'},
+  {x:-20,z:150,t:'农场',c:'#a7f2b0'},{x:-150,z:45,t:'草甸',c:'#9fe8ff'},{x:-175,z:-110,t:'后山',c:'#cfd8ff'},
 ];
 function updateMinimap(nowMs){
   if(!mctx || inHall || !mmap) return;
@@ -9361,6 +9606,7 @@ function animate(now){
     updateActionCooldowns();
     updateCulling();
     updateWorld(dt, t);
+  if(window.__airportMaybeLoad && !inHall){ const ap=player.root.position; window.__airportMaybeLoad(ap.x,ap.z); }
   if(window.__airportTick && !inHall) window.__airportTick(Math.min(dt, .05));
     autoClosePanels();
     renderer.render(scene, camera);
