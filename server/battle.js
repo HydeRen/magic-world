@@ -52,11 +52,20 @@ function launch(p, target, profile, onImpact) {
 function rollHit(attacker, target, rec, at, defense, roll=randomInt){
   const basic=rec.weaponId===rules.basic.id;
   const forced=basic && !!rec.forced;
+  const monsterLevel=target.identityId?0:(Number(target.level)||0);
+  const playerLevel=Number(attacker.level)||1;
+  let missed=false, levelMul=1;
+  if(monsterLevel>playerLevel){
+    const hit=rules.hitChance(monsterLevel,playerLevel);
+    if(roll(100)>=Math.round(hit*100)) missed=true;
+    levelMul=rules.levelDamageMul(monsterLevel,playerLevel);
+  }
+  if(missed) return {dmg:0,crit:false,doubleFlip:false,forced,vulnerable:false,missed:true};
   const doubleFlip=basic && !forced && attacker.classId==='card' && roll(100)<(rec.flipBoost?rules.boostFlip:rules.flipChance);
-  const crit=basic && !forced && !doubleFlip && roll(100)<rules.critChance;
+  const crit=basic && !forced && !doubleFlip && roll(100)<rules.critChanceFor(playerLevel);
   const vulnerable=at<(target.vulnerableUntil||0);
   const multiplier=forced?3:doubleFlip?2:crit?rules.crit:1;
-  const raw=rec.pet ? rec.dmg : rec.dmg*multiplier*(vulnerable ? rules.mark : 1);
+  const raw=(rec.pet ? rec.dmg : rec.dmg*multiplier*(vulnerable ? rules.mark : 1))*levelMul;
   const dmg=rules.mitigate(raw*(at<attacker.ribbonUntil ? .7 : 1),defense);
   return {dmg,crit,doubleFlip,forced,vulnerable};
 }

@@ -1640,3 +1640,135 @@ export function makeWorldLod(body,near,far,minRadius=.085){
     return level===0;
   };
 }
+
+/* ---------- 旮旯剧场副本专用人物：魔术师·孙峥 与 托儿 ---------- */
+const sunzhengHandTex = paint(128,128,g=>{
+  g.clearRect(0,0,128,128);
+  g.fillStyle='#efe3cf';
+  g.beginPath(); g.ellipse(64,84,24,28,0,0,Math.PI*2); g.fill();
+  for(const [i,x] of [-30,-15,0,15,30].entries()){
+    g.beginPath(); g.ellipse(64+x,50,7,25, x*.025,0,Math.PI*2); g.fill();
+  }
+  g.beginPath(); g.ellipse(36,82,8,18,-.8,0,Math.PI*2); g.fill();
+});
+const shillShirtFrontTex = paint(256,256,g=>{
+  g.fillStyle='#17181d'; g.fillRect(0,0,256,256);
+  g.fillStyle='#f8f7f2'; g.textAlign='center'; g.textBaseline='middle';
+  g.font='bold 112px system-ui, sans-serif';
+  g.fillText('托',78,132); g.fillText('儿',178,132);
+});
+const shillShirtBackTex = paint(256,256,g=>{
+  g.fillStyle='#17181d'; g.fillRect(0,0,256,256);
+  g.fillStyle='#f8f7f2'; g.textAlign='center'; g.textBaseline='middle';
+  g.font='bold 112px system-ui, sans-serif';
+  g.fillText('托',78,132); g.fillText('儿',178,132);
+});
+export function makeSunzhengCreature() {
+  const root=new T.Group(), body=new T.Group(); root.add(body);
+  const suit=new T.MeshStandardMaterial({color:0x6f7278,roughness:.78});
+  const suitDark=new T.MeshStandardMaterial({color:0x55585f,roughness:.82});
+  const shirt=new T.MeshStandardMaterial({color:0xf2eee5,roughness:.85});
+  const black=new T.MeshStandardMaterial({color:0x15151a,roughness:.72});
+  const skin=new T.MeshStandardMaterial({color:0xf0c7a0,roughness:.62});
+  const eyeMat=new T.MeshBasicMaterial({color:0x1d1722});
+  const gold=new T.MeshStandardMaterial({color:0xd9ab4f,metalness:.65,roughness:.34});
+  const add=(geo,mat,x,y,z,parent=body)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=false;parent.add(m);return m;};
+  // 黑皮鞋与灰西裤
+  for(const s of [-1,1]){
+    add(new T.BoxGeometry(.24,.13,.46),black,s*.17,.075,.13);
+    add(new T.CylinderGeometry(.13,.15,.92,10),suitDark,s*.17,.56,0);
+  }
+  // 白衬衫躯干 + 灰三件套马甲/西装外套
+  add(new T.CylinderGeometry(.33,.38,.74,14),shirt,0,1.22,0);
+  add(new T.CylinderGeometry(.35,.42,.78,14,1,false),suit,0,1.2,0);
+  // 前襟打开露出白衬衫与灰马甲
+  add(new T.BoxGeometry(.21,.66,.05),shirt,0,1.23,.37);
+  add(new T.BoxGeometry(.25,.58,.045),suitDark,0,1.17,.395);
+  for(const y of [1.36,1.22,1.08])add(new T.SphereGeometry(.022,8,6),gold,0,y,.425);
+  for(const s of [-1,1]){
+    const lapel=add(new T.BoxGeometry(.16,.5,.045),suitDark,s*.19,1.36,.39);lapel.rotation.z=s*.28;
+    // 西装下摆与口袋手掌印花
+    const tail=add(new T.BoxGeometry(.2,.5,.06),suit,s*.2,.83,.33);tail.rotation.z=s*.08;
+    add(new T.PlaneGeometry(.16,.16),new T.MeshBasicMaterial({map:sunzhengHandTex,transparent:true,toneMapped:false}),s*.23,.98,.375);
+  }
+  // 黑金领结
+  add(new T.ConeGeometry(.075,.13,4),black,-.07,1.55,.36).rotation.z=-Math.PI/2;
+  add(new T.ConeGeometry(.075,.13,4),black,.07,1.55,.36).rotation.z=Math.PI/2;
+  add(new T.BoxGeometry(.06,.06,.055),gold,0,1.55,.4);
+  // 手臂（西装袖 + 白袖口）
+  const arm=new T.Group();arm.position.set(.42,1.42,0);body.add(arm);
+  add(new T.CylinderGeometry(.105,.14,.56,8),suit,0,-.24,0,arm);
+  add(new T.CylinderGeometry(.11,.115,.07,8),shirt,0,-.52,0,arm);
+  add(new T.SphereGeometry(.09,8,6),skin,0,-.59,.02,arm);
+  const offArm=new T.Group();offArm.position.set(-.42,1.42,0);body.add(offArm);
+  add(new T.CylinderGeometry(.105,.14,.56,8),suit,0,-.24,0,offArm);
+  add(new T.CylinderGeometry(.11,.115,.07,8),shirt,0,-.52,0,offArm);
+  add(new T.SphereGeometry(.09,8,6),skin,0,-.59,.02,offArm);
+  offArm.rotation.z=.18;
+  // 头、黑色短发、五官
+  add(new T.SphereGeometry(.31,16,14),skin,0,1.88,0);
+  add(new T.SphereGeometry(.325,16,12),black,0,2.0,-.04).scale.set(1,.55,1.02);
+  add(new T.BoxGeometry(.5,.16,.12),black,0,2.06,-.08);
+  for(const s of [-1,1])add(new T.SphereGeometry(.1,10,8),skin,s*.3,1.86,0);
+  for(const s of [-1,1]){
+    add(new T.SphereGeometry(.04,8,6),eyeMat,s*.11,1.9,.28);
+    const brow=add(new T.BoxGeometry(.14,.03,.03),black,s*.11,2.0,.285);brow.rotation.z=-s*.08;
+  }
+  add(new T.ConeGeometry(.05,.13,6),skin,0,1.83,.31).rotation.x=Math.PI/2;
+  const smile=add(new T.TorusGeometry(.07,.012,5,12,Math.PI),new T.MeshBasicMaterial({color:0x7c3a3a}),0,1.73,.29);smile.rotation.z=Math.PI;
+  // 胸前口袋金饰
+  add(new T.BoxGeometry(.1,.035,.03),gold,.17,1.38,.41).rotation.z=-.15;
+  const w=creatureAdapter(root,body,{});
+  w.arm=arm;w.offArm=offArm;w.hat.visible=false;w.brim.visible=false;w.hatBand.visible=false;
+  return w;
+}
+export function makeShillCreature(variant='a') {
+  const root=new T.Group(), body=new T.Group(); root.add(body);
+  const shirt=new T.MeshStandardMaterial({color:0x17181d,roughness:.9});
+  const pants=new T.MeshStandardMaterial({color:variant==='b'?0x3a4a66:0x454b55,roughness:.88});
+  const shoe=new T.MeshStandardMaterial({color:variant==='b'?0xd9d6cf:0x202127,roughness:.8});
+  const skin=new T.MeshStandardMaterial({color:variant==='b'?0xe6b98e:0xf0c7a0,roughness:.64});
+  const hair=new T.MeshStandardMaterial({color:variant==='b'?0x2b1d15:0x17141a,roughness:.85});
+  const black=new T.MeshBasicMaterial({color:0x1d1722});
+  const add=(geo,mat,x,y,z,parent=body)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m;};
+  // 鞋与休闲裤
+  for(const s of [-1,1]){
+    add(new T.BoxGeometry(.23,.13,.44),shoe,s*.16,.075,.12);
+    add(new T.CylinderGeometry(.125,.145,.84,10),pants,s*.16,.52,0);
+  }
+  // 黑色短袖 T 恤（正反面「托儿」白字）
+  add(new T.CylinderGeometry(.33,.38,.8,14),shirt,0,1.22,0);
+  const front=new T.Mesh(new T.PlaneGeometry(.42,.42),new T.MeshBasicMaterial({map:shillShirtFrontTex,toneMapped:false}));
+  front.position.set(0,1.28,.385);body.add(front);
+  const back=new T.Mesh(new T.PlaneGeometry(.42,.42),new T.MeshBasicMaterial({map:shillShirtBackTex,toneMapped:false}));
+  back.position.set(0,1.28,-.385);back.rotation.y=Math.PI;body.add(back);
+  // 短袖与手臂
+  const arm=new T.Group();arm.position.set(.41,1.46,0);body.add(arm);
+  add(new T.CylinderGeometry(.12,.14,.3,8),shirt,0,-.12,0,arm);
+  add(new T.CylinderGeometry(.08,.095,.42,8),skin,0,-.48,0,arm);
+  add(new T.SphereGeometry(.085,8,6),skin,0,-.72,.01,arm);
+  const offArm=new T.Group();offArm.position.set(-.41,1.46,0);body.add(offArm);
+  add(new T.CylinderGeometry(.12,.14,.3,8),shirt,0,-.12,0,offArm);
+  add(new T.CylinderGeometry(.08,.095,.42,8),skin,0,-.48,0,offArm);
+  add(new T.SphereGeometry(.085,8,6),skin,0,-.72,.01,offArm);
+  offArm.rotation.z=.16;
+  // 头与不同发型
+  add(new T.SphereGeometry(.3,16,14),skin,0,1.88,0);
+  if(variant==='b'){
+    add(new T.SphereGeometry(.315,14,12),hair,0,1.99,-.05).scale.set(1,.56,1.05);
+    add(new T.SphereGeometry(.13,10,8),hair,0,2.16,-.16);
+  }else{
+    add(new T.SphereGeometry(.315,14,12),hair,0,2.0,-.04).scale.set(1,.52,1.02);
+    add(new T.BoxGeometry(.48,.15,.12),hair,0,2.09,-.06);
+  }
+  for(const s of [-1,1])add(new T.SphereGeometry(.095,10,8),skin,s*.29,1.86,0);
+  for(const s of [-1,1]){
+    add(new T.SphereGeometry(.038,8,6),black,s*.105,1.91,.27);
+    const brow=add(new T.BoxGeometry(.13,.028,.03),hair,s*.105,2.0,.28);brow.rotation.z=-s*.1;
+  }
+  add(new T.ConeGeometry(.045,.12,6),skin,0,1.84,.3).rotation.x=Math.PI/2;
+  const smile=add(new T.TorusGeometry(.065,.011,5,12,Math.PI),new T.MeshBasicMaterial({color:0x7c3a3a}),0,1.75,.28);smile.rotation.z=Math.PI;
+  const w=creatureAdapter(root,body,{});
+  w.arm=arm;w.offArm=offArm;w.hat.visible=false;w.brim.visible=false;w.hatBand.visible=false;
+  return w;
+}

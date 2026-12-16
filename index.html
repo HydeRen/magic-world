@@ -611,6 +611,13 @@
     #specialBtns{bottom:161px;right:78px}
   }
   #btnCast{font-variant-numeric:tabular-nums}
+  /* 剧场副本内恢复战斗界面（研讨厅仍保持和平区隐藏） */
+  body.inHall.theater :is(#combatHud,#btnCast,#badge,#hud p,#roomInfo){display:block}
+  body.inHall.theater #combatHud{display:block}
+  body.inHall.theater #specialBtns,body.inHall.theater #classBtns{display:flex}
+  body.inHall.theater #aim{display:block}
+  body.inHall.theater #actionBar{display:flex}
+  body.inHall.theater #snack{display:block}
 </style>
 <link rel="stylesheet" href="/panels.css?v=6-bond">
 <style>
@@ -951,6 +958,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="whoName">未建立角色</div>
   <div id="whoClass"><span id="whoDot"></span><span id="whoClassText">—</span></div>
   <div id="whoLevel">等级 1 · 0/15 经验</div>
+  <div id="whoStats" style="font-size:12px;color:#ffd98a;margin-top:2px">攻击 — · 护甲 — · 暴击 —</div>
   <div id="whoInvite">📨 推荐信 0/2</div>
   <div id="netStatus">● 正在进入魔术世界…</div>
   <div id="roomInfo">🌍 所有人都在同一个世界，打开链接自动汇合</div>
@@ -1084,7 +1092,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="specialBtns"></div>
 </div>
 
-<script src="/combat.js?v=7-range"></script>
+<script src="/combat.js?v=8-wow-sunzheng"></script>
 <script src="/sounds.js?v=18"></script>
 <script type="importmap">
 { "imports": { "three": "/three.module.js" } }
@@ -1096,8 +1104,8 @@ import {circuit} from '/circuit.js?v=15';
 import {starParty,prepareStars} from '/star-party.js?v=17';
 import {cardView} from '/flying-card.js?v=4';
 import {fashionPanel} from '/fashion-ui.js?v=2';
-import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=11-skills';
-import {decorate, batchScenery, buildWorldChunks, refreshWorldChunks, makeWorldLod, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature} from '/art.js';
+import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=12-quality';
+import {decorate, batchScenery, buildWorldChunks, refreshWorldChunks, makeWorldLod, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature,makeSunzhengCreature,makeShillCreature} from '/art.js?v=2-sunzheng';
 
 /* 入口统一：所有人只用 IP 入口（http://107.174.42.43:8000/）。
    从域名入口打开时，把本机已有的游客设备身份放到 URL 片段带过去并跳转；
@@ -3540,6 +3548,79 @@ let setAltarDetail;
     }
   }
 
+  // ===== 祭坛入口牌坊、幡旗、石灯与中央召唤水晶 =====
+  {
+    const altarTex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;};
+    const redLacquer=new THREE.MeshStandardMaterial({color:0x9c2f2f,roughness:.62,metalness:.08,map:statueStone});
+    const add=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);altar.add(m);return m;};
+    const plaqueTex=altarTex(512,256,g=>{
+      g.fillStyle='#23182c';g.fillRect(0,0,512,256);
+      g.strokeStyle='#d9ab4f';g.lineWidth=12;g.strokeRect(10,10,492,236);
+      g.fillStyle='#ffdf94';g.textAlign='center';g.textBaseline='middle';
+      g.font='bold 86px system-ui, sans-serif';g.fillText('英灵祭坛',256,98);
+      g.fillStyle='#e8c05c';g.font='bold 46px system-ui, sans-serif';g.fillText('FAT TIGER 40',256,184);
+    });
+    // 入口牌坊（西侧台阶外）
+    const archX=-14.4;
+    for(const pz of [-3.1,3.1]){
+      const post=add(new THREE.CylinderGeometry(.36,.42,5.4,12),redLacquer,archX,2.7,pz);
+      add(new THREE.CylinderGeometry(.55,.62,.34,12),stoneDark,archX,.17,pz);
+      add(new THREE.BoxGeometry(.95,.24,.95),goldMat,archX,5.42,pz);
+      add(new THREE.BoxGeometry(.52,.5,.52),goldMat,archX,.62,pz);
+    }
+    add(new THREE.BoxGeometry(.5,.46,7.4),redLacquer,archX,5.05,0);
+    add(new THREE.BoxGeometry(.62,.18,7.8),goldMat,archX,5.46,0);
+    add(new THREE.BoxGeometry(.42,.34,6.2),stoneDark,archX,4.18,0);
+    const plaque=new THREE.Mesh(new THREE.PlaneGeometry(4.6,1.9),new THREE.MeshBasicMaterial({map:plaqueTex,toneMapped:false}));
+    plaque.rotation.y=-Math.PI/2;plaque.position.set(archX-.26,4.82,0);altar.add(plaque);
+    const plaqueBack=plaque.clone();plaqueBack.rotation.y=Math.PI/2;plaqueBack.position.x=archX+.26;altar.add(plaqueBack);
+    // 幡旗：六面红底金纹，绕坛一圈
+    const bannerTex=altarTex(256,512,g=>{
+      g.fillStyle='#7e1f2b';g.fillRect(0,0,256,512);
+      g.strokeStyle='#ffd27a';g.lineWidth=10;g.strokeRect(8,8,240,496);
+      g.fillStyle='#ffe5a6';g.textAlign='center';g.textBaseline='middle';
+      g.font='bold 112px system-ui, sans-serif';
+      '英灵祝寿'.split('').forEach((ch,i)=>g.fillText(ch,128,105+i*115));
+    });
+    const bannerMat=new THREE.MeshBasicMaterial({map:bannerTex,side:THREE.DoubleSide,toneMapped:false});
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3+Math.PI/6;
+      const bx=Math.cos(a)*8.9,bz=Math.sin(a)*8.9;
+      const pole=add(new THREE.CylinderGeometry(.075,.1,4.1,8),stoneDark,bx,2.05,bz);
+      add(new THREE.SphereGeometry(.13,10,8),goldMat,bx,4.2,bz);
+      const arm=add(new THREE.CylinderGeometry(.04,.04,1.15,6),goldMat,bx+Math.cos(a+.4)*.45,3.86,bz+Math.sin(a+.4)*.45);
+      arm.rotation.z=Math.PI/2;arm.rotation.y=-a;
+      const bn=new THREE.Mesh(new THREE.PlaneGeometry(1.0,2.1),bannerMat);
+      bn.position.set(bx+Math.cos(a+.4)*.55,2.72,bz+Math.sin(a+.4)*.55);
+      bn.rotation.y=-a+Math.PI/2;altar.add(bn);
+      add(new THREE.BoxGeometry(.06,.06,1.0),goldMat,bn.position.x,bn.position.y+1.05,bn.position.z).rotation.y=-a+Math.PI/2;
+    }
+    // 石灯四座：入口台阶两侧
+    for(const [lx,lz] of [[-11.6,-3.4],[-11.6,3.4],[-8.2,-4.6],[-8.2,4.6]]){
+      add(new THREE.BoxGeometry(.62,.28,.62),stoneDark,lx,.62,lz);
+      add(new THREE.CylinderGeometry(.16,.19,1.0,8),stone,lx,1.2,lz);
+      add(new THREE.BoxGeometry(.48,.16,.48),stoneDark,lx,1.76,lz);
+      add(new THREE.BoxGeometry(.34,.36,.34),new THREE.MeshBasicMaterial({color:0xffd98d,toneMapped:false}),lx,2.0,lz);
+      add(new THREE.ConeGeometry(.39,.28,4),stone,lx,2.32,lz).rotation.y=Math.PI/4;
+    }
+    // 台阶两侧望柱
+    for(const z of [-3.0,3.0]){
+      add(new THREE.BoxGeometry(.34,1.0,.34),stoneDark,-9.9,.5,z);
+      add(new THREE.BoxGeometry(.46,.14,.46),goldMat,-9.9,1.06,z);
+    }
+    // 中央召唤法阵水晶（浮在梅林内圈高台）
+    const summonCrystal=add(new THREE.OctahedronGeometry(.34),new THREE.MeshStandardMaterial({color:0x9ae8ff,emissive:0x2d8fb8,emissiveIntensity:1.4,roughness:.2,metalness:.25}),2.6,1.42,-1.6);
+    summonCrystal.scale.set(1,1.45,1);
+    spinners.push({obj:summonCrystal,speed:.75,baseY:1.42,bob:.12,phase:2});
+    const cRing=add(new THREE.TorusGeometry(.58,.045,6,28),goldMat,2.6,1.08,-1.6);
+    cRing.rotation.x=Math.PI/2;
+    spinners.push({obj:cRing,speed:-.35,baseY:1.08,bob:.04,phase:1});
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2;
+      const orb=add(new THREE.OctahedronGeometry(.1),new THREE.MeshBasicMaterial({color:0xffdf94}),2.6+Math.cos(a)*.7,1.2,-1.6+Math.sin(a)*.7);
+      spinners.push({obj:orb,speed:.35,baseY:1.2,bob:.1,phase:i});
+    }
+  }
   function statueLabel(name) {
     const sp = makeNameSprite(name);
     sp.scale.set(1.8, 0.45, 1); sp.position.y = 5.02;
@@ -3597,12 +3678,12 @@ let setAltarDetail;
     }
 
     const isHoudini = style === 'houdini';
-    const robePaint = style === 'ludongbin' ? painted(0x5d8fa3) :
-      style === 'zuoci' ? painted(0xd8d2bd) :
-      style === 'merlin' ? painted(0x55679e) : stone;
-    const panelPaint = style === 'ludongbin' ? painted(0xe9e1ca) :
-      style === 'zuoci' ? painted(0x8b98a3) :
-      style === 'merlin' ? painted(0x39466d) : stone;
+    const robePaint = style === 'ludongbin' ? painted(0xd6e2dc) :
+      style === 'zuoci' ? painted(0xcfc5ae) :
+      style === 'merlin' ? painted(0x27545e) : stone;
+    const panelPaint = style === 'ludongbin' ? painted(0x3f7f8d) :
+      style === 'zuoci' ? painted(0x7d715c) :
+      style === 'merlin' ? painted(0x18323f) : stone;
     const torsoMat = isHoudini ? stoneDark : robePaint;
     const skirtMat = torsoMat;
     for (const x of [-.25, .25]) {
@@ -3715,17 +3796,47 @@ let setAltarDetail;
       add(new THREE.ConeGeometry(.24, .72, 10), hairMat, rightHand[0] + .16, rightHand[1] - .72, rightHand[2] + .18);
       limb(leftHand, [leftHand[0] - .05, leftHand[1] + .3, leftHand[2] + .07], .032, stone);
       limb(leftHand, [leftHand[0] + .07, leftHand[1] + .3, leftHand[2] + .07], .032, stone);
+      // 酒葫芦与剑穗
+      ball(.17, copperMat, .47, pedTop + 1.3, .33, .85, 1.1, .85);
+      ball(.12, copperMat, .47, pedTop + 1.58, .33, .8, .8, .8);
+      add(new THREE.CylinderGeometry(.045, .05, .12, 8), goldMat, .47, pedTop + 1.72, .33);
+      const tassel = add(new THREE.ConeGeometry(.075, .36, 8), accentRed, .59, pedTop + 2.52, -.48);
+      tassel.rotation.z = -.25;
+      for (let i = 0; i < 3; i++) {
+        const cloud = add(new THREE.TorusGeometry(.13, .025, 5, 12, Math.PI * 1.35), goldMat,
+          Math.cos(i * 2.1) * .65, .13, .95 + Math.sin(i * 2.1) * .22);
+        cloud.rotation.x = Math.PI / 2; cloud.rotation.z = i * 1.7;
+      }
     } else if (style === 'houdini') {
-      // 按著名锁链肖像：深色三件套正装、衬衫领带，双臂交叉被手铐和锁链束住，不戴礼帽。
-      ball(.345, stoneDark, 0, headY + .2, -.04, .98, .55, 1);
+      // 20 世纪初逃脱大师：侧分短发、白衬衫卷袖 + 深马甲与长裤、交叉锁链手铐、钥匙与牛奶罐/挂锁道具。
+      const shirtWhite = painted(0xe9e6dc);
+      const vestDark = painted(0x2f3038);
+      // 替换胸腹为正装三件套：白衬衫、深马甲、领带、纽扣
+      panel.material = shirtWhite.clone(); panel.material.side = THREE.DoubleSide;
+      const vest = add(new THREE.CylinderGeometry(.47, .575, .88, 12, 1, true, -.5, 1.0), vestDark, 0, .08, 0, torso);
+      vest.material = vest.material.clone(); vest.material.side = THREE.DoubleSide;
+      box(.17, .64, .05, shirtWhite, 0, pedTop + 2.15, .545);
+      for (let i = 0; i < 4; i++) ball(.035, goldMat, 0, pedTop + 1.03 + i * .18, .585);
+      add(new THREE.OctahedronGeometry(.085), accentRed, 0, pedTop + 2.56, .56);
+      const tie = box(.12, .52, .04, accentRed, 0, pedTop + 2.24, .58);
+      tie.rotation.x = .08;
+      // 卷起的白衬衫袖口
+      for (const hand of [leftHand, rightHand]) {
+        const cuff = add(new THREE.CylinderGeometry(.155, .17, .16, 10), shirtWhite, hand[0], hand[1] + .14, hand[2] - .04);
+        cuff.rotation.x = .25;
+      }
+      // 侧分短发
+      ball(.345, stoneDark, 0, headY + .22, -.04, .98, .55, 1);
+      const part = box(.34, .1, .22, stoneDark, .1, headY + .36, .08);
+      part.rotation.z = -.2;
+      const sideHair = box(.12, .26, .2, stoneDark, -.26, headY + .18, .02);
+      sideHair.rotation.z = .12;
+      // 西装衣摆
       for (const s of [-1, 1]) {
-        const tail = box(.38, .98, .07, stoneDark, s * .25, pedTop + 1.18, -.5);
+        const tail = box(.34, .88, .07, vestDark, s * .27, pedTop + 1.2, -.5);
         tail.rotation.x = .16;
       }
-      add(new THREE.OctahedronGeometry(.09), accentRed, 0, pedTop + 2.52, .5);
-      const tie = box(.13, .55, .04, accentRed, 0, pedTop + 2.18, .52);
-      tie.rotation.x = .08;
-      for (let i = 0; i < 3; i++) ball(.045, goldMat, 0, pedTop + 2.18 - i * .22, .56);
+      // 交叉锁链
       const linkAt = (x, y, z, i) => {
         const link = add(new THREE.TorusGeometry(.105, .026, 6, 14), goldMat, x, y, z);
         link.rotation.set(i % 2 ? Math.PI / 2 : .25, i * .55, 0);
@@ -3741,6 +3852,23 @@ let setAltarDetail;
         shackle.rotation.x = Math.PI / 2;
       }
       linkAt(0, pedTop + .22, .44, 8);
+      // 钥匙：右手续一串钥匙
+      const keyRing = add(new THREE.TorusGeometry(.13, .028, 6, 16), goldMat, rightHand[0] + .16, rightHand[1] - .28, rightHand[2] + .12);
+      keyRing.rotation.y = .4;
+      limb([rightHand[0] + .16, rightHand[1] - .4, rightHand[2] + .12], [rightHand[0] + .16, rightHand[1] - .82, rightHand[2] + .12], .035, goldMat);
+      box(.16, .05, .05, goldMat, rightHand[0] + .12, rightHand[1] - .78, rightHand[2] + .12);
+      // 脚边牛奶罐（逃脱道具）+ 挂锁 + 水纹底座
+      const can = add(new THREE.CylinderGeometry(.3, .34, .82, 16), painted(0xa8adb2), 1.05, pedTop + .42, .35);
+      add(new THREE.CylinderGeometry(.33, .33, .08, 16), goldMat, 1.05, pedTop + .86, .35);
+      add(new THREE.TorusGeometry(.27, .035, 6, 18), goldMat, 1.05, pedTop + .55, .35).rotation.x = Math.PI / 2;
+      const canHandle = add(new THREE.TorusGeometry(.2, .035, 6, 14, Math.PI), goldMat, 1.05, pedTop + .94, .35);
+      canHandle.rotation.z = 0;
+      const lockBody = box(.3, .26, .18, goldMat, -.78, pedTop + .16, .55);
+      add(new THREE.TorusGeometry(.1, .028, 6, 14, Math.PI), stoneDark, -.78, pedTop + .31, .55);
+      for (let i = 0; i < 3; i++) {
+        const ripple = add(new THREE.TorusGeometry(.28 + i * .18, .025, 5, 22), painted(0x4c93a8), 0, .09, .1 + i * .12);
+        ripple.rotation.x = Math.PI / 2;
+      }
     } else if (style === 'zuoci') {
       // 《三国演义》与方士传说中的乌角先生：黑角巾、灰白粗袍、独目，铜盘贮水钓鲈鱼。
       add(new THREE.CylinderGeometry(.33, .36, .24, 12), stoneDark, 0, headY + .3, -.02);
@@ -3755,19 +3883,42 @@ let setAltarDetail;
       for (const p of [pose[1], pose[4]]) {
         add(new THREE.ConeGeometry(.3, .68, 10), torsoMat, p[0], pedTop + p[1] - .34, p[2]);
       }
-      const rodTip = [1.0, pedTop + 2.75, .85];
-      limb(rightHand, [.88, pedTop + 2.3, .72], .04, stoneDark);
-      limb([.88, pedTop + 2.3, .72], rodTip, .026, painted(0x8a9a5b));
-      limb(rodTip, [.82, .3, 1.3], .012, panelPaint);
+      // 竹杖：右手续竹杖点地，根根竹节；铜盘贮水钓鲈鱼保留在脚边
+      const bambooMat = painted(0x8f9a5b);
+      const staffPts = [[rightHand[0] + .04, pedTop + 2.34, rightHand[2] + .04], [rightHand[0] + .3, pedTop + 1.2, rightHand[2] + .18], [rightHand[0] + .2, .16, rightHand[2] + .42]];
+      for (let i = 0; i < staffPts.length - 1; i++) {
+        limb(staffPts[i], staffPts[i + 1], .045, bambooMat);
+        ball(.065, panelPaint, ...staffPts[i + 1]);
+      }
+      limb(rightHand, staffPts[1], .04, stoneDark);
+      limb([staffPts[1][0] + .12, pedTop + 1.72, staffPts[1][2] + .04], [.82, .24, 1.3], .011, panelPaint);
       add(new THREE.CylinderGeometry(.4, .34, .09, 18), copperMat, .82, .06, 1.3);
       add(new THREE.CylinderGeometry(.34, .34, .035, 18), painted(0x6fb7c9), .82, .12, 1.3);
       ball(.12, painted(0x356d7a), .82, .16, 1.3, 1.7, .35, .55);
       const tail = add(new THREE.ConeGeometry(.09, .2, 6), painted(0x356d7a), 1.02, .16, 1.3);
       tail.rotation.z = -Math.PI / 2;
+      // 左手符箓卷轴 + 腰间葫芦 + 布道符纸
       const scroll = add(new THREE.CylinderGeometry(.07, .07, .62, 8), panelPaint, leftHand[0], leftHand[1] + .05, leftHand[2] + .08);
       scroll.rotation.z = Math.PI / 2;
       ball(.075, stoneDark, leftHand[0] - .32, leftHand[1] + .05, leftHand[2] + .08);
       ball(.075, stoneDark, leftHand[0] + .32, leftHand[1] + .05, leftHand[2] + .08);
+      ball(.16, copperMat, -.48, pedTop + 1.28, .32, .85, 1.1, .85);
+      ball(.11, copperMat, -.48, pedTop + 1.55, .32, .8, .8, .8);
+      const talisman = box(.17, .36, .025, painted(0xe8c85a), .02, pedTop + 1.92, .53);
+      talisman.rotation.z = .08;
+      box(.035, .22, .03, accentRed, .02, pedTop + 1.92, .55);
+      // 仙鹤：脚边立鹤，给左慈增添方士仙气
+      const craneMat = painted(0xf1eee4);
+      const craneLegMat = painted(0x3a3a42);
+      const cx = -1.08, cz = .78;
+      limb([cx - .1, .12, cz], [cx - .08, .62, cz], .022, craneLegMat);
+      limb([cx + .1, .12, cz], [cx + .08, .62, cz], .022, craneLegMat);
+      ball(.22, craneMat, cx, .82, cz, 1.5, .85, .9);
+      limb([cx + .22, .86, cz], [cx + .32, 1.38, cz + .02], .05, craneMat);
+      ball(.1, craneMat, cx + .34, 1.44, cz + .02);
+      add(new THREE.ConeGeometry(.04, .2, 6), accentRed, cx + .44, 1.42, cz + .02).rotation.z = -Math.PI / 2;
+      const wing = ball(.17, craneMat, cx - .08, .84, cz, .6, .75, 1.35);
+      wing.rotation.z = .25;
     } else {
       // 按 Doré 式梅林：兜帽深袍、长须、节疤法杖与书卷，不用现代尖帽星月图腾。
       const hood = ball(.43, panelPaint, 0, headY + .07, -.13, 1.05, 1.18, 1.05);
@@ -3795,6 +3946,32 @@ let setAltarDetail;
       g.add(book);
       box(.54, .72, .1, accentRed, 0, 0, 0, book);
       box(.47, .64, .06, panelPaint, .02, 0, .045, book);
+      // 白发垂肩 + 肩头猫头鹰
+      const whiteHair = painted(0xf0ece2);
+      for (const sx of [-1, 1]) {
+        const lock = add(new THREE.CylinderGeometry(.1, .13, .82, 8), whiteHair, sx * .32, headY - .24, -.02);
+        lock.rotation.z = sx * .12;
+      }
+      const owlX = -.67, owlY = pedTop + 2.72, owlZ = .12;
+      ball(.23, painted(0x8b6d4f), owlX, owlY, owlZ, 1, 1.15, .9);
+      ball(.18, painted(0xa88b69), owlX, owlY + .22, owlZ + .02);
+      for (const sx of [-1, 1]) {
+        ball(.045, new THREE.MeshBasicMaterial({ color: 0xffe08a }), owlX + sx * .07, owlY + .25, owlZ + .17, 1, 1, .5);
+        ball(.022, new THREE.MeshBasicMaterial({ color: 0x1a1420 }), owlX + sx * .07, owlY + .25, owlZ + .19, 1, 1, .5);
+      }
+      add(new THREE.ConeGeometry(.045, .13, 6), goldMat, owlX, owlY + .19, owlZ + .2).rotation.x = Math.PI / 2;
+      for (const sx of [-1, 1]) {
+        const ow = ball(.15, painted(0x6f553c), owlX + sx * .22, owlY - .04, owlZ, .5, .9, 1.1);
+        ow.rotation.z = -sx * .25;
+      }
+      // 凯尔特星盘/橡叶基座纹样
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        const leaf = add(new THREE.SphereGeometry(.16, 8, 6), painted(0x4f7a4c), Math.cos(a) * .92, .14, Math.sin(a) * .92);
+        leaf.scale.set(.65, .18, 1.15); leaf.rotation.y = -a;
+      }
+      const starRing = add(new THREE.TorusGeometry(.48, .03, 6, 36), goldMat, 0, .14, 0);
+      starRing.rotation.x = Math.PI / 2;
     }
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     return g;
@@ -5461,7 +5638,7 @@ player.root.rotation.y = Math.PI; // 面向北方的喷泉/城堡
 let combat = null;
 function freshCombat(classId){
   const cls = CLASSES[classId] || CLASSES.card;
-  return { hp:cls.hp, maxHp:cls.hp, level:1, xp:0, letters:0, invite:false, gold:50, kills:0, wandId:'', potions:0, silver:{walking:0,morgan:0},
+  return { hp:cls.hp, maxHp:cls.hp, level:1, xp:0, letters:0, invite:false, gold:50, kills:0, wandId:'', potions:0, silver:{walking:0,morgan:0}, inventory:{dvd:0}, stats:null, recallUntil:0,
            dead:false, deadUntil:0, rerollShown:false, deathSeq:0,
            vulnerableUntil:0, slowUntil:0, shieldUntil:0, stunUntil:0, sleepUntil:0, forcedBoost:false, mySpecials:[], pets:null, lastAttackerId:null, lastAttackerName:'' };
 }
@@ -5492,6 +5669,9 @@ function applyServerCharacter(ch, opts = {}){
   combat.foretold=!!ch.foretold;
   combat.potions = ch.potions || 0;
   combat.silver = { walking: Math.max(0, Math.floor(Number(ch.silver?.walking || 0)) || 0), morgan: Math.max(0, Math.floor(Number(ch.silver?.morgan || 0)) || 0) };
+  combat.inventory = { dvd: Math.max(0, Math.floor(Number(ch.inventory?.dvd || 0)) || 0) };
+  combat.stats = ch.stats || null;
+  combat.recallUntil = Number(ch.recallUntil || 0);
   snack.hidden=!ch.skewer;
   combat.dead = !!ch.dead;
   combat.deadUntil = ch.dead ? localDeadline(ch.deadUntil) : 0;
@@ -5672,6 +5852,11 @@ function updateCombatHUD(){
     whoLevel.textContent = lv >= MAX_LEVEL
       ? `等级 ${MAX_LEVEL}（满级）· ${LEVEL_XP[MAX_LEVEL]} 经验`
       : `等级 ${lv} · ${Math.max(0, (combat.xp || 0) - LEVEL_XP[lv])}/${LEVEL_XP[lv + 1] - LEVEL_XP[lv]} 经验`;
+  }
+  const whoStats=document.getElementById('whoStats');
+  if(whoStats&&combat.stats){
+    const st=combat.stats;
+    whoStats.textContent=`攻击 ${st.attack} · 护甲 ${st.armor}（减伤 ${Math.round((st.armorDR||0)*100)}%）· 暴击 ${st.crit}%`;
   }
   if(identity){
     document.getElementById('hudName').textContent = `Lv.${combat.level || 1} ${identity.name}`;
@@ -5982,6 +6167,18 @@ function makeCoinMesh(){
   glow.scale.setScalar(1.5); g.add(glow);
   return g;
 }
+function makeDvdMesh(){
+  const g=new THREE.Group();
+  const cover=new THREE.Mesh(new THREE.BoxGeometry(.56,.72,.14),std(0x9aa0a6,{roughness:.55,metalness:.15}));
+  cover.position.y=.1; g.add(cover);
+  const disc=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.025,20),std(0xc9ced4,{metalness:.65,roughness:.25}));
+  disc.rotation.x=Math.PI/2; disc.position.set(0,.1,.085); g.add(disc);
+  const hole=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,.03,14),new THREE.MeshBasicMaterial({color:0x30343a}));
+  hole.rotation.x=Math.PI/2; hole.position.set(0,.1,.095); g.add(hole);
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xc8ccd2,transparent:true,opacity:.45,depthWrite:false,blending:THREE.AdditiveBlending}));
+  glow.scale.setScalar(1.3); glow.position.y=.1; g.add(glow);
+  return g;
+}
 function makePotionMesh(){
   const g=new THREE.Group();
   const bulb=new THREE.Mesh(new THREE.SphereGeometry(.32,12,8),std(0xff4488,{emissive:0xaa1456}));
@@ -6004,8 +6201,8 @@ function addPickup(item){
     return;
   }
   item.taken = false;
-  item.mesh = item.type==='potion' ? makePotionMesh() : makeCoinMesh();
-  item.mesh.position.set(item.x, 0.6, item.z);
+  item.mesh = item.type==='potion' ? makePotionMesh() : item.type==='dvd' ? makeDvdMesh() : makeCoinMesh();
+  item.mesh.position.set(item.x, item.type==='dvd'?0.7:0.6, item.z);
   scene.add(item.mesh);
   pickups.push(item);
 }
@@ -6061,6 +6258,10 @@ function handlePickupResult(data){
   } else if(data.pickupType === 'coin'){
     sfx.play('coin',.48);
     burst(player.root.position.clone().add(new THREE.Vector3(0,1,0)), 0xffd76a, 12, 1.8, 0.5, 0.3, 1.2);
+  } else if(data.pickupType === 'dvd'){
+    sfx.play('coin',.42);
+    showToast('📀 拾取「胖虎的把柄」×1（灰色）· 持有即可驾驶大胖虎');
+    burst(player.root.position.clone().add(new THREE.Vector3(0,1,0)), 0xc8ccd2, 14, 1.8, 0.5, 0.3, 1.2);
   }
 }
 
@@ -6156,8 +6357,8 @@ function receiveStrike(data){
     if(r){ pos = r.wizard.root.position.clone(); pos.y += 2.2; }
   }
   if(!pos) return;
-  damageNumber(pos,data.dodged?'闪避':data.dmg||0,!!data.crit);
-  if(data.dodged)return;
+  damageNumber(pos,data.dodged?'闪避':data.missed?'抵抗':data.dmg||0,!!data.crit);
+  if(data.dodged||data.missed)return;
   if(data.doubleFlip||data.forced) combatHint((data.forced?'强选':'双翻')+' · '+data.dmg+' 伤害');
   const tint=data.crit?0xffd76a:data.vulnerable?0xe3a1ff:new THREE.Color(Rules.effects[data.fx]?.color||'#ffffff').getHex();
   burst(pos,tint,data.crit?35:14,data.crit?4.4:2.6,.5,.3,1);
@@ -6167,7 +6368,7 @@ function updateCombatWorld(dt, t){
   const now = performance.now();
   {
     const pp=player.root.position;
-    const inSafeNow=Rules.inSafeZone(pp.x,pp.z);
+    const inSafeNow=inHall?false:Rules.inSafeZone(pp.x,pp.z);
     if(inSafeNow && !wasInSafeZone && !combat.dead && sessionStatus==='alive') showToast('✦ 安全区：禁止打斗');
     wasInSafeZone=inSafeNow;
   }
@@ -6307,7 +6508,7 @@ const aim=document.getElementById('aim'),sight=new THREE.Vector3(),offset=new TH
 // 准星软锁定：只用于界面显示目标框和金色准星，命中仍由服务器独立判定。
 let softTarget=null, softUntil=0;
 function updateAim(){
-  if(inHall||driving){ softTarget=null; hideTargetFrame(); return; }
+  if((inHall && roomId!=='theater')||driving){ softTarget=null; hideTargetFrame(); return; }
   camera.getWorldDirection(sight);
   let nearest=Infinity, found=null;
   function check(root,type,id){
@@ -6344,6 +6545,7 @@ function targetScore(type,id,reach=Rules.skillRange){
   const v=combatView(type,id);
   if(!v)return Infinity;
   const p=player.root.position,cost=Rules.score(p,v,camYaw+Math.PI,reach);
+  if(roomId==='theater')return Number.isFinite(cost)?cost:Infinity;
   return Number.isFinite(cost)&&!Rules.sightBlocked(p.x,p.z,v.x,v.z)?cost:Infinity;
 }
 function autoAimTarget(reach=Rules.basicRange(myClass().id)){
@@ -6361,7 +6563,7 @@ function attackTarget(reach=Rules.basicRange(myClass().id)){
 }
 function castSpell(){
   const now=performance.now();
-  if(inHall || driving || chatBox.open || profile.open || oracle.open || combat.dead || creationOpen || shopOpen || sessionStatus!=='alive')return;
+  if((inHall && roomId!=='theater') || driving || chatBox.open || profile.open || oracle.open || combat.dead || creationOpen || shopOpen || sessionStatus!=='alive')return;
   if(now<combat.stunUntil || now<combat.sleepUntil || now<attackUntil || now<retryAttackAt)return;
   const target=attackTarget();
   if(!target){retryAttackAt=now+200;combatHint('正面 '+Rules.basicRange(myClass().id)+' 米内没有目标');return;}
@@ -6438,7 +6640,7 @@ function receiveChat(data){
 }
 function updateBubbles(){
   for(const [id,b] of bubbles){
-    const root=id===Multiplayer.myId ? player.root : (Multiplayer.remotes.get(id)?.wizard.root || npcViews.get(id)?.wizard.root);
+    const root=id===Multiplayer.myId ? player.root : id==='fat-tiger' ? (combat.muscleSuit?player.root:birthday.host) : (Multiplayer.remotes.get(id)?.wizard.root || npcViews.get(id)?.wizard.root);
     if(!root || performance.now()>b.until){ b.el.remove(); bubbles.delete(id); continue; }
     projected.copy(root.position); projected.y+=4;
     projected.project(camera);
@@ -6528,7 +6730,7 @@ function useSpecial(skillId){
   Multiplayer.sendEvent({type:'special',skillId:id});
 }
 function useClassSkill(id){
-  if(inHall||driving||creationOpen||combat.dead||shopOpen||chatBox.open||sessionStatus!=='alive')return;
+  if((inHall && roomId!=='theater')||driving||creationOpen||combat.dead||shopOpen||chatBox.open||sessionStatus!=='alive')return;
   const at=performance.now();
   if(at<combat.stunUntil||at<combat.sleepUntil)return combatHint('暂时无法行动');
   if(id==='foretell'&&combat.foretold)return combatHint('预言生效中 · 下一击必闪');
@@ -6652,7 +6854,7 @@ function specialSkillFx(d){
   const ring=new THREE.Mesh(new THREE.RingGeometry(.85,1,64),
     new THREE.MeshBasicMaterial({color:d.id==='aforce'?0xffb03a:0xff5c8a,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
   ring.rotation.x=-Math.PI/2;
-  ring.position.set(d.x,(typeof terrainHeight==='function'?terrainHeight(d.x,d.z):0)+.12,d.z);
+  ring.position.set(d.x,(inHall?0:(typeof terrainHeight==='function'?terrainHeight(d.x,d.z):0))+.12,d.z);
   scene.add(ring);
   sweeps.push({arc:ring,radius:d.radius||15,age:0});
 }
@@ -6759,7 +6961,7 @@ function skillFx(d){
       const flame=new THREE.Mesh(new THREE.ConeGeometry((d.radius||2)*.55,1.5,12),
         new THREE.MeshBasicMaterial({color:0xffc94d,transparent:true,opacity:.55,depthWrite:false}));
       flame.position.y=.8; grp.add(flame);
-      grp.position.set(d.x,terrainHeight(d.x,d.z),d.z);
+      grp.position.set(d.x,inHall?0:terrainHeight(d.x,d.z),d.z);
       scene.add(grp);
       bonfireFx.set(id,{mesh:grp,radius:d.radius||2,until:performance.now()+(d.dur||4000),seed:Math.random()*10});
       burst(new THREE.Vector3(d.x,1.2,d.z),0xff8a2a,36,3.5,.7,.4,1.2);
@@ -7381,11 +7583,32 @@ if(coinBtn) coinBtn.onclick=openCoinTrader;
 document.getElementById('closeCoinShop').onclick=()=>coinShop.close();
 function renderBagItems(){
   const box=document.getElementById('bagItems'); box.replaceChildren();
+  const nowMs=Date.now()+serverClockOffset;
+  const recallLeft=Math.max(0,Math.ceil(((combat.recallUntil||0)-nowMs)/1000));
+  const dvd=Math.max(0,Math.floor(Number(combat.inventory?.dvd||0)||0));
   const rows=[
     { name:'治疗药水', stat:`回复最大生命 40% · 持有 ${combat.potions||0} 瓶`, btn:combat.potions?'使用':'没有药水',
       fn:()=>usePotion(), disabled:!combat.potions },
   ];
   if(combat.skewer) rows.push({ name:'烤串', stat:'恢复 30 点生命（庆典领取）', btn:'吃掉', fn:()=>snack.click(), disabled:false });
+  rows.push({
+    name:'回城卷轴',
+    stat:'脱离卡死回出生点 · 30 秒冷却 · 死亡/赛车/答题不可用',
+    btn: recallLeft>0 ? `冷却 ${recallLeft}s` : '使用回城卷轴',
+    disabled: recallLeft>0 || combat.dead || sessionStatus!=='alive',
+    fn:()=>{ closeBag(); Multiplayer.sendEvent({type:'recall'}); }
+  });
+  rows.push({
+    name:'📀 胖虎的把柄',
+    stat:`灰色垃圾 · 商店价 1 金币/张 · 持有 ${dvd} 张${dvd>0?'（可驾驶大胖虎）':'（未持有，不能驾驶）'}`,
+    btn: dvd>0 ? '卖 1 张 · +1 金' : '未持有',
+    disabled: !dvd || combat.dead,
+    fn:()=>Multiplayer.sendEvent({type:'sellDvd',count:1})
+  });
+  if(dvd>1){
+    rows.push({ name:'📀 批量出售', stat:`把 ${dvd-1} 张多余的「胖虎的把柄」全卖掉（保留 1 张用于驾驶）`, btn:`卖 ${dvd-1} 张 · +${dvd-1} 金`,
+      disabled: combat.dead, fn:()=>Multiplayer.sendEvent({type:'sellDvd',count:dvd-1}) });
+  }
   for(const r of rows){
     const row=document.createElement('div'); row.className='gearRow';
     const label=document.createElement('div'); label.className='gearLabel'; label.textContent=r.name;
@@ -7395,7 +7618,7 @@ function renderBagItems(){
     row.append(label,btn); box.append(row);
   }
   const note=document.createElement('div'); note.className='gearRow'; note.style.borderBottom='0';
-  note.textContent='在装备栏换法杖，普攻特效也会跟着变。';
+  note.textContent='品质：灰=垃圾 · 白=普通 · 绿=优秀 · 蓝=精良 · 紫=史诗。在装备栏换法杖，普攻特效也会跟着变。';
   box.append(note);
 }
 function renderBagCoins(){
@@ -7419,7 +7642,8 @@ function renderBagCoins(){
 }
 function renderBag(){
   const st=document.getElementById('bagStats');
-  if(st) st.textContent=`等级 ${combat.level||1}　${combat.gold.toLocaleString('en-US')} 金币`;
+  const stats=combat.stats;
+  if(st) st.textContent=`Lv.${combat.level||1}　攻 ${stats?.attack??'-'}　甲 ${stats?.armor??'-'}（减伤 ${stats?Math.round((stats.armorDR||0)*100):'-'}%）　暴击 ${stats?.crit??'-'}%　${combat.gold.toLocaleString('en-US')} 金币`;
   document.querySelectorAll('[data-bagtab]').forEach(b=>b.classList.toggle('active',b.dataset.bagtab===bagTab));
   document.getElementById('bagGearList').hidden=bagTab!=='gear';
   document.getElementById('bagItems').hidden=bagTab!=='items';
@@ -7478,7 +7702,7 @@ addEventListener('keydown', e=>{
     else door.click();
     return;
   }
-  if(inHall && !['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'].includes(e.code)) return;
+  if(inHall && roomId!=='theater' && !['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'].includes(e.code)) return;
 
   if(e.code==='KeyQ' && !e.repeat) useSkill();
   if(/^Digit[1-4]$/.test(e.code) && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey){ const a=activeClassSkills()[Number(e.code.slice(-1))-1]; if(a){ useClassSkill(a.id); return; } }
@@ -7733,7 +7957,7 @@ function updatePlayer(dt, t){
     player.root.position.addScaledVector(move, speed*dt);
     walkPhase += dt * (running ? 11 : 8);
   }
-  if(!driving && firing && !blocked && !inHall){
+  if(!driving && firing && !blocked && (!inHall || roomId==='theater')){
     // 开火时面朝镜头方向 (可边走边横移射击, 不再被走路朝向绑住)
     player.root.rotation.y = angleLerp(player.root.rotation.y, Math.atan2(fwd.x, fwd.z), Math.min(1, dt*18));
     castSpell(); // 按冷却连发; 空中也能打 (castSpell 不查离地状态)
@@ -7752,7 +7976,7 @@ function updatePlayer(dt, t){
     if(d > 0.0001 && d < min){ p.x = o.x + dx/d*min; p.z = o.z + dz/d*min; }
   }
   if(!inHall&&!track.active)Rules.pushWalls(p,driving?2.2:.55);
-  if(!blocked && !inHall && !driving)checkPickups();
+  if(!blocked && (!inHall || roomId==='theater') && !driving)checkPickups();
   // 跳跃重力（落点为当前地形高度）
   const groundY = inHall ? 0 : terrainHeight(p.x, p.z);
   if(!grounded || p.y > groundY + .02){
@@ -7939,7 +8163,7 @@ function updateWorld(dt, t){
     b.mesh.rotation.y+=dt*1.5;
     const sc=1+Math.sin(t*17+b.seed)*.05;
     b.mesh.scale.set(sc,1+Math.sin(t*21+b.seed)*.12,sc);
-    if(Math.random()<dt*5 && !inHall) burst(new THREE.Vector3(b.mesh.position.x+(Math.random()-.5)*b.radius*1.5,1.3,b.mesh.position.z+(Math.random()-.5)*b.radius*1.5),0xff9a3c,3,1.1,.45,.35,.7);
+    if(Math.random()<dt*5 && (!inHall||roomId==='theater')) burst(new THREE.Vector3(b.mesh.position.x+(Math.random()-.5)*b.radius*1.5,1.3,b.mesh.position.z+(Math.random()-.5)*b.radius*1.5),0xff9a3c,3,1.1,.45,.35,.7);
   }
   for(let i=fallingFx.length-1;i>=0;i--){
     const f=fallingFx[i], k=Math.min(1,(performance.now()-f.start)/f.dur);
@@ -7957,9 +8181,9 @@ function updateWorld(dt, t){
   }
   if(combat.petShield&&performance.now()>=combat.petShieldUntil){combat.petShield=0;updateCombatHUD();}
   updatePetViews(t,dt);
+  if(roomId==='world'||roomId==='theater') updateNpcs(t,dt);
   if(!inHall){
   updateSpray(t);
-  updateNpcs(t,dt);
   updatePetBoxes();
   for(const s of spinners){
     if(s.speed) s.obj.rotation.y += dt*s.speed*(crystalAwake>0 ? 4 : 1);
@@ -8070,7 +8294,7 @@ function setNpcs(items){
         'mall-guard-1':0x2c5545,'mall-guard-2':0x2c4a63,'camp-f1':0x2c7a5e,'camp-f2':0xb06236,'camp-healer':0x8a4a6b,
         'gate-guard-1':0x24344d,'gate-guard-2':0x46525e,gatekeeper:0x6b4a2f,'nurse-1':0xf2e8dc,'nurse-2':0xf2e8dc,'coin-player':0xb9974f,
         'market-admin':0x8a6a45,'market-farmer':0x6d8a4f,'market-flower':0xd979a8,'market-fish':0x2e7fd9,'airport-info':0x214a7a,'airport-ground':0x214a7a,
-        'farm-herb':0x5da244,'farm-keeper':0x9a7a52,'west-shepherd':0xb06236,'west-fisher':0x5a7a8a,'north-hermit':0x8a8578,'side-usher':0x7a1f2b,'wedding-host':0x74839c,'prep-balloon':0xd979a8,'prep-sound':0x2e7fd9,'prep-cake':0xffb9d9,'prep-carpet':0xc23b6e,'prep-gifts':0xb06236,'prep-clean':0x5da244,'qd-fan1':0x8a6a45,'qd-fan2':0x2e7fd9,'qd-fan3':0x2f9e6e,'qd-fan4':0xc26a2a,'qd-fan5':0xd979a8,'qd-fan6':0x36a9a0,'qd-fan7':0x8a8578,'qd-fan8':0xb06236};
+        'farm-herb':0x5da244,'farm-keeper':0x9a7a52,'west-shepherd':0xb06236,'west-fisher':0x5a7a8a,'north-hermit':0x8a8578,'side-usher':0x7a1f2b,'wedding-host':0x74839c,'prep-balloon':0xd979a8,'prep-sound':0x2e7fd9,'prep-cake':0xffb9d9,'prep-carpet':0xc23b6e,'prep-gifts':0xb06236,'prep-clean':0x5da244,'qd-fan1':0x8a6a45,'qd-fan2':0x2e7fd9,'qd-fan3':0x2f9e6e,'qd-fan4':0xc26a2a,'qd-fan5':0xd979a8,'qd-fan6':0x36a9a0,'qd-fan7':0x8a8578,'qd-fan8':0xb06236,sunzheng:0xff6b6b,'shill-a':0x9aa0a6,'shill-b':0xb0b6c0};
       const looks={'npc-0':'keeper','npc-1':'healer','npc-2':'gate','npc-3':'card','npc-4':'escape',
         'npc-5':'raider','npc-6':'mentalist',cards:'card',coin:'mentalist',fan:'stage',
         'party-fan':'escape','party-mage':'stage','mall-guard-1':'guard','mall-guard-2':'guard',
@@ -8084,7 +8308,9 @@ function setNpcs(items){
       const displayName=data.hostile?`◆ ${data.name}`:isGuard?`🛡 ${data.name}`:talkable?`💬 ${data.name}`:data.name;
       const robeColor=colors[data.id]||(String(data.id).startsWith('party-thief')?0x7a2b3a:String(data.id).startsWith('market-')?0x9a7a52:String(data.id).startsWith('farm-')?0x6d8a4f:String(data.id).startsWith('west-')?0x5a7a8a:0x138473);
       let wizard;
-      if(data.modelKind==='rabbit') wizard=makeRabbitCreature();
+      if(data.modelKind==='sunzheng') wizard=makeSunzhengCreature();
+      else if(data.modelKind==='shill') wizard=makeShillCreature(data.id==='shill-b'?'b':'a');
+      else if(data.modelKind==='rabbit') wizard=makeRabbitCreature();
       else if(data.modelKind==='dove') wizard=makeDoveCreature();
       else if(data.modelKind==='crate') wizard=makeCrateCreature();
       else if(data.modelKind==='rat') wizard=makeRatCreature();
@@ -8099,7 +8325,7 @@ function setNpcs(items){
       if(!wizard.root.parent) scene.add(wizard.root);
       if(!wizard.label){
         wizard.label=makeNameSprite(displayName);
-        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:2.6;
+        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:data.modelKind==='sunzheng'?2.85:data.modelKind==='shill'?2.65:2.6;
         wizard.root.add(wizard.label);
       }
       wizard.label.material.color.setHex(color);
@@ -8116,9 +8342,10 @@ function setNpcs(items){
       ring.renderOrder=3;
       scene.add(ring);
       if(data.rank){
-        const scale=data.rank==='boss'?1.65:1.16;
+        const custom=data.modelKind==='sunzheng'||data.modelKind==='shill';
+        const scale=custom?(data.modelKind==='sunzheng'?1.08:1.0):(data.rank==='boss'?1.65:1.16);
         wizard.body.scale.setScalar(scale);
-        wizard.label.position.y=2.9*scale;
+        if(!custom)wizard.label.position.y=2.9*scale;
       }
       const hpBar=data.hostile ? makeHpBarSprite() : null;
       if(hpBar){
@@ -8140,7 +8367,9 @@ function setNpcs(items){
     Object.assign(n,data);
     sleepBadge(n.wizard,!!n.asleep&&n.hp>0,n.wizard.label.position.y+.76);
     n.wizard.robeMat.emissive.setHex(n.marked?0x832475:0);
-    n.pos.set(n.x,terrainHeight(n.x,n.z),n.z);
+    const ground=inHall?0:(Number.isFinite(n.y)?n.y:terrainHeight(n.x,n.z));
+    n.pos.set(n.x,ground,n.z);
+    if(n.ring)n.ring.scale.setScalar(n.windupKind==='aoe'?Math.max(1,(n.windupRadius||6)/(n.radius||1)):1);
     if(n.wizard.root.position.distanceTo(n.pos)>2 || n.windup)n.wizard.root.position.copy(n.pos);
     if(data.castLeft!==undefined) n.castRecvAt=performance.now();
     n.wizard.root.visible=!data.inCar;
@@ -9132,9 +9361,11 @@ function updateNpcs(t,dt){
     if(detailed){
       animateNpcBody(n,t,dt);
     }
-    n.ring.position.set(n.windup?n.tx:n.x,(n.windup?terrainHeight(n.tx,n.tz):terrainHeight(n.x,n.z))+.12,n.windup?n.tz:n.z);
+    const ringX=n.windup?n.tx:n.x, ringZ=n.windup?n.tz:n.z;
+    const ringY=inHall?0.12:(terrainHeight(ringX,ringZ)+.12);
+    n.ring.position.set(ringX,ringY,ringZ);
     n.ring.rotation.z=n.hostile?n.angle:0;
-    n.wizard.arm.rotation.x=n.windup ? -1.45 : 0;
+    if(n.wizard.arm)n.wizard.arm.rotation.x=n.windup ? -1.45 : 0;
     n.ring.material.opacity=n.windup ? .48+.17*Math.sin(t*19) : 0.42;
     n.ring.visible=d<20 && (!n.hostile || !!n.windup);
     n.wizard.label.visible=d<40;
@@ -9341,6 +9572,7 @@ function switchMap(room){
   hall.room.visible=room==='hall';
   theater.room.visible=room==='theater';
   document.body.classList.toggle('inHall',inside);
+  document.body.classList.toggle('theater',room==='theater');
   door.textContent=inside?'返回广场':'进入魔术城堡';
   door.classList.toggle('exit',inside);
   const title=room==='theater'?'✦ 旮旯剧场':room==='hall'?'✦ 魔术城堡 · 和平区':'✦ 魔术世界';
@@ -9367,7 +9599,7 @@ function switchMap(room){
   camDist=room==='theater'?4.6:inside?7:worldZoom;
   camPitch=room==='theater'?0.5:0.22;
   camera.position.set(room==='hall'?0:room==='theater'?0:10, room==='theater'?4.2:5, room==='hall'?14:room==='theater'?12:-58);
-  showToast(room==='theater'?'旮旯剧场 · 找位置坐下，看台上演手彩':room==='hall'?'和平区 · 点聊天 → 城堡，可登台、看书或发布想法':'已返回广场');
+  showToast(room==='theater'?'旮旯剧场 · 舞台前有魔术师·孙峥和两名托儿（10 级精英副本）':room==='hall'?'和平区 · 点聊天 → 城堡，可登台、看书或发布想法':'已返回广场');
 }
 const Multiplayer = {
   mode: 'offline', // offline | connecting | online
@@ -9393,6 +9625,7 @@ const Multiplayer = {
   _handleRespawn(data){
     combat.dead=false;combat.deadUntil=0;
     if(Number.isFinite(data.hp))combat.hp=data.hp;
+    if(data.room && data.room!==roomId) switchMap(data.room);
     if(Number.isFinite(data.x)&&Number.isFinite(data.z)){
       player.root.position.set(data.x,0,data.z);
       player.root.rotation.y=Math.PI;
@@ -9478,7 +9711,7 @@ const Multiplayer = {
       if(!seen.has(id)) this.onRemoteLeave(id);
     }
     const n = data.online ?? (this.remotes.size + 1);
-    if(sessionStatus === 'alive') this.setStatus(inHall?`● 研讨厅 · ${this.remotes.size+1} 人`:`● 已进入世界 · 在线 ${n} 人`);
+    if(sessionStatus === 'alive') this.setStatus(inHall?(roomId==='theater'?`● 旮旯剧场 · ${this.remotes.size+1} 人`:`● 研讨厅 · ${this.remotes.size+1} 人`):`● 已进入世界 · 在线 ${n} 人`);
   },
   _handleData(data){
     if(!data || !data.type) return;
@@ -9641,6 +9874,17 @@ const Multiplayer = {
       return;
     }
     if(data.type==='levelUpNotice'){showToast(`🎉 ${data.name} 升到了 ${data.level} 级`);return;}
+    if(data.type==='recallDone'){
+      if(inHall) switchMap('world');
+      if(data.character) applyServerCharacter(data.character,{applyPosition:true});
+      combat.recallUntil=Number(data.cooldownUntil||0);
+      if(bagDialog.open) renderBag();
+      return;
+    }
+    if(data.type==='dvdSold'){
+      if(bagDialog.open)renderBag();
+      return;
+    }
     if(data.type==='notice'){showToast(data.text);return;}
     if(data.type==='npcList'){ setNpcs(data.items); return; }
     if(data.type==='npcLoot'){ showToast('击退对手！靠近战利品自动拾取'); return; }

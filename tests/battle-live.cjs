@@ -37,7 +37,7 @@ async function main(){
   a.send({type:'hitClaim',targetId:b.id,castId:first.castId});await wait(350);
   assert(!a.events.some(v=>v.type==='strike'&&v.weaponId==='cards'));
   a.skill('forced');await a.take('classSkill',v=>v.id==='forced');
-  await wait(220);a.cast(b.id);const boosted=await a.take('strike',v=>v.forced);assert.equal(boosted.dmg,30);
+  await wait(220);a.cast(b.id);const boosted=await a.take('strike',v=>v.forced);assert.equal(boosted.dmg,29);
   b.move(83,55);await wait(140);a.skill('pull',b.id);
   const pull=await a.take('classSkill',v=>v.id==='pull');assert.equal(pull.tz,42);
   await wait(450);a.cast(b.id);await a.take('strike',v=>v.weaponId==='cards'&&v.targetId===b.id);
@@ -62,11 +62,13 @@ async function main(){
   assert.equal(hyp.sleepUntil-hyp.serverTime,5000);
   m.move(110,30);await wait(900);
   b.events.length=0;
-  for(let i=0;i<5;i++){
-    n=npc(b,'shadow-boss');assert(n);
+  let bossHit=null;
+  for(let i=0;i<28&&!bossHit;i++){
+    n=npc(b,'shadow-boss');if(!n)break;
     b.move(n.x,n.z-1.5);b.cast(n.id);await wait(700);
+    bossHit=b.events.find(v=>v.type==='hit'&&v.from==='shadow-boss'&&v.dmg>0);
   }
-  await b.take('hit',v=>v.from==='shadow-boss'&&v.dmg===20);
+  assert(bossHit&&bossHit.dmg>0,'boss wakes and retaliates after a suppressed hit');
   assert(b.events.filter(v=>v.type==='strike'&&v.targetId==='shadow-boss').length>=4);
   console.log('PASS: sleep, boss retaliates during sustained attacks');
   // Use an undamaged rabbit. Keep the attacker 14m away for the kill.

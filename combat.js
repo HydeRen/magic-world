@@ -77,9 +77,27 @@
     return degrees>arc+.001 ? Infinity : d+degrees*.4;
   }
   // Damage is finalized on the server. Shared functions also power the balance checks.
-  const damageScale=level=>1+.033*(Math.min(10,Math.max(1,level||1))-1);
-  const power=(job,level,wandAttack=0)=>Math.round(basic.dmg*job.dmgMul*damageScale(level))+wandAttack;
-  const mitigate=(raw,def)=>Math.max(1,Math.round(raw*100/(100+6*Math.max(0,def||0))));
+  // Light WoW-style progression, capped at level 10:
+  // HP +7%/lv, attack +12%/lv, crit 5%→9.5%, armor = 3*lv + 4*hatDef.
+  const MAX_LEVEL=10;
+  const XP_FOR_LEVEL=[0,0,15,40,80,140,225,340,490,680,910];
+  const clampLevel=level=>Math.min(MAX_LEVEL,Math.max(1,Math.floor(Number(level)||1)));
+  const levelHpMul=level=>1+.07*(clampLevel(level)-1);
+  const levelAttackMul=level=>1+.12*(clampLevel(level)-1);
+  const damageScale=level=>levelAttackMul(level);
+  const critChanceFor=level=>5+.5*(clampLevel(level)-1);
+  const armorFor=(level,hatDef)=>3*clampLevel(level)+4*Math.max(0,Number(hatDef)||0);
+  const armorDR=armor=>{const a=Math.max(0,Number(armor)||0);return a/(a+100);};
+  const power=(job,level,wandAttack=0)=>Math.round(basic.dmg*job.dmgMul*damageScale(level))+Math.max(0,Number(wandAttack)||0);
+  // armor rating -> damage taken multiplier 100/(100+armor)
+  const mitigate=(raw,armor)=>Math.max(1,Math.round(raw*100/(100+Math.max(0,Number(armor)||0))));
+  // Level-gap soft suppression for monsters above the player's level.
+  const levelGap=(monsterLevel,playerLevel)=>Math.max(0,clampLevel(monsterLevel)-clampLevel(playerLevel));
+  const hitChance=(monsterLevel,playerLevel)=>Math.max(.10,1-.20*levelGap(monsterLevel,playerLevel));
+  const levelDamageMul=(monsterLevel,playerLevel)=>Math.max(.10,1-.28*levelGap(monsterLevel,playerLevel));
+  const incomingDamageMul=(monsterLevel,playerLevel)=>Math.min(2.5,1+.22*levelGap(monsterLevel,playerLevel));
+  const quality=tier=>tier>=4?{id:'epic',name:'史诗',color:'#c77dff'}:tier===3?{id:'rare',name:'精良',color:'#4da3ff'}:tier===2?{id:'uncommon',name:'优秀',color:'#4ddb7c'}:{id:'common',name:'普通',color:'#f2ead8'};
+  const ITEM_QUALITY={dvd:{id:'poor',name:'垃圾',color:'#9aa0a6'}};
   const SAFE_ZONES = [
     { x: 0, z: 28, r: 15 }, // 出生点
     { x: 0, z: 0, r: 12 },  // 喷泉
@@ -185,6 +203,7 @@
   }
   const creditRange=skillRange+4;
   const rules={petCare,companion,petRanks,petSteps,friendship,deathLoss,wallFraction,pushWalls,power,mitigate,creditRange,inSafeZone,sightBlocked,SIGHT_BLOCKERS,damageScale,classes,basic,skillRange,gear,gearById,effects,effectFor,skills,attackMs,basicRange,range,score,skillLock:300,
+    MAX_LEVEL,XP_FOR_LEVEL,clampLevel,levelHpMul,levelAttackMul,critChanceFor,armorFor,armorDR,levelGap,hitChance,levelDamageMul,incomingDamageMul,quality,ITEM_QUALITY,
     basicName:id=>({stage:'射牌',mentalist:'读心'})[id]||'普攻',
     factors:{fan:1.9,dove:2.1,bonfire:.65,snowfall:2.1,spirit:.9},
     mark:1.12,crit:1.5,critChance:10,flipChance:20,boostFlip:50,sleepMs:5000};

@@ -111,10 +111,10 @@ async function killNpc(attacker) {
   await hero.move(0, -66);
   await hero.waitFor(m => m.type === 'notice' && m.text.includes('发现魔术城堡'), 'castle discovery');
   const up = await hero.waitFor(m => m.type === 'levelUp' && m.level === 2, 'level up to 2');
-  assert.equal(up.maxHp, 106, 'level2 card maxHp 106, got ' + up.maxHp);
+  assert.equal(up.maxHp, 107, 'level2 card maxHp 107, got ' + up.maxHp);
   await hero.waitVal(() => hero.level(), 2, 'level 2 in combat');
-  assert.equal(hero.char().hp, 106, 'level up heals to full new maxHp, got ' + hero.char().hp);
-  console.log('OK 探索发现给经验，累计 15 升到 2 级并回满（上限 106）');
+  assert.equal(hero.char().hp, 107, 'level up heals to full new maxHp, got ' + hero.char().hp);
+  console.log('OK 探索发现给经验，累计 15 升到 2 级并回满（上限 107）');
 
   // 重复踩同一地标不再给经验。
   await hero.move(20, 40);
@@ -157,7 +157,7 @@ async function killNpc(attacker) {
   await hero2.connect(heroToken);
   assert.equal(hero2.session.character.level, 3, 'level persists (xp 40 = level 3 threshold): ' + hero2.session.character.level);
   assert.equal(hero2.session.character.xp, 40, 'xp persists: ' + hero2.session.character.xp);
-  assert.equal(hero2.session.character.maxHp, 111, 'grown maxHp persists: ' + hero2.session.character.maxHp);
+  assert.equal(hero2.session.character.maxHp, 114, 'grown maxHp persists: ' + hero2.session.character.maxHp);
   console.log('OK 等级/经验/成长上限重连后保留');
   hero2.close();
   victim.close();

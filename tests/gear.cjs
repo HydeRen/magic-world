@@ -43,7 +43,7 @@ run(async()=>{
   a.move(90,45);b.move(90,49);await wait(120);
   b.cast(a.id,Math.PI);
   const hit=await a.take('hit',m=>m.from===b.id);
-  assert.equal(hit.dmg,R.mitigate(hit.crit?17:11,7));
+  assert.equal(hit.dmg,R.mitigate(hit.crit?17:11,R.armorFor(1,7)));
   a.cast(b.id);await a.take('cast',m=>m.from===a.id&&m.fx==='red'&&m.dmg===17);
   console.log('PASS: far, poor, wrong slot and unowned rejected, legacy armor and ruby damage');
   a.move(-15,63);await wait(130);

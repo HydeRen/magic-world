@@ -585,7 +585,7 @@ export function wardrobe({createWizard,outfit,identity,send,gold,near}){
     draw(get('.mwFigure'),g,angle);
     const choices=items.filter(i=>i.slot===slot);
     get('.mwCollection').innerHTML=`<b>${slots[slot]}</b><span>已拥有 ${choices.filter(i=>i.owned).length} / ${choices.length}</span>`;
-    get('.mwTiles').innerHTML=choices.map(i=>`<button type="button" data-item="${i.id}" style="--gem:${i.gem}" aria-pressed="${selected?.id===i.id}" aria-label="试穿${i.name}，${i.equipped?'已装备':i.owned?'已拥有':fmt(i.price)+'金币'}">
+    get('.mwTiles').innerHTML=choices.map(i=>`<button type="button" data-item="${i.id}" style="--gem:${i.gem};border-color:${i.quality?.color||'#b594ca'}" aria-pressed="${selected?.id===i.id}" aria-label="试穿${i.name}，${i.equipped?'已装备':i.owned?'已拥有':fmt(i.price)+'金币'}">
       <span class="mwSocket"><i>${numbers[i.tier]}</i>${icon(slot,i)}${i.equipped?'<strong>✓</strong>':''}</span>
       <span>${i.equipped?'已装备':i.owned?'已拥有':`<span class="mwGold">${fmt(i.price)}</span>`}</span></button>`).join('');
     const [field,label]=stat[slot];
@@ -595,7 +595,7 @@ export function wardrobe({createWizard,outfit,identity,send,gold,near}){
       const i=selected,diff=i[field]-(owned?.[field]||0);
       title=i.name;
       const delta=diff?`<em class="${diff<0?'down':''}">${diff>0?'↑':'↓'} ${Math.abs(diff)}</em>`:'';
-      desc=`${label} +${i[field]} ${delta}${i.fx?'　'+R.effects[i.fx].name+'弹道':''}`;
+      desc=`<em style="color:${i.quality?.color||'#ffefd2'}">【${i.quality?.name||'普通'}】</em>${label} +${i[field]} ${delta}${i.fx?'　'+R.effects[i.fx].name+'弹道':''}`;
       if(i.set){
         const group=items.filter(j=>j.set===i.set);
         extra=`${R.effects[i.set].name}套装 · 已拥有 ${group.filter(j=>j.owned).length}/3`;

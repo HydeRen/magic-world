@@ -164,11 +164,21 @@ const GCD_MS = 500; // 保留特殊角色技能的锁定时间
 
 // 等级系统（上限 10 级，后续抬上限只需延长 XP_FOR_LEVEL 并调 MAX_LEVEL）：
 // 满级约 +50% 血量、+30% 伤害；经验累计门槛，认真打约半小时满级。
-const MAX_LEVEL = 10;
-const XP_FOR_LEVEL = [0, 0, 15, 40, 80, 140, 225, 340, 490, 680, 910]; // index=等级，累计经验
-const levelHpMul = lv => 1 + 0.055 * (Math.min(Math.max(lv || 1, 1), MAX_LEVEL) - 1);
+const MAX_LEVEL = Rules.MAX_LEVEL;
+const XP_FOR_LEVEL = Rules.XP_FOR_LEVEL;
+const levelHpMul = lv => Rules.levelHpMul(lv);
 
 const derivedMaxHp = c => Math.round((CLASSES[c.classId] || CLASSES.card).hp * levelHpMul(c.level || 1)) + (GEAR[c.robeId]?.hp || 0);
+function playerArmor(c){ return Rules.armorFor(c?.level||1, hatDef(c||{})); }
+function playerStats(c){
+  const cls=classOf(c);
+  return {
+    level:c.level||1, maxHp:c.maxHp||derivedMaxHp(c),
+    attack:Rules.power(cls,c.level||1,wandAtk(c)),
+    armor:playerArmor(c), armorDR:+Rules.armorDR(playerArmor(c)).toFixed(4),
+    crit:+Rules.critChanceFor(c.level||1).toFixed(1),
+  };
+}
 const LANDMARKS = [
   { id: 'castle', name: '魔术城堡', x: 0, z: -68, r: 12, xp: 10 },
   { id: 'altar', name: '祭坛', x: 125, z: -125, r: 16, xp: 15 },
@@ -235,6 +245,7 @@ CREATE TABLE IF NOT EXISTS characters (
   special_skill TEXT NOT NULL DEFAULT '',
   silver_json TEXT NOT NULL DEFAULT '{"walking":0,"morgan":0}',
   quest_json TEXT NOT NULL DEFAULT '{}',
+  inventory_json TEXT NOT NULL DEFAULT '{}',
   updated_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pickups (
@@ -248,7 +259,8 @@ CREATE TABLE IF NOT EXISTS pickups (
   taken INTEGER NOT NULL DEFAULT 0,
   respawn_at INTEGER NOT NULL DEFAULT 0,
   expires_at INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  room TEXT NOT NULL DEFAULT 'world'
 );
 CREATE INDEX IF NOT EXISTS idx_characters_state ON characters(state);
 CREATE INDEX IF NOT EXISTS idx_pickups_expires ON pickups(expires_at);
@@ -269,8 +281,11 @@ CREATE INDEX IF NOT EXISTS idx_chat_time ON chat_messages(sent_at);
 if (!db.pragma('table_info(characters)').some(c=>c.name==='hall')) {
   db.exec('ALTER TABLE characters ADD COLUMN hall INTEGER NOT NULL DEFAULT 0');
 }
+if (!db.pragma('table_info(pickups)').some(c=>c.name==='room')) {
+  db.exec("ALTER TABLE pickups ADD COLUMN room TEXT NOT NULL DEFAULT 'world'");
+}
 let addedInviteColumn = false;
-for (const [col, def] of [['level', 'INTEGER NOT NULL DEFAULT 1'], ['xp', 'INTEGER NOT NULL DEFAULT 0'], ['discovered_json', "TEXT NOT NULL DEFAULT '[]'"], ['gear_json', "TEXT NOT NULL DEFAULT '{}'"], ['room', "TEXT NOT NULL DEFAULT 'world'"], ['letters_json', "TEXT NOT NULL DEFAULT '[]'"], ['invite', 'INTEGER NOT NULL DEFAULT 0'], ['gender', "TEXT NOT NULL DEFAULT 'male'"], ['stun_until', 'INTEGER NOT NULL DEFAULT 0'], ['special_skill', "TEXT NOT NULL DEFAULT ''"], ['silver_json', "TEXT NOT NULL DEFAULT '{\"walking\":0,\"morgan\":0}'"], ['quest_json', "TEXT NOT NULL DEFAULT '{}'"], ['pets_json', "TEXT NOT NULL DEFAULT '{}'"], ['bpcc_json', "TEXT NOT NULL DEFAULT '{}'"], ['body', "TEXT NOT NULL DEFAULT 'wizard'"]]) {
+for (const [col, def] of [['level', 'INTEGER NOT NULL DEFAULT 1'], ['xp', 'INTEGER NOT NULL DEFAULT 0'], ['discovered_json', "TEXT NOT NULL DEFAULT '[]'"], ['gear_json', "TEXT NOT NULL DEFAULT '{}'"], ['room', "TEXT NOT NULL DEFAULT 'world'"], ['letters_json', "TEXT NOT NULL DEFAULT '[]'"], ['invite', 'INTEGER NOT NULL DEFAULT 0'], ['gender', "TEXT NOT NULL DEFAULT 'male'"], ['stun_until', 'INTEGER NOT NULL DEFAULT 0'], ['special_skill', "TEXT NOT NULL DEFAULT ''"], ['silver_json', "TEXT NOT NULL DEFAULT '{\"walking\":0,\"morgan\":0}'"], ['quest_json', "TEXT NOT NULL DEFAULT '{}'"], ['pets_json', "TEXT NOT NULL DEFAULT '{}'"], ['bpcc_json', "TEXT NOT NULL DEFAULT '{}'"], ['body', "TEXT NOT NULL DEFAULT 'wizard'"], ['inventory_json', "TEXT NOT NULL DEFAULT '{}'"]]) {
   if (!db.pragma('table_info(characters)').some(c => c.name === col)) {
     db.exec(`ALTER TABLE characters ADD COLUMN ${col} ${def}`);
     if (col === 'invite') addedInviteColumn = true;
@@ -353,9 +368,9 @@ const stmt = {
   getCharacter: db.prepare('SELECT * FROM characters WHERE identity_id = ?'),
   upsertCharacter: db.prepare(`
     INSERT INTO characters(identity_id, version, name, color, class_id, hp, max_hp, gold, kills, weapon, owned_json,
-      potions, x, y, z, rot, state, dead_until, death_seq, vulnerable_until, slow_until, shield_until, level, xp, discovered_json, gear_json, room, letters_json, invite, gender, stun_until, special_skill, silver_json, quest_json, pets_json, bpcc_json, body, updated_at, hall)
+      potions, x, y, z, rot, state, dead_until, death_seq, vulnerable_until, slow_until, shield_until, level, xp, discovered_json, gear_json, room, letters_json, invite, gender, stun_until, special_skill, silver_json, quest_json, pets_json, bpcc_json, body, inventory_json, updated_at, hall)
     VALUES (@identity_id, @version, @name, @color, @class_id, @hp, @max_hp, @gold, @kills, @weapon, @owned_json,
-      @potions, @x, @y, @z, @rot, @state, @dead_until, @death_seq, @vulnerable_until, @slow_until, @shield_until, @level, @xp, @discovered_json, @gear_json, @room, @letters_json, @invite, @gender, @stun_until, @special_skill, @silver_json, @quest_json, @pets_json, @bpcc_json, @body, @updated_at, @hall)
+      @potions, @x, @y, @z, @rot, @state, @dead_until, @death_seq, @vulnerable_until, @slow_until, @shield_until, @level, @xp, @discovered_json, @gear_json, @room, @letters_json, @invite, @gender, @stun_until, @special_skill, @silver_json, @quest_json, @pets_json, @bpcc_json, @body, @inventory_json, @updated_at, @hall)
     ON CONFLICT(identity_id) DO UPDATE SET
       version=excluded.version, name=excluded.name, color=excluded.color, class_id=excluded.class_id,
       hp=excluded.hp, max_hp=excluded.max_hp, gold=excluded.gold, kills=excluded.kills, weapon=excluded.weapon,
@@ -363,17 +378,17 @@ const stmt = {
       rot=excluded.rot, state=excluded.state, dead_until=excluded.dead_until, death_seq=excluded.death_seq,
       vulnerable_until=excluded.vulnerable_until, slow_until=excluded.slow_until, shield_until=excluded.shield_until,
       level=excluded.level, xp=excluded.xp, discovered_json=excluded.discovered_json, gear_json=excluded.gear_json,
-      updated_at=excluded.updated_at, room=excluded.room, letters_json=excluded.letters_json, invite=excluded.invite, gender=excluded.gender, stun_until=excluded.stun_until, special_skill=excluded.special_skill, silver_json=excluded.silver_json, quest_json=excluded.quest_json, pets_json=excluded.pets_json, bpcc_json=excluded.bpcc_json, body=excluded.body, hall=excluded.hall
+      updated_at=excluded.updated_at, room=excluded.room, letters_json=excluded.letters_json, invite=excluded.invite, gender=excluded.gender, stun_until=excluded.stun_until, special_skill=excluded.special_skill, silver_json=excluded.silver_json, quest_json=excluded.quest_json, pets_json=excluded.pets_json, bpcc_json=excluded.bpcc_json, body=excluded.body, inventory_json=excluded.inventory_json, hall=excluded.hall
   `),
   allPickups: db.prepare('SELECT * FROM pickups ORDER BY created_at ASC'),
   ambientCount: db.prepare('SELECT COUNT(*) AS n FROM pickups WHERE ambient = 1'),
   insertPickup: db.prepare(`
-    INSERT INTO pickups(id, type, weapon_id, value, x, z, ambient, taken, respawn_at, expires_at, created_at)
-    VALUES (@id, @type, @weapon_id, @value, @x, @z, @ambient, @taken, @respawn_at, @expires_at, @created_at)
+    INSERT INTO pickups(id, type, weapon_id, value, x, z, ambient, taken, respawn_at, expires_at, created_at, room)
+    VALUES (@id, @type, @weapon_id, @value, @x, @z, @ambient, @taken, @respawn_at, @expires_at, @created_at, @room)
   `),
   updatePickup: db.prepare(`
     UPDATE pickups SET type=@type, weapon_id=@weapon_id, value=@value, x=@x, z=@z, ambient=@ambient,
-      taken=@taken, respawn_at=@respawn_at, expires_at=@expires_at WHERE id=@id
+      taken=@taken, respawn_at=@respawn_at, expires_at=@expires_at, room=@room WHERE id=@id
   `),
   deletePickup: db.prepare('DELETE FROM pickups WHERE id = ?'),
 };
@@ -547,6 +562,15 @@ function parseSilverJson(json) {
   try { return normalizeSilver(JSON.parse(json || '{"walking":0,"morgan":0}')); }
   catch { return { walking: 0, morgan: 0 }; }
 }
+function normalizeInventory(v){
+  let raw=v;
+  if(typeof raw==='string'){ try{ raw=JSON.parse(raw||'{}'); }catch{ raw={}; } }
+  const o=raw&&typeof raw==='object'?raw:{};
+  const n=k=>Math.max(0,Math.min(9999,Math.floor(Number(o[k])||0)));
+  return { dvd:n('dvd') };
+}
+function parseInventoryJson(json){ return normalizeInventory(json); }
+const dvdCount=c=>normalizeInventory(c?.inventory).dvd;
 function defaultQuestLine() { return { step: 0, count: 0, flags: {} }; }
 function normalizeQuestLine(lineId, raw) {
   const def = QUEST_LINES[lineId];
@@ -801,6 +825,7 @@ function rowToCharacter(row) {
     pets: normalizePets(row.pets_json),
     bpcc: normalizeBpcc(row.bpcc_json),
     silver: parseSilverJson(row.silver_json),
+    inventory: parseInventoryJson(row.inventory_json),
     quests: questSave.lines,
     previousQuests: questSave.legacy,
     trackQuestLine: questSave.track,
@@ -838,6 +863,7 @@ function characterRow(c) {
     special_skill: parseSpecialSkills(c.mySpecials).join(','),
     silver_json: JSON.stringify(normalizeSilver(c.silver)),
     quest_json: JSON.stringify({ version:2, legacy:c.previousQuests, track: c.trackQuestLine || 'party', lines: normalizeQuests({ lines: c.quests || {} }) }),
+    inventory_json: JSON.stringify(normalizeInventory(c.inventory)),
     pets_json: JSON.stringify(normalizePets(c.pets)),
     bpcc_json: JSON.stringify(normalizeBpcc(c.bpcc)),
     hall: (c.room ? c.room !== 'world' : !!c.hall) ? 1 : 0,
@@ -889,7 +915,14 @@ function publicCharacter(c) {
     gender: c.gender === 'female' ? 'female' : 'male',
     stunUntil: c.stunUntil || 0,
     magicBunny: !!c.magicBunny, fashionId: c.fashionId || '',
-    mySpecials: parseSpecialSkills(c.mySpecials),
+    mySpecials: (()=>{
+      const list=parseSpecialSkills(c.mySpecials);
+      if(MUSCLE_SUIT_OWNERS.has(c.identityId) || dvdCount(c)>0){ if(!list.includes('muscle')) list.push('muscle'); }
+      return list;
+    })(),
+    inventory: normalizeInventory(c.inventory),
+    stats: playerStats(c),
+    recallUntil: c.recallAt || 0,
     pets: c.pets ? normalizePets(c.pets) : freshPets(),
     bpcc: normalizeBpcc(c.bpcc),
     muscleSuit: !!c.muscleSuit,
@@ -968,6 +1001,7 @@ function rowToPickup(row) {
     respawnAt: row.respawn_at || 0,
     expiresAt: row.expires_at || 0,
     createdAt: row.created_at || 0,
+    room: row.room || 'world',
   };
 }
 function pickupRow(it) {
@@ -975,6 +1009,7 @@ function pickupRow(it) {
     id: it.id, type: it.type, weapon_id: it.weaponId || null, value: Math.floor(it.value || 0),
     x: it.x, z: it.z, ambient: it.ambient ? 1 : 0, taken: it.taken ? 1 : 0,
     respawn_at: it.respawnAt || 0, expires_at: it.expiresAt || 0, created_at: it.createdAt || now(),
+    room: it.room || 'world',
   };
 }
 function savePickup(it) { stmt.updatePickup.run(pickupRow(it)); }
@@ -983,7 +1018,7 @@ function putPickup(it) {
   stmt.insertPickup.run(pickupRow(it));
 }
 function serializePickup(it) {
-  return { id: it.id, type: it.type, weaponId: it.weaponId, value: it.value, x: it.x, z: it.z, ambient: it.ambient, expiresAt: it.expiresAt };
+  return { id: it.id, type: it.type, weaponId: it.weaponId, value: it.value, x: it.x, z: it.z, ambient: it.ambient, expiresAt: it.expiresAt, room: it.room || 'world' };
 }
 function pickupVisible(it, at = now()) {
   if(!it || it.type==='weapon')return false;
@@ -991,12 +1026,14 @@ function pickupVisible(it, at = now()) {
   if (it.taken && !(it.ambient && at >= it.respawnAt)) return false;
   return true;
 }
-function broadcastPickupRemoved(id) { broadcast({ type: 'pickupRemoved', itemId: id }); }
+function broadcastPickupRemoved(id, room = 'world') { broadcast({ type: 'pickupRemoved', itemId: id }, null, room); }
+function broadcastPickupAdded(it) { broadcast({ type: 'pickupAdded', item: serializePickup(it) }, null, it.room || 'world'); }
 function removePickup(id, doBroadcast = true) {
-  if (!pickups.has(id)) return false;
+  const it=pickups.get(id);
+  if (!it) return false;
   pickups.delete(id);
   stmt.deletePickup.run(id);
-  if (doBroadcast) broadcastPickupRemoved(id);
+  if (doBroadcast) broadcastPickupRemoved(id, it.room || 'world');
   return true;
 }
 function refreshPickups(doBroadcast = true) {
@@ -1005,7 +1042,7 @@ function refreshPickups(doBroadcast = true) {
     if (it.expiresAt && at > it.expiresAt) { removePickup(it.id, doBroadcast); continue; }
     if (it.ambient && it.taken && at >= it.respawnAt) {
       it.taken = false; it.respawnAt = 0; savePickup(it);
-      if (doBroadcast) broadcast({ type: 'pickupAdded', item: serializePickup(it) });
+      if (doBroadcast) broadcastPickupAdded(it);
     }
   }
 }
@@ -1017,16 +1054,23 @@ function loadPickups() {
   if (stmt.ambientCount.get().n === 0) {
     AMBIENT_SPOTS.forEach(([x, z], i) => putPickup({
       id: 'amb-' + i, type: 'coin', weaponId: null, value: 10, x, z,
-      ambient: true, taken: false, respawnAt: 0, expiresAt: 0, createdAt: now(),
+      ambient: true, taken: false, respawnAt: 0, expiresAt: 0, createdAt: now(), room: 'world',
     }));
   }
   refreshPickups(false);
 }
 function sendPickups(ws) {
-  if(ws._mwSession.player?.hall) { send(ws,table); return; }
+  const room=ws._mwSession?.player?.room || 'world';
+  if(room==='hall') { send(ws,table); return; }
+  if(room==='theater'){
+    send(ws, {type:'npcList', items: activeNpcs('theater')});
+    refreshPickups(false);
+    send(ws, { type: 'pickups', items:[...pickups.values()].filter(it=>pickupVisible(it)&&(it.room||'world')==='theater').map(serializePickup) });
+    return;
+  }
   send(ws, {type:'npcList', items: activeNpcs()});
   refreshPickups(false);
-  const items = [...pickups.values()].filter(it => pickupVisible(it)).map(serializePickup);
+  const items = [...pickups.values()].filter(it => pickupVisible(it)&&(it.room||'world')==='world').map(serializePickup);
   send(ws, { type: 'pickups', items });
 }
 
@@ -1358,6 +1402,7 @@ function handleCreateCharacter(session, msg) {
     owned: ['cards'],
     potions: 0,
     silver: { walking: 0, morgan: 0 },
+    inventory: { dvd: 0 },
     quests: normalizeQuests({}),
     trackQuestLine: 'party',
     x: 0, y: 0, z: 28, rot: Math.PI,
@@ -1386,9 +1431,13 @@ function handleMove(session, msg) {
   if (!isNum(msg.x) || !isNum(msg.z)) return;
   let x = clamp(msg.x, -WORLD_R, WORLD_R);
   let z = clamp(msg.z, -WORLD_R, WORLD_R);
-  const r = Math.hypot(x, z);
-  const maxR = p.hall ? 11 : WORLD_R - 0.5;
-  if (r > maxR && r > 0) { x *= maxR / r; z *= maxR / r; }
+  if(p.hall && p.room==='theater'){
+    x=clamp(msg.x,-8.6,8.6); z=clamp(msg.z,-12.5,19.4);
+  }else{
+    const r = Math.hypot(x, z);
+    const maxR = p.hall ? 11 : WORLD_R - 0.5;
+    if (r > maxR && r > 0) { x *= maxR / r; z *= maxR / r; }
+  }
   if(!p.hall){
     const radius=veh?2.2:.55;
     const dest=Rules.pushWalls({x,z},radius);
@@ -1437,21 +1486,27 @@ function handleMove(session, msg) {
   }
 }
 function legalTarget(p,t,at) {
-  return t && !p.racing && !t.racing && t!==p && !t.hall && t.hp>0 && t.state!=='dead' &&
-    (t.room||'world')===(p.room||'world') && (t.hostile || (t.identityId && !inSafeZone(t.x,t.z))) &&
-    !(at<t.shieldUntil) && !(at<t.hiddenUntil);
+  if(!t || p.racing || t.racing || t===p || t.hp<=0 || t.state==='dead') return false;
+  if((t.room||'world')!==(p.room||'world')) return false;
+  if(t.identityId){
+    if(t.hall || p.hall) return false; // 室内不开放 PvP
+    if(inSafeZone(t.x,t.z)) return false;
+  }
+  if(!t.hostile && !t.identityId) return false;
+  return !(at<t.shieldUntil) && !(at<t.hiddenUntil);
 }
 function pickSkillTarget(p,msg,maxRange=Rules.skillRange) {
   const at=now();
-  return Battle.choose(p,msg,[...npcs,...players.values()],maxRange,
-    t=>legalTarget(p,t,at),sightBlocked);
+  const blocked=p.room==='theater'?(()=>false):sightBlocked;
+  return Battle.choose(p,msg,[...roomNpcs(p),...players.values()],maxRange,
+    t=>legalTarget(p,t,at),blocked);
 }
 function combatReply(p,action,until,message='',extra={}){
   send(p.ws,{type:'action',action,until,serverTime:now(),message,...extra});
 }
 function handleCast(session,msg) {
   const p=session.player,at=now();
-  if(!p || p.state!=='alive' || p.hp<=0 || p.hall || drivenCar(p)) return;
+  if(!p || p.state!=='alive' || p.hp<=0 || (p.hall && p.room!=='theater') || drivenCar(p)) return;
   const w=Rules.basic, cls=classOf(p);
   if(at<(p.attackUntil||0)) return combatReply(p,'basic',p.attackUntil,'普攻冷却中');
   const pick=pickSkillTarget(p,msg,Rules.basicRange(cls.id));
@@ -1467,12 +1522,13 @@ function handleCast(session,msg) {
   const dx=target.x-x,dy=(target.y||0)+1.45-y,dz=target.z-z;
   const length=Math.hypot(dx,dy,dz)||1;
   const epoch=p.combatEpoch;
+  const blocked=p.room==='theater'?(()=>false):sightBlocked;
   const castId=Battle.launch(p,target,profile,(origin,sameLife)=>{
     const impact=now();
-    if(players.get(p.identityId)!==p || p.hall || p.hp<=0 || epoch!==p.combatEpoch) return;
+    if(players.get(p.identityId)!==p || (p.hall && p.room!=='theater') || p.hp<=0 || epoch!==p.combatEpoch) return;
     if(!sameLife || !legalTarget(p,target,impact) ||
        (target.identityId && players.get(targetId)!==target) ||
-       sightBlocked(origin.x,origin.z,target.x,target.z)){
+       blocked(origin.x,origin.z,target.x,target.z)){
       return combatReply(p,'miss',0,'目标已离开或受到保护');
     }
     applyStrike(p,target,pick.npc,{weaponId:w.id,dmg,forced,fx,flipBoost},impact);
@@ -1503,8 +1559,12 @@ function rewardKiller(killerId, amount = 100, victimId = null) {
 }
 function killPlayer(target, attacker, weaponId = '') {
   if (!target || target.state === 'dead' || target.hp > 0) return;
+  const deathRoom=target.room||'world';
+  const wasMuscle=!!target.muscleSuit;
   park(target);
   const at = now();
+  if(wasMuscle)loseTiger(at);
+  if(deathRoom==='theater'){ target.room='world'; target.hall=false; }
   target.state = 'dead';
   target.combatEpoch=(target.combatEpoch||0)+1;
   target.forcedBoost=false;target.foretold=false;target.flipUntil=target.ribbonUntil=0;
@@ -1538,11 +1598,11 @@ function killPlayer(target, attacker, weaponId = '') {
     coins.push({
       id: deathId + '-c' + i, type: 'coin', weaponId: null, value,
       x: target.x + Math.cos(a) * r, z: target.z + Math.sin(a) * r,
-      ambient: false, taken: false, respawnAt: 0, expiresAt: at + 45000, createdAt: at,
+      ambient: false, taken: false, respawnAt: 0, expiresAt: at + 45000, createdAt: at, room: deathRoom,
     });
   }
 
-  for(const coin of coins)Rules.pushWalls(coin,.36);
+  if(deathRoom==='world')for(const coin of coins)Rules.pushWalls(coin,.36);
   const insertAll = db.transaction(() => {
     saveCharacter(target);
     coins.forEach(putPickup);
@@ -1562,8 +1622,8 @@ function killPlayer(target, attacker, weaponId = '') {
     weaponId: weaponId || '',
     deadUntil: target.deadUntil,
     lost, coins: coins.map(serializePickup),
-  });
-  coins.forEach(it => broadcast({ type: 'pickupAdded', item: serializePickup(it) }));
+  },null,deathRoom);
+  coins.forEach(it => broadcastPickupAdded(it));
   sendCombat(target);
 }
 // 守泉剧团与盗晶团：从广场、出生走廊和城堡小径的空地随机选点。
@@ -1856,6 +1916,42 @@ const tiger={id:'fat-tiger',name:'胖虎',hostile:false,host:true,spots:[[-60,0]
   mode:'front',nextHungryAt:0,grillUntil:0,wp:0};
 npcs.push(tiger);
 tiger.nextHungryAt=now()+tigerHungryDelay();
+// 轻量魔兽化：世界怪物等级/护甲（普通 2–3 级、精英 6–8 级、首领 9 级）
+for(const n of npcs){
+  if(!n.hostile) continue;
+  n.level=n.rank==='boss'?9:n.rank==='elite'?6:n.gate?2:3;
+  n.armor=n.rank==='boss'?14:n.rank==='elite'?8:0;
+}
+for(const n of questThieves){ n.level=2; n.armor=0; }
+for(const n of questSideMonsters){ n.level=n.rank==='elite'?6:2; n.armor=n.rank==='elite'?8:0; }
+for(const n of questRabbits){ n.level=1; n.armor=0; }
+for(const n of questDoves){ n.level=2; n.armor=0; }
+Object.assign(questShadowBoss,{level:9,armor:14});
+Object.assign(boss,{level:9,armor:14});
+Object.assign(elite,{level:6,armor:8});
+// 旮旯剧场副本：孙峥与两名「托儿」助手（室内独立坐标）
+const THEATER_HOME={ x:0, z:-5.2 };
+const theaterNpcs=[
+  { id:'sunzheng', name:'魔术师·孙峥', hostile:true, rank:'boss', room:'theater', modelKind:'sunzheng', theaterBoss:true,
+    level:10, maxHp:3800, hp:3800, armor:16, radius:2.2, homeX:THEATER_HOME.x, homeZ:THEATER_HOME.z,
+    x:THEATER_HOME.x, z:THEATER_HOME.z, y:0, angle:0, moving:false, tx:THEATER_HOME.x, tz:THEATER_HOME.z,
+    windup:0, windupKind:null, castMs:0, nextAction:0, attackCount:0, resummoned:false, respawnAt:0,
+    goal:null, target:null, aggroUntil:0, dmgBy:{}, speed:2.2, atkRange:2.5, baseDmg:70, aoeDmg:46, aoeRange:6,
+    attackMs:2600, windupMs:1350 },
+  { id:'shill-a', name:'托儿·甲', hostile:true, rank:'elite', room:'theater', modelKind:'shill', shill:true,
+    level:10, maxHp:420, hp:420, armor:6, radius:1.45, homeX:-3.3, homeZ:-5.8,
+    x:-3.3, z:-5.8, y:0, angle:0, moving:false, tx:-3.3, tz:-5.8,
+    windup:0, windupKind:null, castMs:0, nextAction:900, respawnAt:0,
+    goal:null, target:null, aggroUntil:0, dmgBy:{}, speed:2.7, atkRange:1.9, baseDmg:24, attackMs:2200, windupMs:1000 },
+  { id:'shill-b', name:'托儿·乙', hostile:true, rank:'elite', room:'theater', modelKind:'shill', shill:true,
+    level:10, maxHp:420, hp:420, armor:6, radius:1.45, homeX:3.3, homeZ:-5.8,
+    x:3.3, z:-5.8, y:0, angle:0, moving:false, tx:3.3, tz:-5.8,
+    windup:0, windupKind:null, castMs:0, nextAction:1100, respawnAt:0,
+    goal:null, target:null, aggroUntil:0, dmgBy:{}, speed:2.7, atkRange:1.9, baseDmg:24, attackMs:2200, windupMs:1000 },
+];
+const theaterNpcById=new Map(theaterNpcs.map(n=>[n.id,n]));
+const roomNpcs=p=>(p?.room==='theater')?theaterNpcs:npcs;
+const allCombatNpcs=room=>room==='theater'?theaterNpcs:npcs;
 let bossAt=now()+180000;
 for(const n of npcs) {
   if(n.hostile) n.hp=0;
@@ -1888,19 +1984,27 @@ function refreshRaid(at){
 }
 let npcFlush=null;
 refreshRaid(now());
-function activeNpcs() {
+function activeNpcs(room='world') {
   const at=now();
-  return npcs.filter(n=>n.hp>0).map(({id,name,hostile,x,y,z,hp,maxHp,radius,windup,castMs,tx,tz,angle,moving,rank,gate,fan,host,targetId,vulnerableUntil,mode,modelKind,questKind,gender,sleepUntil,slowUntil,ribbonUntil,inCar}) => {
+  const list=room==='theater'?theaterNpcs:npcs.filter(n=>n.room!=='theater');
+  return list.filter(n=>n.hp>0).map(({id,name,hostile,x,y,z,hp,maxHp,radius,windup,castMs,tx,tz,angle,moving,rank,gate,fan,host,targetId,vulnerableUntil,mode,modelKind,questKind,gender,sleepUntil,slowUntil,ribbonUntil,inCar,level,armor,room,windupKind,aoeRange}) => {
     const castLeft=Math.max(0,(windup||0)-at);
-    return {id,name,hostile,x,y:host?(y||0):undefined,z,hp,maxHp,radius,windup,castLeft,castMs:castLeft>0?(castMs||0):0,
-      tx,tz,angle,moving,rank,gate,fan,host,targetId,marked:vulnerableUntil>at,asleep:sleepUntil>at,slowed:slowUntil>at,ribbon:ribbonUntil>at,mode:mode||null,modelKind:modelKind||null,questKind:questKind||null,gender:gender||undefined,inCar:!!inCar,snackStock:host?ensureSnack(at):undefined};
+    return {id,name,hostile,x,y:(y??(host?0:undefined)),z,hp,maxHp,radius,windup,castLeft,castMs:castLeft>0?(castMs||0):0,windupKind:windupKind||null,windupRadius:windupKind==='aoe'?(aoeRange||6):undefined,
+      tx,tz,angle,moving,rank,gate,fan,host,targetId,marked:vulnerableUntil>at,asleep:sleepUntil>at,slowed:slowUntil>at,ribbon:ribbonUntil>at,mode:mode||null,modelKind:modelKind||null,questKind:questKind||null,gender:gender||undefined,inCar:!!inCar,level:level||1,armor:armor||0,room:room||'world',snackStock:host?ensureSnack(at):undefined};
   });
 }
-function syncNpcs() {
-  if(npcFlush){clearTimeout(npcFlush);npcFlush=null;}
-  broadcast({type:'npcList',items:activeNpcs()});
+function syncNpcs(room='world') {
+  if(room==='world' && npcFlush){clearTimeout(npcFlush);npcFlush=null;}
+  broadcast({type:'npcList',items:activeNpcs(room)},null,room);
 }
-function queueNpcUpdate(){
+const theaterFlush={at:0};
+function queueTheaterUpdate(){
+  const at=now();
+  if(at-theaterFlush.at<80)return;
+  theaterFlush.at=at; syncNpcs('theater');
+}
+function queueNpcUpdate(n){
+  if(n?.room==='theater'){queueTheaterUpdate();return;}
   if(!npcFlush) npcFlush=setTimeout(syncNpcs,50);
 }
 function hunt(n,at,visitors){
@@ -1924,7 +2028,8 @@ function hunt(n,at,visitors){
       const dodged=Battle.avoids(p);
       Battle.protect(p,650,at);
       const base=n.rank==='boss'?20:n.rank==='elite'?12:8;
-      const dmg=dodged?0:Companions.absorb(p,Rules.mitigate(base*(at<n.ribbonUntil ? .7 : 1),hatDef(p)),at);
+      const raw=base*Rules.incomingDamageMul(n.level||1,p.level||1)*(at<n.ribbonUntil ? .7 : 1);
+      const dmg=dodged?0:Companions.absorb(p,Rules.mitigate(raw,playerArmor(p)),at);
       if(!dodged)Companions.note(p,n,at,true);
       if(dmg>0){p.sleepUntil=0;p.lastCombatAt=at;}
       p.hp=Math.max(0,p.hp-dmg);
@@ -2004,15 +2109,37 @@ function tigerStepTowards(x,z,step){
   tiger.moving=true;
   return d;
 }
+function hasMuscleAccess(p){
+  return MUSCLE_SUIT_OWNERS.has(p?.identityId) || dvdCount(p)>0 || parseSpecialSkills(p?.mySpecials).includes('muscle');
+}
+function loseTiger(at,quiet=false){
+  tiger.mode='lost'; tiger.lostUntil=at+2000; tiger.targetId=tiger.protectedId=null; tiger.windup=0; tiger.moving=false;
+  if(!quiet && typeof speakNpc==='function') speakNpc(tiger,'我在哪？',3200);
+}
 function tigerTick(at,visitors){
   const suitedOne=visitors.find(q=>q.muscleSuit);
   if(suitedOne){
     tiger.x=suitedOne.x; tiger.z=suitedOne.z; tiger.y=suitedOne.y||0;
     tiger.angle=suitedOne.rot; tiger.moving=!!suitedOne.moving;
-    tiger.targetId=tiger.protectedId=null; tiger.windup=0; tiger.mode='suited';
+    tiger.targetId=tiger.protectedId=null; tiger.windup=0; tiger.mode='suited'; tiger.lostUntil=0;
     return;
   }
   const homeX=-60,homeZ=0;
+  if(tiger.mode==='suited') loseTiger(at);
+  if(tiger.mode==='lost'){
+    tiger.moving=false; tiger.targetId=tiger.protectedId=null; tiger.windup=0;
+    if(at>=tiger.lostUntil){ tiger.mode='walkhome'; }
+    return;
+  }
+  if(tiger.mode==='walkhome'){
+    tiger.targetId=tiger.protectedId=null; tiger.windup=0; tiger.moving=false;
+    const dx=homeX-tiger.x, dz=homeZ-tiger.z, d=Math.hypot(dx,dz);
+    if(d<=.25){ tiger.x=homeX; tiger.z=homeZ; tiger.angle=Math.PI/2; tiger.mode='front'; tiger.moving=false; tiger.nextHungryAt=at+tigerHungryDelay(); return; }
+    const step=Math.min(d,1.15*0.25);
+    tiger.angle=Math.atan2(dx,dz);
+    tiger.x+=Math.sin(tiger.angle)*step; tiger.z+=Math.cos(tiger.angle)*step; tiger.moving=true;
+    return;
+  }
   tiger.moving=false;
   const protectedPlayers=visitors.filter(p=>Math.hypot(p.x-tiger.x,p.z-tiger.z)<=8.5);
   const candidates=npcs.filter(n=>n.hostile&&n.hp>0&&(
@@ -2227,7 +2354,7 @@ const NURSE_CHASE_LINES={
 const ambulanceAi={lastAt:0,route:[],routeIdx:0,returningBy:null,lineAt:0,staminaBy:{}};
 function speakNpc(n,text,ms=3200){
   if(!n||!text)return;
-  broadcast({type:'npcSay',id:n.id,name:n.name,text,ms});
+  broadcast({type:'npcSay',id:n.id,name:n.name,text,ms},null,n.room||'world');
 }
 function nurseById(id){return npcs.find(n=>n.id===id&&n.nurse&&n.hp)||null;}
 function ambulanceAtHome(c){return Math.hypot(c.x-AMBULANCE_HOME.x,c.z-AMBULANCE_HOME.z)<2.4;}
@@ -2451,8 +2578,159 @@ function nurseTick(at){
     }
   }
 }
+// ===== 旮旯剧场副本：孙峥与两名托儿 =====
+function theaterPlayersAlive(){
+  return [...players.values()].filter(p=>(p.room||'world')==='theater' && p.state==='alive' && p.hp>0 && !p.racing);
+}
+function engageTheater(at, target=null){
+  const playersIn=theaterPlayersAlive();
+  if(!playersIn.length)return;
+  for(const n of theaterNpcs){
+    if(!n.hp)continue;
+    n.aggroUntil=at+12000;
+    if(!n.target || !playersIn.some(p=>p.identityId===n.target)){
+      const t=target||playersIn.reduce((a,b)=>Math.hypot(a.x-n.x,a.z-n.z)<=Math.hypot(b.x-n.x,b.z-n.z)?a:b);
+      n.target=t.identityId;
+    }
+  }
+}
+function theaterHitPlayer(n,p,base,at,weaponId){
+  if(!p || p.hp<=0 || p.state!=='alive')return;
+  if(p.classId==='mentalist' && p.foretold){
+    p.foretold=false; sendCombat(p);
+    send(p.ws,{type:'hit',from:n.id,name:n.name,weaponId,dmg:0,dodged:true,hp:Math.ceil(p.hp),maxHp:p.maxHp});
+    return;
+  }
+  const levelMul=Rules.incomingDamageMul(n.level||1,p.level||1);
+  const ribbon=at<(p.ribbonUntil||0)?.7:1;
+  const raw=base*levelMul*ribbon;
+  const dmg=Companions.absorb(p,Rules.mitigate(raw,playerArmor(p)),at);
+  if(dmg>0){ p.sleepUntil=0; p.lastCombatAt=at; }
+  p.hp=Math.max(0,p.hp-dmg);
+  send(p.ws,{type:'hit',from:n.id,name:n.name,weaponId,dmg,resisted:levelMul>1.01,hp:Math.ceil(p.hp),maxHp:p.maxHp});
+  if(p.hp<=0) killPlayer(p,n,weaponId);
+  else { saveCharacter(p); sendCombat(p); }
+}
+function theaterTick(at){
+  const inRoom=theaterPlayersAlive();
+  const boss=theaterNpcById.get('sunzheng');
+  // 60 秒整组重生
+  if(boss.hp<=0 && boss.respawnAt && at>=boss.respawnAt){
+    for(const n of theaterNpcs){
+      n.hp=n.maxHp; n.x=n.homeX; n.z=n.homeZ; n.tx=n.homeX; n.tz=n.homeZ; n.angle=0; n.moving=false;
+      n.windup=0; n.windupKind=null; n.castMs=0; n.target=null; n.aggroUntil=0; n.dmgBy={}; n.respawnAt=0; n.nextAction=at+700;
+    }
+    boss.attackCount=0; boss.resummoned=false;
+    if(inRoom.length)queueTheaterUpdate();
+  }
+  if(!inRoom.length){
+    // 脱战：活着的敌人回血回位，不算击杀
+    let changed=false;
+    for(const n of theaterNpcs){
+      if(!n.hp)continue;
+      if(n.hp<n.maxHp||n.target||n.windup||Math.hypot(n.x-n.homeX,n.z-n.homeZ)>.2){
+        changed=true;
+        n.hp=n.maxHp; n.windup=0; n.windupKind=null; n.castMs=0; n.target=null; n.aggroUntil=0; n.dmgBy={};
+        n.moving=false; n.x=n.homeX; n.z=n.homeZ; n.tx=n.homeX; n.tz=n.homeZ; n.angle=0;
+      }
+    }
+    if(changed)queueTheaterUpdate();
+    return;
+  }
+  // 玩家靠近舞台或已被锁定即开打，两名托儿同时参战
+  if(boss.hp>0 && inRoom.some(p=>Math.hypot(p.x-boss.x,p.z-boss.z)<=11.5)){
+    engageTheater(at);
+  }
+  for(const n of theaterNpcs){
+    if(!n.hp){ n.moving=false; continue; }
+    // 半血召唤：死掉的托儿补回，场上最多 2 名
+    if(n===boss && !boss.resummoned && boss.hp<=boss.maxHp*.5 && boss.hp>0){
+      boss.resummoned=true;
+      for(const sh of theaterNpcs){
+        if(!sh.shill||sh.hp>0)continue;
+        sh.hp=sh.maxHp; sh.x=sh.homeX; sh.z=sh.homeZ; sh.tx=sh.homeX; sh.tz=sh.homeZ; sh.angle=0;
+        sh.windup=0; sh.windupKind=null; sh.castMs=0; sh.target=null; sh.dmgBy={}; sh.nextAction=at+600; sh.aggroUntil=at+12000;
+      }
+      speakNpc(boss,'托儿，快上来！',2800);
+    }
+    if(n.windup){
+      if(at<n.windup) continue;
+      const kind=n.windupKind;
+      n.windup=0; n.windupKind=null; n.castMs=0;
+      const playersNow=theaterPlayersAlive();
+      if(n===boss){
+        if(kind==='aoe'){
+          for(const p of playersNow){
+            if(Math.hypot(p.x-n.x,p.z-n.z)<=n.aoeRange) theaterHitPlayer(n,p,n.aoeDmg,at,'boss');
+          }
+        }else{
+          const p=playersNow.find(q=>q.identityId===n.windupTarget);
+          if(p && Math.hypot(p.x-n.x,p.z-n.z)<=n.atkRange+1.4) theaterHitPlayer(n,p,n.baseDmg,at,'boss');
+        }
+      }else{
+        const p=playersNow.find(q=>q.identityId===n.windupTarget);
+        if(p && Math.hypot(p.x-n.x,p.z-n.z)<=n.atkRange+1.0) theaterHitPlayer(n,p,n.baseDmg,at,'npc');
+      }
+      continue;
+    }
+    // 目标选择
+    let target=inRoom.find(p=>p.identityId===n.target && at<(n.aggroUntil||0));
+    if(!target && at<(n.aggroUntil||0)){
+      target=inRoom.reduce((a,b)=>Math.hypot(a.x-n.x,a.z-n.z)<=Math.hypot(b.x-n.x,b.z-n.z)?a:b);
+    }
+    if(!target){
+      // 没被拉仇恨时缓慢回位
+      const dh=Math.hypot(n.homeX-n.x,n.homeZ-n.z);
+      if(dh>.15){
+        const step=Math.min(dh,n.speed*.25);
+        n.angle=Math.atan2(n.homeX-n.x,n.homeZ-n.z);
+        n.x+=Math.sin(n.angle)*step; n.z+=Math.cos(n.angle)*step; n.moving=true;
+        n.tx=n.homeX; n.tz=n.homeZ;
+      }else{
+        n.moving=false;
+        n.angle=0;
+      }
+      n.target=null;
+      continue;
+    }
+    n.target=target.identityId;
+    const d=Math.hypot(target.x-n.x,target.z-n.z);
+    n.angle=Math.atan2(target.x-n.x,target.z-n.z);
+    n.tx=target.x; n.tz=target.z;
+    const desired=n===boss?n.atkRange:n.atkRange;
+    if(d>desired){
+      const step=Math.min(d-desired*.85,n.speed*.25);
+      let nx=clamp(n.x+Math.sin(n.angle)*step,-8.0,8.0), nz=clamp(n.z+Math.cos(n.angle)*step,-8.2,18.6);
+      // 彼此留一点距离，避免完全重叠
+      for(const o of theaterNpcs){
+        if(o===n||!o.hp)continue;
+        const min=.9, dd=Math.hypot(nx-o.x,nz-o.z);
+        if(dd>0&&dd<min){ nx+=(nx-o.x)/dd*(min-dd); nz+=(nz-o.z)/dd*(min-dd); }
+      }
+      n.x=clamp(nx,-8.0,8.0); n.z=clamp(nz,-8.2,18.6);
+      n.moving=true;
+    }else{
+      n.moving=false;
+    }
+    if(d<=desired+1.0 && at>=n.nextAction){
+      n.attackCount=(n.attackCount||0)+1;
+      const kind=n===boss?(n.attackCount%3===0?'aoe':'single'):'single';
+      n.windupKind=kind; n.windupTarget=target.identityId;
+      n.windup=at+n.windupMs; n.castMs=n.windupMs;
+      n.nextAction=at+n.attackMs;
+      if(kind==='aoe'){ n.tx=n.x; n.tz=n.z; } else { n.tx=target.x; n.tz=target.z; }
+      if(n.shill && at>=(n.nextSayAt||0)){
+        n.nextSayAt=at+9000;
+        const line=n.id==='shill-a'?'好！孙老师厉害！':'听孙老师的，一起上！';
+        speakNpc(n,line,2200);
+      }
+    }
+  }
+  queueTheaterUpdate();
+}
 function npcTick() {
   const at = now();
+  theaterTick(at);
   if(at>=nextWave) refreshRaid(at);
   const visitors=[...players.values()].filter(p=>!p.racing && !p.hall && p.state==='alive');
   if(!visitors.length)return;
@@ -2503,21 +2781,23 @@ function skillPower(p){
   return Rules.power(classOf(p),p.level,wandAtk(p));
 }
 function areaStrike(p,action,at,test,dmg) {
-  return Battle.area(p,action,[...npcs,...players.values()],
-    t=>legalTarget(p,t,at) && test(t) && !sightBlocked(p.x,p.z,t.x,t.z),
+  const blocked=p.room==='theater'?(()=>false):sightBlocked;
+  return Battle.area(p,action,[...roomNpcs(p),...players.values()],
+    t=>legalTarget(p,t,at) && test(t) && !blocked(p.x,p.z,t.x,t.z),
     t=>applyStrike(p,t,t.hostile?t:null,{weaponId:action,dmg},at));
 }
 const bonfires=[];
 function bonfireTick(at){
   for(let i=bonfires.length-1;i>=0;i--){
     const b=bonfires[i],owner=players.get(b.ownerId);
-    if(!owner || owner.hall || owner.hp<=0 || owner.combatEpoch!==b.epoch || at>=b.until){
-      bonfires.splice(i,1); broadcast({type:'bonfireEnd',id:b.id}); continue;
+    if(!owner || (owner.hall&&owner.room!=='theater') || owner.hp<=0 || owner.combatEpoch!==b.epoch || at>=b.until){
+      bonfires.splice(i,1); broadcast({type:'bonfireEnd',id:b.id},null,b.room||'world'); continue;
     }
     if(at<b.nextTick || !b.ticks) continue;
     b.nextTick+=1000; b.ticks--;
-    Battle.area(owner,'bonfire',[...players.values(),...npcs],
-      t=>legalTarget(owner,t,at) && Rules.range(t,b)<=b.radius && !sightBlocked(b.x,b.z,t.x,t.z),
+    const blocked=owner.room==='theater'?(()=>false):sightBlocked;
+    Battle.area(owner,'bonfire',[...players.values(),...roomNpcs(owner)],
+      t=>legalTarget(owner,t,at) && Rules.range(t,b)<=b.radius && !blocked(b.x,b.z,t.x,t.z),
       t=>applyStrike(owner,t,t.hostile?t:null,{weaponId:'bonfire',dmg:b.dps},at));
   }
 }
@@ -2526,14 +2806,14 @@ const spirits = new Map(); // ownerId -> {ownerId,x,z,tx,tz,mode:'attack'|'follo
 function spiritTick(at) {
   for (const [ownerId, sp] of [...spirits]) {
     const owner = players.get(ownerId);
-    if (!owner || owner.hall || owner.state === 'dead' || owner.hp <= 0) { spirits.delete(ownerId); continue; }
+    if (!owner || (owner.hall&&owner.room!=='theater') || owner.state === 'dead' || owner.hp <= 0) { spirits.delete(ownerId); continue; }
     if (sp.mode === 'stop') { sp.tx = sp.x; sp.tz = sp.z; continue; }
     // 跟随在主人右后方 1.2 米
     const hx = owner.x - Math.sin(owner.rot) * 1.2 + Math.cos(owner.rot) * 0.9;
     const hz = owner.z - Math.cos(owner.rot) * 1.2 - Math.sin(owner.rot) * 0.9;
     let gx = hx, gz = hz;
     if (sp.mode === 'attack') {
-      const tgt = sp.targetId ? (players.get(sp.targetId) || npcs.find(n => n.id === sp.targetId)) : null;
+      const tgt = sp.targetId ? (players.get(sp.targetId) || roomNpcs(owner).find(n => n.id === sp.targetId)) : null;
       if (legalTarget(owner,tgt,at) && Rules.range(owner,tgt)<=Rules.skillRange+2) { gx=tgt.x;gz=tgt.z; }
       else sp.targetId=null;
     }
@@ -2544,14 +2824,14 @@ function spiritTick(at) {
       sp.angle = Math.atan2(gx - sp.x, gz - sp.z);
     }
     if (sp.mode === 'attack' && at >= sp.nextAt) {
-      const tgt = sp.targetId ? (players.get(sp.targetId) || npcs.find(n => n.id === sp.targetId)) : null;
-      if(legalTarget(owner,tgt,at) && !(at<tgt.sleepUntil) && Rules.range(tgt,sp)<=2.2 && !sightBlocked(owner.x,owner.z,tgt.x,tgt.z)) {
+      const tgt = sp.targetId ? (players.get(sp.targetId) || roomNpcs(owner).find(n => n.id === sp.targetId)) : null;
+      if(legalTarget(owner,tgt,at) && !(at<tgt.sleepUntil) && Rules.range(tgt,sp)<=2.2 && (owner.room==='theater'||!sightBlocked(owner.x,owner.z,tgt.x,tgt.z))) {
         sp.nextAt = at + 1250;
         applyStrike(owner, tgt, tgt.hostile ? tgt : null, { weaponId:'spirit',dmg:Math.round(skillPower(owner)*Rules.factors.spirit) }, at);
       }
     }
   }
-  broadcast({ type: 'spirits', spirits: [...spirits.values()].map(s => ({ ownerId: s.ownerId, x: +s.x.toFixed(2), z: +s.z.toFixed(2), angle: s.angle || 0, mode: s.mode })) });
+  for(const room of ['world','theater'])broadcast({ type: 'spirits', spirits: [...spirits.values()].filter(s=>s.room===room).map(s => ({ ownerId: s.ownerId, x: +s.x.toFixed(2), z: +s.z.toFixed(2), angle: s.angle || 0, mode: s.mode })) },null,room);
 }
 // 法考小测（仅旺仔秋秋糖一人有）：出门在外每分钟随机一题（错峰）；弹窗必须答完，限时 15 秒，超时算错。
 // 答错 →「伤心」debuff 每秒 -1% 最大生命，一直持续到答对一题为止；答错后 30 秒出下一题，答对后 60 秒出下一题；无奖励。
@@ -2821,8 +3101,8 @@ function handleSpecial(session, msg) {
   const p = session.player, at = now();
   if (!p || p.hall || p.hp <= 0 || p.state === 'dead' || drivenCar(p)) return;
   const wanted = String(msg?.skillId || '');
-  const sk = wanted && own(SPECIAL_SKILLS, wanted) && parseSpecialSkills(p.mySpecials).includes(wanted)
-    ? SPECIAL_SKILLS[wanted] : null;
+  const unlocked = wanted==='muscle' ? hasMuscleAccess(p) : parseSpecialSkills(p.mySpecials).includes(wanted);
+  const sk = wanted && own(SPECIAL_SKILLS, wanted) && unlocked ? SPECIAL_SKILLS[wanted] : null;
   if (!sk) return sendError(p.ws, '这项特殊技能没有解锁。', 'special');
   if (sk.id === 'muscle') {
     p.specialCdMs ||= {};
@@ -2830,9 +3110,9 @@ function handleSpecial(session, msg) {
     const room = p.room || 'world';
     if (p.muscleSuit) {
       p.muscleSuit = false;
-      tiger.mode = 'front'; tiger.targetId = tiger.protectedId = null; tiger.windup = 0;
-      tiger.nextHungryAt = at + tigerHungryDelay();
+      loseTiger(at);
     } else {
+      if (!hasMuscleAccess(p)) return sendError(p.ws, '需要持有「胖虎的把柄」才能驾驶大胖虎。', 'special');
       if ([...players.values()].some(q=>q!==p && q.muscleSuit)) return sendError(p.ws, '大胖虎正被别人驾驶着。', 'special');
       if (Math.hypot(p.x-tiger.x, p.z-tiger.z) > 6) return sendError(p.ws, '请靠近大胖虎再穿肌肉装。', 'special');
       p.muscleSuit = true;
@@ -2904,7 +3184,7 @@ function handleSpecial(session, msg) {
 }
 function classSkill(p,msg) {
   const at=now();
-  if(!p || p.hall || p.hp<=0 || drivenCar(p)) return;
+  if(!p || (p.hall && p.room!=='theater') || p.hp<=0 || drivenCar(p)) return;
   const defs=CLASS_SKILLS[p.classId]||[];
   const def=msg.skillId ? defs.find(d=>d.id===msg.skillId) : defs[0];
   if(!def)return;
@@ -2936,16 +3216,17 @@ function classSkill(p,msg) {
       p.hp+=event.healed;saveCharacter(p);sendCombat(p);
       break;
     case 'ribbon':
+      if(t.theaterBoss) return fail('孙峥免疫控制');
       t.ribbonUntil=at+4000;
       if(t.identityId && at<p.shieldUntil){p.shieldUntil=0;sendCombat(p);}
-      if(t.hostile)queueNpcUpdate();
+      if(t.hostile)queueNpcUpdate(t);
       break;
     case 'fan':
       event.hits=areaStrike(p,id,at,q=>Number.isFinite(Rules.score(p,q,angle,6,180/2)),damage);
       if(!event.hits) return fail('正面 6 米内没有敌人');
       break;
     case 'pull': {
-      if(t.rank==='boss' || (t.identityId && drivenCar(t))) return fail('目标拉不动');
+      if(t.rank==='boss' || t.theaterBoss || (t.identityId && drivenCar(t))) return fail(t.theaterBoss?'孙峥免疫控制':'目标拉不动');
       const x=p.x+fx*2,z=p.z+fz*2;
       if(Math.hypot(x,z)>WORLD_R-.5 || inSafeZone(x,z) || sightBlocked(p.x,p.z,x,z) ||
         sightBlocked(t.x,t.z,x,z)) return fail('落点不可用');
@@ -2956,7 +3237,7 @@ function classSkill(p,msg) {
       }else{
         t.goal=null;t.target=p.identityId;t.aggroUntil=at+10000;
         Battle.endWindup(t);t.nextAction=at+400;
-        syncNpcs();
+        if(t.room==='theater')queueTheaterUpdate();else syncNpcs();
       }
       event.tx=x;event.tz=z;
       break;
@@ -2983,24 +3264,25 @@ function classSkill(p,msg) {
       const ax=lock?lock.target.x:isNum(msg.aimX)?msg.aimX:p.x+fx*8;
       const az=lock?lock.target.z:isNum(msg.aimZ)?msg.aimZ:p.z+fz*8;
       const scale=Math.min(1,max/(Math.hypot(ax-p.x,az-p.z)||1));
-      const x=p.x+(ax-p.x)*scale,z=p.z+(az-p.z)*scale;
-      if(!Number.isFinite(x+z)||Math.hypot(x,z)>WORLD_R || sightBlocked(p.x,p.z,x,z)) return fail('落点不可用');
+      const x=clamp(p.x+(ax-p.x)*scale,p.room==='theater'?-8.6:-WORLD_R,p.room==='theater'?8.6:WORLD_R);
+      const z=clamp(p.z+(az-p.z)*scale,p.room==='theater'?-12.5:-WORLD_R,p.room==='theater'?19.4:WORLD_R);
+      if(!Number.isFinite(x+z)||(p.room!=='theater'&&Math.hypot(x,z)>WORLD_R) || (p.room!=='theater'&&sightBlocked(p.x,p.z,x,z))) return fail('落点不可用');
       const radius=2.8,dur=4000;
       event.zoneId=p.identityId+':'+at;
-      bonfires.push({id:event.zoneId,ownerId:p.identityId,epoch:p.combatEpoch,x,z,radius,until:at+dur,nextTick:at,dps:damage,ticks:4});
+      bonfires.push({id:event.zoneId,ownerId:p.identityId,epoch:p.combatEpoch,x,z,radius,until:at+dur,nextTick:at,dps:damage,ticks:4,room:p.room||'world'});
       Object.assign(event,{x,z,radius,dur});
       bonfireTick(at);
       break;
     }
     case 'snowfall':
       Object.assign(event,{x:t.x,z:t.z,radius:4});
-      areaStrike(p,id,at,q=>Rules.range(t,q)<=4 && !sightBlocked(t.x,t.z,q.x,q.z),damage);
+      areaStrike(p,id,at,q=>Rules.range(t,q)<=4 && (p.room==='theater'||!sightBlocked(t.x,t.z,q.x,q.z)),damage);
       break;
     case 'summon': {
       const mode=['attack','follow','stop'].includes(msg.mode)?msg.mode:'attack';
       let sp=spirits.get(p.identityId);
       if(!sp){
-        sp={ownerId:p.identityId,x:p.x+1,z:p.z+1,angle:p.rot,nextAt:at+500};
+        sp={ownerId:p.identityId,x:p.x+1,z:p.z+1,angle:p.rot,nextAt:at+500,room:p.room||'world'};
         spirits.set(p.identityId,sp);
       }
       sp.mode=mode;
@@ -3012,6 +3294,7 @@ function classSkill(p,msg) {
       break;
     }
     case 'hypnosis': {
+      if(t.theaterBoss) return fail('孙峥免疫催眠');
       const bossTarget=t.rank==='boss';
       if(at<(t.controlResistUntil||0)) return fail('目标暂时免疫控制');
       event.asleep=!t.identityId || crypto.randomInt(100)<70;
@@ -3020,7 +3303,7 @@ function classSkill(p,msg) {
         event.sleepUntil=t.sleepUntil;
         t.controlResistUntil=at+(bossTarget?8000:Rules.sleepMs);
         t.moving=false;
-        if(t.hostile){Battle.endWindup(t);queueNpcUpdate();}
+        if(t.hostile){Battle.endWindup(t);queueNpcUpdate(t);}
         else {
           if(at<p.shieldUntil){p.shieldUntil=0;sendCombat(p);}
           send(t.ws,{type:'hit',from:p.identityId,name:p.name,weaponId:id,dmg:0,hp:t.hp,maxHp:t.maxHp,sleepUntil:t.sleepUntil,text:'你被催眠了！'});
@@ -3038,10 +3321,26 @@ function classSkill(p,msg) {
 // All killing blows (including friendly NPCs) resolve against the same party.
 function finishEnemy(npc, at, killerId) {
   Battle.endWindup(npc);
+  const room=npc.room||'world';
   dropNpcLoot(npc,at);
   const participants=Object.keys(npc.dmgBy||{}).map(id=>players.get(id)).filter(p=>
-    p && p.state==='alive' && !p.hall && p.hp>0 &&
+    p && p.state==='alive' && p.hp>0 && (p.room||'world')===room && (!p.hall || room==='theater') &&
     (p.identityId===killerId || Rules.range(p,npc)<=Rules.creditRange));
+  if(room==='theater'){
+    if(npc===theaterNpcById.get('sunzheng')){
+      const total=participants.reduce((sum,p)=>sum+(npc.dmgBy[p.identityId]||0),0);
+      if(total>0)for(const p of participants)awardXpTo(p.identityId,Math.max(1,Math.round(100*(npc.dmgBy[p.identityId]||0)/total)));
+      npc.respawnAt=at+60000;
+      for(const sh of theaterNpcs)if(sh.shill){ sh.hp=0; sh.respawnAt=at+60000; sh.windup=0; sh.windupKind=null; sh.castMs=0; sh.target=null; sh.dmgBy={}; }
+    }else{
+      const credited=participants.find(p=>p.identityId===killerId) ||
+        participants.reduce((a,b)=>(npc.dmgBy[a.identityId]||0)>=(npc.dmgBy[b.identityId]||0)?a:b,null);
+      if(credited)awardXpTo(credited.identityId,25);
+    }
+    queueTheaterUpdate();
+    for(const p of participants)send(p.ws,{type:'npcLoot'});
+    return;
+  }
   questKillCredit(npc,at,participants);
   petDropForKill(npc,at,participants);
   if(!participants.length)return;
@@ -3070,6 +3369,15 @@ function questKillCredit(npc, at, participants) {
   if(npc.questKind)npc.respawnAt=at+(npc.questKind==='shadowBoss'?30000:npc.questKind==='thief'?10000:12000);
 }
 function dropNpcLoot(n,at) {
+  if(n.room==='theater'){
+    if(n.id==='sunzheng'){
+      const it={id:crypto.randomUUID(),type:'dvd',weaponId:null,value:1,x:n.x,z:n.z+1.2,
+        createdAt:at,expiresAt:at+300000,ambient:false,taken:false,room:'theater'};
+      putPickup(it);
+      broadcastPickupAdded(it);
+    }
+    return;
+  }
   const types = ['coin','coin'];
   if(n===boss){bossAt=at+180000;types.push('coin','potion','coin','coin');}
   if (crypto.randomInt(100)<35) types.push('potion');
@@ -3078,11 +3386,11 @@ function dropNpcLoot(n,at) {
     const angle = offset + i*2*Math.PI/types.length;
     return {id:crypto.randomUUID(),type,weaponId:null,value:type==='coin'?10:1,
       x:n.x+Math.cos(angle)*1.4,z:n.z+Math.sin(angle)*1.4,
-      createdAt:at,expiresAt:at+45000,ambient:false,taken:false};
+      createdAt:at,expiresAt:at+45000,ambient:false,taken:false,room:n.room||'world'};
   });
-  for(const it of items)Rules.pushWalls(it,.36);
+  for(const it of items)if((it.room||'world')==='world')Rules.pushWalls(it,.36);
   db.transaction(()=>items.forEach(putPickup))();
-  for (const it of items) broadcast({type:'pickupAdded',item:serializePickup(it)});
+  for (const it of items) broadcastPickupAdded(it);
 }
 function applyStrike(attacker,target,npc,rec,at) {
   // 安全区：区内玩家不受任何伤害（玩家/保安/反派的攻击都不生效）
@@ -3106,7 +3414,8 @@ function applyStrike(attacker,target,npc,rec,at) {
     return;
   }
   const basic=rec.weaponId===Rules.basic.id;
-  const {crit:rolledCrit,doubleFlip,forced,dmg:rolled,vulnerable:wasVuln}=Battle.rollHit(attacker,target,rec,at,target.identityId?hatDef(target):0);
+  const defense=target.identityId?playerArmor(target):(Number(target.armor)||0);
+  const {crit:rolledCrit,doubleFlip,forced,dmg:rolled,vulnerable:wasVuln,missed}=Battle.rollHit(attacker,target,rec,at,defense);
   const dmg=Companions.absorb(target,rolled,at),crit=rolledCrit||!!rec.petCrit;
   if(attacker.identityId&&!rec.pet&&rec.weaponId!=='spirit')Companions.note(attacker,target,at,false);
   if(target.identityId)Companions.note(target,attacker,at,true);
@@ -3122,7 +3431,7 @@ function applyStrike(attacker,target,npc,rec,at) {
   if (npc) {
     if (npc.hostile && attacker.identityId) npc.dmgBy[attacker.identityId]=(npc.dmgBy[attacker.identityId]||0)+dealt;
     send(attacker.ws, {
-      type:'strike', targetId:npc.id, weaponId:rec.weaponId, fx:rec.fx, dmg, crit, doubleFlip, forced,
+      type:'strike', targetId:npc.id, weaponId:rec.weaponId, fx:rec.fx, dmg, crit, doubleFlip, forced, missed:!!missed,
       vulnerable:wasVuln, hp:Math.ceil(target.hp), maxHp:target.maxHp,
     });
     if (npc.hp && attacker.identityId) {
@@ -3130,10 +3439,11 @@ function applyStrike(attacker,target,npc,rec,at) {
       npc.aggroUntil=at+10000;
       npc.goal=null;
       npc.turnAt=at+9000;
+      if(npc.room==='theater')engageTheater(at);
       // 普通伤害只改变仇恨，保留当前蓄力与攻击后摇。
     }
     if(!npc.hp)finishEnemy(npc,at,attacker.identityId);
-    queueNpcUpdate();
+    queueNpcUpdate(npc);
     return;
   }
   // 商场斗殴：先动手的人会被保安盯上 12 秒（每次冲突只提醒一次）。
@@ -3262,6 +3572,7 @@ function sendGearState(p) {
     })),
     items: GEAR_LIST.map(it => ({
       ...it,
+      quality: Rules.quality(it.tier),
       owned: (p.gearOwned || []).includes(it.id),
       equipped: p[GEAR_SLOT_FIELD[it.slot]] === it.id,
     })),
@@ -3314,6 +3625,7 @@ function handlePickup(session, msg) {
   if (!p || p.state === 'dead') return;
   refreshPickups(true);
   const it = pickups.get(String(msg.itemId || ''));
+  if ((it?.room||'world') !== (p.room||'world')) return sendError(session.ws, '这个物品不在当前房间。', 'pickup');
   if (!it || !pickupVisible(it)) { sendError(session.ws, '这个物品已经被捡走了。', 'pickup'); return; }
   const dist = Math.hypot(p.x - it.x, p.z - it.z);
   if (dist > 2.1) { sendError(session.ws, '离物品太远了。', 'pickup'); return; }
@@ -3326,6 +3638,9 @@ function collectPickup(p,it){
       p.gold += it.value || 10;
     } else if (it.type === 'potion') {
       p.potions++;
+    } else if (it.type === 'dvd') {
+      p.inventory=normalizeInventory(p.inventory);
+      p.inventory.dvd=Math.min(9999,p.inventory.dvd+1);
     }
     saveCharacter(p);
     if (it.ambient) {
@@ -3341,8 +3656,8 @@ function collectPickup(p,it){
 
   sendCombat(p);
   send(p.ws, { type: 'pickupResult', itemId: it.id, pickupType: it.type, weaponId: it.weaponId, value: it.value });
-  if (it.ambient) broadcast({ type: 'pickupAmbient', itemId: it.id, taken: true, respawnAt: it.respawnAt });
-  else broadcastPickupRemoved(it.id);
+  if (it.ambient) broadcast({ type: 'pickupAmbient', itemId: it.id, taken: true, respawnAt: it.respawnAt },null,it.room||'world');
+  else broadcastPickupRemoved(it.id, it.room||'world');
 }
 function handlePotion(session) {
   const p = session.player;
@@ -3354,6 +3669,42 @@ function handlePotion(session) {
   saveCharacter(p);
   sendCombat(p);
   send(p.ws, { type: 'potionUsed', playerId: p.identityId });
+}
+function handleSellDvd(session,msg){
+  const p=session.player;
+  if(!p||p.state==='dead')return;
+  p.inventory=normalizeInventory(p.inventory);
+  if(!p.inventory.dvd)return sendError(p.ws,'背包里没有「胖虎的把柄」。','dvd');
+  const want=Math.max(1,Math.min(p.inventory.dvd,Math.floor(Number(msg?.count)||1)));
+  p.inventory.dvd-=want;
+  p.gold+=want; // 1 金币/张
+  if(p.inventory.dvd===0 && p.muscleSuit){ p.muscleSuit=false; loseTiger(now()); }
+  saveCharacter(p); sendCombat(p);
+  send(p.ws,{type:'dvdSold',count:want,gold:want,left:p.inventory.dvd});
+  send(p.ws,{type:'notice',text:`卖出「胖虎的把柄」×${want}，+${want} 金币`+(p.inventory.dvd===0?'；最后一张已卖出，不能再驾驶大胖虎。':'')});
+}
+function handleRecall(session){
+  const p=session.player, at=now();
+  if(!p||p.state==='dead'||p.hp<=0)return sendError(p.ws,'倒地时不能使用回城卷轴。','recall');
+  if(p.racing)return sendError(p.ws,'赛车中不能使用回城卷轴。','recall');
+  if(p.quizPending)return sendError(p.ws,'答题中不能使用回城卷轴。','recall');
+  if(at<(p.recallAt||0))return sendError(p.ws,`回城卷轴冷却中，还剩 ${Math.ceil((p.recallAt-at)/1000)} 秒。`,'recall');
+  const oldRoom=p.room||'world';
+  if(p.muscleSuit){ p.muscleSuit=false; loseTiger(at); }
+  if(drivenCar(p)) park(p,false);
+  Companions.reset(p); spirits.delete(p.identityId);
+  p.recallAt=at+30000;
+  p.room='world'; p.hall=false;
+  Object.assign(p,{x:0,y:0,z:28,rot:Math.PI,moving:false});
+  p.combatEpoch=(p.combatEpoch||0)+1;
+  p.mirror=null;p.voice=false;p.hiddenUntil=0;p.stunUntil=0;p.sleepUntil=0;
+  p.shieldUntil=at+3000;
+  saveCharacter(p);
+  send(p.ws,{type:'recallDone',x:0,z:28,rot:Math.PI,cooldownUntil:p.recallAt,serverTime:at,character:publicCharacter(p),
+    npcList:oldRoom!=='world'?activeNpcs('world'):undefined,
+    pickups:oldRoom!=='world'?[...pickups.values()].filter(it=>pickupVisible(it)&&(it.room||'world')==='world').map(serializePickup):undefined});
+  send(p.ws,{type:'notice',text:'📜 回城卷轴生效，已回到出生点。'});
+  if(oldRoom!=='world')sendPickups(p.ws);
 }
 function handleAwaken(session) {
   const p = session.player;
@@ -3390,6 +3741,7 @@ function handleBarDrink(session){
 function handleDoor(session,msg){
   const p=session.player;
   if(!p || p.state!=='alive') return;
+  if(p.muscleSuit){ p.muscleSuit=false; loseTiger(now()); }
   const enter=!!msg.enter;
   const internalSwitch = enter && p.hall && p.room === 'hall' && msg.room === 'theater';
   if(enter===!!p.hall && !internalSwitch) return;
@@ -3701,8 +4053,9 @@ function handleMessage(session, msg) {
     if(type==='club')return club.handle(session.player,msg);
     if(type==='ride')return ride(session.player,msg);
     if(cars.some(c=>c.driver===session.identityId)&&!['move','chat','getRecoveryCode','leaderboard'].includes(type))return;
-    if(session.player?.muscleSuit&&!['move','chat','club','getRecoveryCode','special','leaderboard','getPets','petAction'].includes(type))return;
-    if(session.player?.hall && !['door','table','move','chat','getRecoveryCode','barDrink','getPets','petAction','getGear','equipGear','setFashion'].includes(type)) return;
+    if(session.player?.muscleSuit&&!['move','chat','club','getRecoveryCode','special','leaderboard','getPets','petAction','recall','sellDvd','getGear'].includes(type))return;
+    if(session.player?.hall && session.player.room!=='theater' && !['door','table','move','chat','getRecoveryCode','barDrink','getPets','petAction','getGear','equipGear','setFashion','recall','sellDvd'].includes(type)) return;
+    if(session.player?.hall && session.player.room==='theater' && !['door','move','chat','getRecoveryCode','getPets','petAction','getGear','equipGear','setFashion','cast','skill','special','pickup','potion','recall','sellDvd','leaderboard','spiritMode'].includes(type)) return;
     switch (type) {
       case 'eat':{
         const p=session.player;
@@ -3811,6 +4164,8 @@ function handleMessage(session, msg) {
       case 'equip': return sendError(session.ws,'普攻已固定，请在装备栏更换法杖外观。','equip');
       case 'pickup': return handlePickup(session, msg);
       case 'potion': return handlePotion(session);
+      case 'sellDvd': return handleSellDvd(session, msg);
+      case 'recall': return handleRecall(session);
       case 'awaken': return handleAwaken(session);
       case 'getRecoveryCode': return handleRecoveryCode(session);
       default: return;
@@ -3912,11 +4267,13 @@ function checkDeaths() {
   const at = now();
   for (const p of [...players.values()]) {
     if (p.state === 'dead' && at >= p.deadUntil) {
+      const oldRoom=p.room||'world';
       reviveCharacter(p);
       p.moving = false;
       saveCharacter(p);
       sendCombat(p);
-      send(p.ws, { type: 'respawn', x: p.x, z: p.z, hp: p.hp, shieldUntil: p.shieldUntil });
+      send(p.ws, { type: 'respawn', x: p.x, z: p.z, hp: p.hp, shieldUntil: p.shieldUntil, room:p.room||'world' });
+      if(oldRoom!==(p.room||'world'))sendPickups(p.ws);
     }
   }
 }
