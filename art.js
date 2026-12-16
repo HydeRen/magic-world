@@ -1201,6 +1201,16 @@ function castle(scene){
     box(x,y+1.21,z,1.38,.16,.28,cream).rotation.y=a;
     box(x,y-1.2,z,1.38,.16,.28,cream).rotation.y=a;
   }
+  // 建筑本体优先加载 Sculta 生成的 castle.glb（脚本 assets-src/sculta/castle.sculta），失败回落下方代码版
+  const sign=paint(768,192,c=>{
+    c.fillStyle='#351932';c.fillRect(0,0,768,192);
+    c.strokeStyle=gold;c.lineWidth=8;c.strokeRect(8,8,752,176);
+    lettering(c,'✦ 魔术城堡 ✦',384,98,96,gold);
+  });
+  panel(hill,sign,4.6,1.15,.35,4.32,-60.22);
+  const entranceLight=new T.PointLight(0xffb36a,34,34,1.7);
+  entranceLight.position.set(.35,6.2,10.5); hill.add(entranceLight);
+  const legacyCastleBuilding=()=>{
   box(0,4.3,0,20,8.6,9,wood);
   box(0,4.25,0,20.4,.38,9.4,cream);
   box(0,8.6,0,20.6,.46,9.5,cream);
@@ -1245,15 +1255,6 @@ function castle(scene){
     mesh(new T.SphereGeometry(.21,10,8),0xffbf52,x,h+r*1.8+.44,z);
     box(x+.61,h+r*1.8+.55,z,.96,.45,.055,0x952949).rotation.z=-.12;
   }
-  const sign=paint(768,192,c=>{
-    c.fillStyle='#351932';c.fillRect(0,0,768,192);
-    c.strokeStyle=gold;c.lineWidth=8;c.strokeRect(8,8,752,176);
-    lettering(c,'✦ 魔术城堡 ✦',384,98,96,gold);
-  });
-  box(.35,2,5,3.6,4,.88,0x361729);
-  for(const x of [-1.3,2])drum(x,2,6.8,.18,4,cream);
-  box(.35,4.2,6,4.1,.43,3.4,slate);
-  panel(hill,sign,4.6,1.15,.35,4.32,-60.22);
   box(.35,.085,7,3.36,.16,4,0xa01c39);
   for(const x of [-1.55,2.25,-8.7,5.6]){
     drum(x,1.32,8,.085,2.65,slate);
@@ -1261,8 +1262,6 @@ function castle(scene){
     lamp.material=new T.MeshBasicMaterial({color:0xffe9a3});
   }
   // 门口暖光与旗幡：让城堡入口在夜色里更醒目
-  const entranceLight=new T.PointLight(0xffb36a,34,34,1.7);
-  entranceLight.position.set(.35,6.2,10.5); hill.add(entranceLight);
   for(const bx of [-3.4,4.1]){
     box(bx,5.2,8.15,.95,3.6,.09,0x9a1323);
     box(bx,7.05,8.12,1.15,.22,.12,cream);
@@ -1270,6 +1269,17 @@ function castle(scene){
     const orb=mesh(new T.SphereGeometry(.18,10,8),0xffd76a,bx,7.35,8.15);
     orb.material=new T.MeshBasicMaterial({color:0xffd76a});
   }
+  box(.35,2,5,3.6,4,.88,0x361729);
+  for(const x of [-1.3,2])drum(x,2,6.8,.18,4,cream);
+  box(.35,4.2,6,4.1,.43,3.4,slate);
+  };
+  import('/vendor/three/examples/jsm/loaders/GLTFLoader.js').then(async({GLTFLoader})=>{
+    const gltf=await new GLTFLoader().loadAsync('/castle.glb');
+    const g=gltf.scene;
+    g.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
+    g.position.set(0,3.05,-68);
+    scene.add(g);
+  }).catch(()=>legacyCastleBuilding());
   // 藤蔓与花球：沿台阶两侧点缀，不遮挡入口路线
   const ivyMat=new T.MeshLambertMaterial({color:0x3f7d4e});
   const flowerMat=new T.MeshBasicMaterial({color:0xff8fb3});
