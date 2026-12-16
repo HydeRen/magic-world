@@ -2332,9 +2332,11 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -316, runwayZ2: -338, rwLen: 220 };
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const mat = opts.lambert
-      ? new THREE.MeshLambertMaterial({ vertexColors: true })
-      : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: opts.roughness ?? .55, metalness: opts.metalness ?? .15 });
+    const mat = opts.basic
+      ? new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: opts.toneMapped !== false })
+      : opts.lambert
+        ? new THREE.MeshLambertMaterial({ vertexColors: true })
+        : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: opts.roughness ?? .55, metalness: opts.metalness ?? .15 });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = !!opts.shadow;
     mesh.receiveShadow = !!opts.receive;
@@ -2395,6 +2397,7 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -316, runwayZ2: -338, rwLen: 220 };
   for (let lx = -100; lx <= 100; lx += 12) for (let lz = -28; lz <= 28; lz += 12) addObstacle(AIRPORT.x + lx, AIRPORT.z + lz, 6.2, 9);
   for (let lx = -70; lx <= 70; lx += 14) for (let lz = -60; lz <= -30; lz += 12) addObstacle(AIRPORT.x + lx, AIRPORT.z + lz, 6.2, 9);
   for (const bx of [-45, 0, 45]) for (const bz of [-64, -70, -76, -80]) addObstacle(AIRPORT.x + bx, AIRPORT.z + bz, 4.3, 9);
+  for (const cx of [-19, -6.5, 6.5, 19]) addObstacle(AIRPORT.x + cx, AIRPORT.z + 36.8, 0.55, 5); // 航站楼入口雨棚立柱
 
   // ---- 异步资产（延迟到玩家靠近机场才加载） ----
   const fleet = [];
@@ -2484,10 +2487,13 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -316, runwayZ2: -338, rwLen: 220 };
         Promise.all(PLANES.map(p => loader.loadAsync(`/airport/plane-${p.file}.glb`).catch(() => null))),
       ]);
 
-      // 航站楼：7 个网格合批成 1 个
+      // 航站楼：实体合 1 网格 + 窗灯/航标合 1 发光网格
       if (term) {
-        const merged = bakeColored(term.scene, { roughness: .52, metalness: .12, shadow: true, receive: true });
+        const isGlow = o => /lit|glow|beacon/i.test(String(o.material?.name || '') + ' ' + String(o.name || ''));
+        const merged = bakeColored(term.scene, { roughness: .52, metalness: .12, shadow: true, receive: true }, o => !isGlow(o));
+        const glow = bakeColored(term.scene, { basic: true, toneMapped: false }, isGlow);
         if (merged) g.add(merged);
+        if (glow) g.add(glow);
       }
 
       // 停车场：18 辆 CC0 真车（5 款）→ 每个车型 InstancedMesh 合批，共 5 次绘制
@@ -2525,17 +2531,20 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -316, runwayZ2: -338, rwLen: 220 };
         g.add(inst);
       });
 
-      // 三架客机：每架合批成“机身 1 + 起落架 1”，起落架可收起
+      // 三架客机：每架合批成“机身 1 + 起落架 1 + 窗灯/航灯 1”，起落架可收起
       PLANES.forEach((conf, ci) => {
         const gltf = planeGltfs[ci];
         if (!gltf) return;
         const isGear = o => String(o.name || '').toLowerCase().includes('gear');
-        const body = bakeColored(gltf.scene, { roughness: .42, metalness: .30, shadow: true, receive: true }, o => !isGear(o));
-        const gear = bakeColored(gltf.scene, { roughness: .5, metalness: .35, shadow: true }, isGear);
+        const isGlow = o => /lit|glow|beacon|nav/i.test(String(o.material?.name || '') + ' ' + String(o.name || ''));
+        const body = bakeColored(gltf.scene, { roughness: .42, metalness: .30, shadow: true, receive: true }, o => !isGear(o) && !isGlow(o));
+        const gear = bakeColored(gltf.scene, { roughness: .5, metalness: .35, shadow: true }, o => isGear(o) && !isGlow(o));
+        const glow = bakeColored(gltf.scene, { basic: true, toneMapped: false }, o => isGlow(o) && !isGear(o));
         const holder = new THREE.Group();
         holder.rotation.order = 'YXZ';
         if (body) holder.add(body);
         if (gear) holder.add(gear);
+        if (glow) holder.add(glow);
         g.add(holder);
         holder.position.set(conf.gate, .14, GATE_Z);
         fleet.push({ holder, conf, gear, state: 'parked', t: 0, wait: conf.wait, x: conf.gate, z: GATE_Z, y: .14, rot: 0, speed: 0 });
