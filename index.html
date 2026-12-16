@@ -1073,14 +1073,14 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 </div>
 
 <script src="/combat.js?v=7-range"></script>
-<script src="/sounds.js?v=6"></script>
+<script src="/sounds.js?v=7"></script>
 <script type="importmap">
 { "imports": { "three": "/three.module.js" } }
 </script>
 
 <script type="module">
 import * as THREE from 'three';
-import {circuit} from '/circuit.js?v=13';
+import {circuit} from '/circuit.js?v=15';
 import {cardView} from '/flying-card.js?v=4';
 import {fashionPanel} from '/fashion-ui.js?v=2';
 import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=11-skills';
@@ -1172,6 +1172,8 @@ moonLight.shadow.bias=-.00025;
 scene.add(moonLight.target);
 scene.add(moonLight);
 
+// Keep references to static roadside scenery. Racing never traverses the town scene.
+const trackBackdrop={props:[]};
 /* ---------- 天空: 星空 + 月亮 ---------- */
 {
   const n = 1100, pos = new Float32Array(n*3);
@@ -1183,7 +1185,7 @@ scene.add(moonLight);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
-  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color:0xcdd6ff, size:1.1, sizeAttenuation:false, transparent:true, opacity:0.9, fog:false })));
+  scene.add(trackBackdrop.stars=new THREE.Points(geo, new THREE.PointsMaterial({ color:0xcdd6ff, size:1.1, sizeAttenuation:false, transparent:true, opacity:0.9, fog:false })));
   const moon = new THREE.Mesh(new THREE.SphereGeometry(6,24,24),
     new THREE.MeshBasicMaterial({ color:0xf3ead0, fog:false }));
   moon.position.set(-120, 80, -260); scene.add(moon);
@@ -1227,7 +1229,7 @@ const WORLD_R = 216;
     new THREE.CylinderGeometry(WORLD_R, 176, 7, 96),
     [ std(0x5b4a68), new THREE.MeshLambertMaterial({map:grass}), std(0x4a3a58) ]
   );
-  island.position.y = -3.5; island.receiveShadow = true; scene.add(island);
+  island.position.y = -3.5; island.receiveShadow = true; scene.add(island); trackBackdrop.island=island;
   // 岛下悬浮尖锥 (浮空感)
   const tip = new THREE.Mesh(new THREE.ConeGeometry(120, 104, 8), std(0x6b5a78,{roughness:1}));
   tip.rotation.x = Math.PI; tip.position.y = -66; scene.add(tip);
@@ -1825,6 +1827,7 @@ function addOutletBuilding(x, z, rotY, opt){
   }
   g.position.set(x,0,z); g.rotation.y=rotY;
   scene.add(g);
+  if(Math.hypot(x,z)>65)trackBackdrop.props.push(g.clone());
   // 碰撞：沿面宽放两个圆（保留），再补正面/两侧/背面的完整围链，防从侧面或背面穿进楼体
   const half=w/2-2.6;
   for(const off of [-half,half]){
@@ -2517,6 +2520,7 @@ function mceLogoTexture(){
       const face=new THREE.Mesh(new THREE.PlaneGeometry(3.5,1.75),new THREE.MeshBasicMaterial({map:tex||adTex,toneMapped:false,side:THREE.DoubleSide}));
       face.position.set(0,3.3,s*.085); face.rotation.y=s===1?0:Math.PI; g.add(face);
     }
+    if(Math.hypot(x,z)>75)trackBackdrop.props.push(g.clone());
     addObstacle(x,z,.55);
   }
   billboard(-13.5,45.5,0);
@@ -3567,7 +3571,7 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
 
 /* ===== 外圈新区（半径 216）：核心区坐标不变，只向外扩 ===== */
 {
-  const outer = new THREE.Group(); outside.add(outer);
+  const outer = new THREE.Group(); outside.add(outer); trackBackdrop.outer=outer;
   const roadMat = std(0x5a4a6d), roadEdgeMat = std(0xd9b36a);
   function road(x1, z1, x2, z2, w = 4.2) {
     const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
@@ -6806,7 +6810,14 @@ function updatePlayer(dt, t){
 
   if(track.active){
     track.tick(dt,blocked?0:move.dot(fwd),blocked?0:move.dot(right),!!(blocked||braking||keys.Space));
-    camYaw=angleLerp(camYaw,player.root.rotation.y+Math.PI,Math.min(1,dt*12));
+    // Follow the interpolated car directly. A second position filter makes
+    // the camera stretch and catch up whenever a render frame takes longer.
+    const p=player.root.position;
+    camYaw=angleLerp(camYaw,player.root.rotation.y+Math.PI,1-Math.exp(-dt*12));
+    const radius=Math.cos(camPitch)*camDist;
+    camera.position.set(p.x+Math.sin(camYaw)*radius,Math.max(1.4,3.6+Math.sin(camPitch)*camDist),p.z+Math.cos(camYaw)*radius);
+    camera.lookAt(p.x,3,p.z);
+    return;
   }else if(driving){
     const gas=blocked?0:move.dot(fwd),steer=blocked?0:move.dot(right);
     const slow=blocked||braking||keys.Space;
@@ -7083,6 +7094,9 @@ function updateWorld(dt, t){
   }
 
   updateCombatWorld(dt, t);
+  updateBursts(dt);
+}
+function updateBursts(dt){
   // 粒子爆发衰减
   for(let i=bursts.length-1; i>=0; i--){
     const b = bursts[i]; b.life += dt;
@@ -8481,6 +8495,9 @@ const Multiplayer = {
     if(!data || !data.type) return;
     social?.receive(data);
     if(data.type.startsWith('race')){track.receive(data);return;}
+    // Only the most recent full snapshot is relevant on returning to town.
+    if(track.active&&data.type==='snapshot'){pendingSnapshot=data;return;}
+    if(track.active&&data.type==='npcList'){pendingNpcs=data.items;return;}
     if(data.type==='carBump'){
       if(driving&&!track.active){
         player.root.position.set(data.x,0,data.z);
@@ -8899,6 +8916,7 @@ const Multiplayer = {
       social?.stop();
       pendingChat=null;
       chatBox.close();
+      pendingSnapshot=pendingNpcs=null;
       setNpcs([]);
       this.mode = 'offline';
       this.authenticated = false;
@@ -8918,16 +8936,26 @@ const Multiplayer = {
 const marshal=createWizard(0x166583,'赛车管理员',false);
 outside.add(marshal.root);marshal.root.position.set(0,terrainHeight(0,108),108);marshal.root.rotation.y=Math.PI;
 marshal.label.scale.set(4.9,1.22,1);
-let beforeRace;
+let beforeRace,pendingSnapshot=null,pendingNpcs=null;
 const track=circuit({
-  outside,player,marshal,label:makeNameSprite,makeCar,makeAmbulance,
+  outside,backdrop:trackBackdrop,batchScenery,player,marshal,label:makeNameSprite,makeCar,makeAmbulance,
   send:m=>Multiplayer.sendRaw(m),sfx,toast:showToast,resetKeys:resetGameInput,position:sendPosition,
-  sparks:color=>burst(player.root.position.clone().setY(1),color,24,4,.55,.23),
+  glowTex,warm:course=>renderer.compile(course,camera),
   toggle(on,data){
     if(on)beforeRace={x:player.root.position.x,z:player.root.position.z,rot:player.root.rotation.y,yaw:camYaw,pitch:camPitch,dist:camDist};
     driving=on;drivingId=null;carSpeed=0;braking=false;firing=false;
     player.root.visible=!on;Multiplayer._lastPos=null;
+    if(on){
+      softTarget=null; hideTargetFrame();
+      for(const id of ['raceNear','raceGuide','rideBtn'])document.getElementById(id).hidden=true;
+      for(const b of bubbles.values())b.el.hidden=true;
+    }else{
+      if(pendingNpcs){setNpcs(pendingNpcs);pendingNpcs=null;}
+      if(pendingSnapshot){Multiplayer._handleSnapshot(pendingSnapshot);pendingSnapshot=null;}
+    }
+    perfFrames=perfStart=0;
     document.body.classList.toggle('racing',on);document.body.classList.toggle('driving',on);
+    if(phoneLike&&quality===qualityLevels.balanced&&innerWidth*innerHeight*Math.min(devicePixelRatio,quality.ratio)**2>1100000)applyViewport();
     for(const v of carViews.values())v.car.visible=!on;
     const pos=data||beforeRace;
     player.root.position.set(pos.x,0,pos.z);grounded=true;vy=0;
@@ -9005,16 +9033,21 @@ function animate(now){
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   updatePlayer(dt, t);
-  updateSkill();
-  updateTargetFrame();
-  updateMinimap(performance.now());
-  updateActionCooldowns();
-  updateWorld(dt, t);
-  autoClosePanels();
-  renderer.render(scene, camera);
-  updateBubbles();
+  if(track.active){
+    updateBursts(dt);
+    renderer.render(track.scene,camera);
+  }else{
+    updateSkill();
+    updateTargetFrame();
+    updateMinimap(performance.now());
+    updateActionCooldowns();
+    updateWorld(dt, t);
+    autoClosePanels();
+    renderer.render(scene, camera);
+    updateBubbles();
+  }
   // 手机自适应：持续掉帧就再降一点分辨率，回到流畅再慢慢加回来
-  if(quality!==qualityLevels.high){
+  if(!track.active&&quality!==qualityLevels.high){
     perfFrames++;
     if(!perfStart) perfStart=now;
     if(now-perfStart>2500){
@@ -9035,7 +9068,9 @@ function applyViewport(){
   camera.aspect = a;
   camera.fov=a<1?86:69;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(devicePixelRatio,quality.ratio,Math.sqrt(quality.pixels/(innerWidth*innerHeight)))*renderScale);
+  const pixels=phoneLike&&document.body.classList.contains('racing')&&quality===qualityLevels.balanced
+    ?Math.min(quality.pixels,1100000):quality.pixels;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,quality.ratio,Math.sqrt(pixels/(innerWidth*innerHeight)))*renderScale);
   renderer.setSize(innerWidth, innerHeight);
 }
 qualitySelect.addEventListener('change',()=>{
@@ -9055,7 +9090,7 @@ applyViewport();
 /* ---------- 远景分块剔除：顶层分块按距离显隐（纯视觉，碰撞/交互走数据坐标不受影响） ---------- */
 const cullChunks=[];
 function updateCulling(){
-  if(inHall)return;
+  if(inHall||track.active)return;
   const px=player.root.position.x, pz=player.root.position.z;
   for(const c of cullChunks){
     const d=Math.hypot(px-c.x,pz-c.z)-c.rad;
