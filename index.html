@@ -1084,7 +1084,7 @@ import {circuit} from '/circuit.js?v=15';
 import {cardView} from '/flying-card.js?v=4';
 import {fashionPanel} from '/fashion-ui.js?v=2';
 import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=11-skills';
-import {decorate, batchScenery, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature} from '/art.js';
+import {decorate, batchScenery, buildWorldChunks, refreshWorldChunks, makeWorldLod, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature} from '/art.js';
 
 /* 入口统一：所有人只用 IP 入口（http://107.174.42.43:8000/）。
    从域名入口打开时，把本机已有的游客设备身份放到 URL 片段带过去并跳转；
@@ -2890,14 +2890,17 @@ lantern(-6.8, -12, true); lantern(6.8, -26, true); lantern(-6.8, -40, false); la
 const ALTAR = { x: 125, z: -125 };
 const ALTAR_SCALE = 3.15;
 const oracleStatues = [];
+const altarBase=new THREE.Group();
+let setAltarDetail;
 {
   const stone = new THREE.MeshStandardMaterial({ color: 0xc5c1cd, map:statueStone, roughness: 0.9, metalness: 0.08 });
   const stoneDark = new THREE.MeshStandardMaterial({ color: 0x74677f, map:statueStone, roughness: 0.96 });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9ab4f, metalness: 0.72, roughness: 0.32, emissive: 0x6a4608, emissiveIntensity: 0.55 });
   const altar = new THREE.Group();
-  altar.position.set(ALTAR.x, -0.45, ALTAR.z);
-  altar.scale.setScalar(ALTAR_SCALE);
-  scene.add(altar);
+  altarBase.position.set(ALTAR.x, -0.45, ALTAR.z);
+  altarBase.scale.setScalar(ALTAR_SCALE);
+  scene.add(altarBase);
+  altarBase.add(altar);
   // 洼地环坡：西侧留入口，西南临池塘留缺口，其余方向土坡环抱祭坛。
   {
     const bermGeo = new THREE.TorusGeometry(37, 3.2, 10, 72, 4.68);
@@ -3282,6 +3285,9 @@ const oracleStatues = [];
     addObstacle(wx, wz, id === 'merlin' ? 8.4 : 5.1);
     oracleStatues.push({ id, name, x: wx, z: wz, marker });
   }
+  // 整组切档，避免神像、柱子和火盆分离。灯光始终留在场景中，避免重复编译着色器。
+  for(const o of [...altar.children])if(o.isLight)altarBase.add(o);
+  setAltarDetail=makeWorldLod(altar,74,260,.21);
 }
 
 // 天上漂浮的水晶碎片
@@ -3293,7 +3299,8 @@ for(let i=0;i<6;i++){
   scene.add(c); spinners.push({ obj:c, speed:0.6+rand(), baseY:c.position.y, bob:1.2, phase:rand()*6 });
 }
 
-batchScenery(scene,new Set([fountainSpire,...spinners.map(s=>s.obj)]));
+// 只收录静态地图，避免碰到任务显隐、玩家、特效及室内场景。
+const worldParts=[...scene.children];
 /* ---------- 萤火虫 ---------- */
 let fireflies, fireflyBase;
 {
@@ -3326,7 +3333,11 @@ for(const [id,kind,name,x,z,color,rot] of [
   const view=kind==='ambulance'?makeAmbulance():makeCar(kind, color?{color}:undefined);
   view.car.position.set(x,0,z);
   view.car.rotation.y=rot||0;
+  const detail=new THREE.Group();
+  detail.add(...view.car.children);
+  view.car.add(detail);
   outside.add(view.car);
+  view.setDetail=makeWorldLod(detail,26,108,.18);
   carViews.set(id,{...view,state:{id,name,x,z,rot:rot||0,driver:null}});
 }
 const parkingLabel=makeNameSprite('P · 停车场');
@@ -3403,11 +3414,11 @@ const snackPlates=[];
     spinners.push({obj:smoke,speed:0,baseY:2.3+i*.8,bob:.55,phase:i*1.7});
   }
   grill.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
-  outside.add(grill);
+  outside.add(grill); worldParts.push(grill);
   addObstacle(-76.5,0,1.35);
 
   /* ===== 大红鲤鱼后台：长桌、折椅、服装架、箱子、化妆镜、灯串 ===== */
-  const backstage=new THREE.Group(); outside.add(backstage);
+  const backstage=new THREE.Group(); outside.add(backstage); worldParts.push(backstage);
   const woodMat=std(0x8a6a45), darkWood=std(0x5d4630), clothRed=std(0x932641);
   const rug=new THREE.Mesh(new THREE.CircleGeometry(4.6,28),std(0x6d2436));
   rug.rotation.x=-Math.PI/2; rug.position.set(-77.8,.035,-1); rug.scale.set(1.3,1,1); rug.receiveShadow=true; backstage.add(rug);
@@ -3499,7 +3510,7 @@ const snackPlates=[];
 /* ===== 青岛角落：通缉令看板 + 啤酒箱 + 灯塔 + 海鸥（会场西南边青岛魔术聚会点，范围扩大） ===== */
 {
   const QX=-90, QZ=25;
-  const qd=new THREE.Group(); outside.add(qd);
+  const qd=new THREE.Group(); outside.add(qd); worldParts.push(qd);
   const qBox=(w,h,d,mat,x,y,z,parent=qd,ry=0)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.set(x,y,z); m.rotation.y=ry; m.castShadow=m.receiveShadow=true; parent.add(m); return m; };
   const qCyl=(r1,r2,h,mat,x,y,z,parent=qd)=>{ const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,12),mat); m.position.set(x,y,z); m.castShadow=true; parent.add(m); return m; };
   // 聚会广场：沙滩色圆地垫 + 海蓝外圈，把范围撑起来
@@ -3699,7 +3710,7 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
 
 /* ===== 外圈新区（半径 216）：核心区坐标不变，只向外扩 ===== */
 {
-  const outer = new THREE.Group(); outside.add(outer); trackBackdrop.outer=outer;
+  const outer = new THREE.Group(); outside.add(outer); worldParts.push(outer);
   const roadMat = std(0x5a4a6d), roadEdgeMat = std(0xd9b36a);
   function road(x1, z1, x2, z2, w = 4.2) {
     const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
@@ -3919,6 +3930,8 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
     const flowers = new THREE.Points(geo, new THREE.PointsMaterial({ size: .32, vertexColors: true, transparent: true, opacity: .95 }));
     outer.add(flowers);
   }
+  // 独立赛道保留原场景层级，几何和纹理共享。
+  trackBackdrop.outer=outer.clone();
 }
 
 /* 龙龙（大红鲤鱼后台）：棕色千鸟格西装、黑发银丝、捏着红菱 A 的牌 */
@@ -4250,7 +4263,7 @@ function makeTheater(){
   const g=new THREE.Group();
   g.position.set(-38,0,42);
   g.rotation.y=-1.91;
-  scene.add(g);
+  outside.add(g); worldParts.push(g);
   const woodMat=new THREE.MeshLambertMaterial({map:theaterWoodTex});
   const brassMat=new THREE.MeshStandardMaterial({color:0xd9ab4f,metalness:.6,roughness:.3});
   const add=(geo,mat,x,y,z,parent=g)=>{
@@ -7357,7 +7370,7 @@ function setNpcs(items){
         marker.position.y=wizard.label.position.y+0.92;
         wizard.root.add(marker);
       }
-      n={wizard,ring,hpBar,marker,pos:new THREE.Vector3(),barkind:data.hostile?'foe':'npc'};
+      n={wizard,ring,hpBar,marker,setDetail:makeWorldLod(wizard.body,22,60),pos:new THREE.Vector3(),barkind:data.hostile?'foe':'npc'};
       npcViews.set(data.id,n);
     }
     if(n.windup && !data.windup && !data.asleep) burst(n.ring.position,0xff4760,26,4,0.65);
@@ -8222,56 +8235,61 @@ function petHitFx(d){
   ring.rotation.x=-Math.PI/2; ring.position.set(d.x,(terrainHeight(d.x,d.z)||0)+.15,d.z);
   scene.add(ring); sweeps.push({arc:ring,radius:1.6,age:0});
 }
+function animateNpcBody(n,t,dt){
+  // 行进动画：按实际追赶速度摆腿/摆臂，不再匀速平移；异形身体各自走各自步态
+  const toTarget=Math.hypot(n.pos.x-n.wizard.root.position.x,n.pos.z-n.wizard.root.position.z);
+  const velApprox=Math.min(9,toTarget*10);
+  const movingNow=!!n.moving||toTarget>0.18;
+  n._stride=(n._stride||0)+velApprox*dt*2.3;
+  const ph=n._stride;
+  if(n.wizard.animParts && Object.keys(n.wizard.animParts).length){
+    const P=n.wizard.animParts;
+    if(n.modelKind==='rabbit'){
+      const hop=movingNow?Math.abs(Math.sin(ph*1.15))*.38:0;
+      n.wizard.body.position.y=hop;
+      n.wizard.body.rotation.x=movingNow?Math.sin(ph*1.15)*.18:0;
+      P.ears?.forEach((e,i)=>{ e.rotation.x=movingNow?Math.sin(ph*1.15-1-i*.4)*.35:Math.sin(t*1.7+i)*.05; });
+    } else if(n.modelKind==='dove'){
+      n._fly=((n._fly||0)+((movingNow?1:0)-(n._fly||0))*Math.min(1,dt*3));
+      const flap=Math.sin(t*(movingNow?11:6)+n.x*2);
+      if(P.wingL) P.wingL.rotation.z=.15+flap*.75*(0.35+n._fly*0.65);
+      if(P.wingR) P.wingR.rotation.z=-.15-flap*.75*(0.35+n._fly*0.65);
+      n.wizard.body.position.y=.35+n._fly*1.2+(movingNow?Math.abs(Math.sin(ph*.8))*.14:Math.sin(t*1.3+n.x)*.05);
+      n.wizard.body.rotation.x=movingNow?.14:0;
+    } else if(n.modelKind==='crate'){
+      n.wizard.body.rotation.z=movingNow?Math.sin(ph*.9)*.13:Math.sin(t*1.2+n.x)*.03;
+      n.wizard.body.position.y=movingNow?Math.abs(Math.sin(ph*.9))*.06:0;
+      if(P.lid) P.lid.rotation.x=movingNow?-.16-Math.abs(Math.sin(ph*.9))*.22:-.05;
+      P.legs?.forEach((leg,i)=>{ leg.rotation.x=movingNow?Math.sin(ph*.9+(i%2)*Math.PI+(i>=2?Math.PI:0))*.45:0; });
+    } else if(n.modelKind==='rat'){
+      n.wizard.body.position.y=movingNow?Math.abs(Math.sin(ph*1.6))*.06:Math.sin(t*2+n.x)*.02;
+      P.tailSegs?.forEach((seg,i)=>{ seg.rotation.y=Math.sin(t*6-i*.9+n.x)*(movingNow?.35:.12); });
+      P.legs?.forEach((leg,i)=>{ leg.rotation.x=movingNow?Math.sin(ph*1.6+((i===0||i===3)?0:Math.PI))*.45:0; });
+    } else {
+      n.wizard.body.position.y=movingNow?.05+Math.abs(Math.sin(ph))*.07:.045*Math.sin(t*3+n.x);
+    }
+  } else {
+    const strideAmp=Math.min(.38,Math.max(.1,velApprox*.075));
+    const stride=movingNow?Math.sin(ph):0;
+    n.wizard.body.position.y=movingNow?.05+Math.abs(Math.sin(ph))*.07:.045*Math.sin(t*3+n.x);
+    n.wizard.body.rotation.x=movingNow?Math.min(.16,velApprox*.02):0;
+    if(n.wizard.boots?.[0]) n.wizard.boots[0].position.z=.14+stride*strideAmp;
+    if(n.wizard.boots?.[1]) n.wizard.boots[1].position.z=.14-stride*strideAmp;
+    if(n.wizard.offArm) n.wizard.offArm.rotation.x=stride*strideAmp*1.5;
+  }
+}
 function updateNpcs(t,dt){
   const p=player.root.position;
   nearbyFan=null; nearbyFanDist=Infinity;
   for(const n of npcViews.values()){
     if(!n.wizard.root.visible) continue;
     const d=Math.hypot(p.x-n.x,p.z-n.z);
-    if(n.wizard.body) n.wizard.body.visible=d<=60; // 60m 外停画模型本体，数据与根可见性不变
+    const detailed=n.setDetail(d);
     n.wizard.root.position.lerp(n.pos,Math.min(1,dt*10));
     const yaw=n.hostile||n.windup||n.moving?n.angle:d<10?Math.atan2(p.x-n.x,p.z-n.z):0;
     n.wizard.root.rotation.y=angleLerp(n.wizard.root.rotation.y,yaw,Math.min(1,dt*8));
-    // 行进动画：按实际追赶速度摆腿/摆臂，不再匀速平移；异形身体各自走各自步态
-    const toTarget=Math.hypot(n.pos.x-n.wizard.root.position.x,n.pos.z-n.wizard.root.position.z);
-    const velApprox=Math.min(9,toTarget*10);
-    const movingNow=!!n.moving||toTarget>0.18;
-    n._stride=(n._stride||0)+velApprox*dt*2.3;
-    const ph=n._stride;
-    if(n.wizard.animParts && Object.keys(n.wizard.animParts).length){
-      const P=n.wizard.animParts;
-      if(n.modelKind==='rabbit'){
-        const hop=movingNow?Math.abs(Math.sin(ph*1.15))*.38:0;
-        n.wizard.body.position.y=hop;
-        n.wizard.body.rotation.x=movingNow?Math.sin(ph*1.15)*.18:0;
-        P.ears?.forEach((e,i)=>{ e.rotation.x=movingNow?Math.sin(ph*1.15-1-i*.4)*.35:Math.sin(t*1.7+i)*.05; });
-      } else if(n.modelKind==='dove'){
-        n._fly=((n._fly||0)+((movingNow?1:0)-(n._fly||0))*Math.min(1,dt*3));
-        const flap=Math.sin(t*(movingNow?11:6)+n.x*2);
-        if(P.wingL) P.wingL.rotation.z=.15+flap*.75*(0.35+n._fly*0.65);
-        if(P.wingR) P.wingR.rotation.z=-.15-flap*.75*(0.35+n._fly*0.65);
-        n.wizard.body.position.y=.35+n._fly*1.2+(movingNow?Math.abs(Math.sin(ph*.8))*.14:Math.sin(t*1.3+n.x)*.05);
-        n.wizard.body.rotation.x=movingNow?.14:0;
-      } else if(n.modelKind==='crate'){
-        n.wizard.body.rotation.z=movingNow?Math.sin(ph*.9)*.13:Math.sin(t*1.2+n.x)*.03;
-        n.wizard.body.position.y=movingNow?Math.abs(Math.sin(ph*.9))*.06:0;
-        if(P.lid) P.lid.rotation.x=movingNow?-.16-Math.abs(Math.sin(ph*.9))*.22:-.05;
-        P.legs?.forEach((leg,i)=>{ leg.rotation.x=movingNow?Math.sin(ph*.9+(i%2)*Math.PI+(i>=2?Math.PI:0))*.45:0; });
-      } else if(n.modelKind==='rat'){
-        n.wizard.body.position.y=movingNow?Math.abs(Math.sin(ph*1.6))*.06:Math.sin(t*2+n.x)*.02;
-        P.tailSegs?.forEach((seg,i)=>{ seg.rotation.y=Math.sin(t*6-i*.9+n.x)*(movingNow?.35:.12); });
-        P.legs?.forEach((leg,i)=>{ leg.rotation.x=movingNow?Math.sin(ph*1.6+((i===0||i===3)?0:Math.PI))*.45:0; });
-      } else {
-        n.wizard.body.position.y=movingNow?.05+Math.abs(Math.sin(ph))*.07:.045*Math.sin(t*3+n.x);
-      }
-    } else {
-      const strideAmp=Math.min(.38,Math.max(.1,velApprox*.075));
-      const stride=movingNow?Math.sin(ph):0;
-      n.wizard.body.position.y=movingNow?.05+Math.abs(Math.sin(ph))*.07:.045*Math.sin(t*3+n.x);
-      n.wizard.body.rotation.x=movingNow?Math.min(.16,velApprox*.02):0;
-      if(n.wizard.boots?.[0]) n.wizard.boots[0].position.z=.14+stride*strideAmp;
-      if(n.wizard.boots?.[1]) n.wizard.boots[1].position.z=.14-stride*strideAmp;
-      if(n.wizard.offArm) n.wizard.offArm.rotation.x=stride*strideAmp*1.5;
+    if(detailed){
+      animateNpcBody(n,t,dt);
     }
     n.ring.position.set(n.windup?n.tx:n.x,(n.windup?terrainHeight(n.tx,n.tz):terrainHeight(n.x,n.z))+.12,n.windup?n.tz:n.z);
     n.ring.rotation.z=n.hostile?n.angle:0;
@@ -9171,6 +9189,7 @@ function animate(now){
     updateTargetFrame();
     updateMinimap(performance.now());
     updateActionCooldowns();
+    updateCulling();
     updateWorld(dt, t);
   if(window.__airportTick && !inHall) window.__airportTick(Math.min(dt, .05));
     autoClosePanels();
@@ -9218,36 +9237,30 @@ qualitySelect.addEventListener('change',()=>{
 fireflies.geometry.setDrawRange(0,Math.round(420*quality.particles));
 camera.position.set(0, 6, 26);
 applyViewport();
-/* ---------- 远景分块剔除：顶层分块按距离显隐（纯视觉，碰撞/交互走数据坐标不受影响） ---------- */
-const cullChunks=[];
+/* ---------- 主世界分块与距离分级，只控制绘制 ---------- */
+const cullChunks=buildWorldChunks(outside,worldParts,new Set([
+  altarBase,fountainSpire,jets,ripples,...spinners.map(s=>s.obj),...snackPlates,...oracleStatues.map(s=>s.marker)
+]));
+worldParts.length=0;
+const locals=[birthday,dragon,marshal].map(actor=>({
+  pos:(actor.host||actor.root).position,setDetail:makeWorldLod(actor.body,26,85)
+}));
+let lastChunkX=Infinity,lastChunkZ=Infinity;
 function updateCulling(){
   if(inHall||track.active)return;
-  const px=player.root.position.x, pz=player.root.position.z;
-  for(const c of cullChunks){
-    const d=Math.hypot(px-c.x,pz-c.z)-c.rad;
-    const show=c.vis? d<c.far+15 : d<c.far;
-    if(show!==c.vis){ c.vis=show; c.obj.visible=show; }
+  const {x,z}=player.root.position;
+  // 车和胖虎自己会动，即使玩家停下也要切换。
+  for(const v of carViews.values()){
+    const pos=v.car.position;
+    v.setDetail(Math.hypot(x-pos.x,z-pos.z));
   }
+  for(const a of locals)a.setDetail(Math.hypot(x-a.pos.x,z-a.pos.z));
+  if((x-lastChunkX)**2+(z-lastChunkZ)**2<4)return;
+  lastChunkX=x; lastChunkZ=z;
+  setAltarDetail(Math.hypot(x-ALTAR.x,z-ALTAR.z));
+  refreshWorldChunks(cullChunks,x,z);
 }
-setTimeout(()=>{
-  const carRoots=new Set([...carViews.values()].map(v=>v.car).filter(Boolean));
-  const roots=[];
-  for(const c of scene.children){
-    if(c.isLight||c===moonLight||c===moonLight.target||c===player.root||c===hall.room||c===theater.room) continue;
-    if(c.isGroup&&c.children.length>20) roots.push(...c.children); else roots.push(c);
-  }
-  const _box=new THREE.Box3(), _sph=new THREE.Sphere();
-  for(const r of roots){
-    if(!r.isObject3D||r.isSprite||r.isLight||r.userData.raceDynamic||carRoots.has(r)) continue;
-    _box.setFromObject(r);
-    if(_box.isEmpty()) continue;
-    _box.getBoundingSphere(_sph);
-    if(_sph.radius>45) continue;
-    cullChunks.push({obj:r,x:_sph.center.x,z:_sph.center.z,rad:_sph.radius,far:_sph.radius>=6?260:150,vis:true});
-  }
-  updateCulling();
-  setInterval(updateCulling,300);
-},0);
+updateCulling();
 
 requestAnimationFrame(animate);
 

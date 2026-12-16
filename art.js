@@ -1196,8 +1196,9 @@ function castle(scene){
     }
     c.strokeStyle='#fff1bd';c.lineWidth=16;c.strokeRect(0,0,128,256);
   });
+  const panes=[];
   function windowAt(x,y,z,a=0){
-    panel(hill,lit,1.13,2.25,x,y,z-68).rotation.y=a;
+    panes.push(new T.Matrix4().makeRotationY(a).setPosition(x,y,z-68));
     box(x,y+1.21,z,1.38,.16,.28,cream).rotation.y=a;
     box(x,y-1.2,z,1.38,.16,.28,cream).rotation.y=a;
   }
@@ -1245,6 +1246,10 @@ function castle(scene){
     mesh(new T.SphereGeometry(.21,10,8),0xffbf52,x,h+r*1.8+.44,z);
     box(x+.61,h+r*1.8+.55,z,.96,.45,.055,0x952949).rotation.z=-.12;
   }
+  // 彩窗是远处辨认城堡的标志。共享一个实例批次，和小装饰分开。
+  const windows=new T.InstancedMesh(new T.PlaneGeometry(1.13,2.25),basic(lit),panes.length);
+  panes.forEach((matrix,i)=>windows.setMatrixAt(i,matrix));
+  hill.add(windows);
   const sign=paint(768,192,c=>{
     c.fillStyle='#351932';c.fillRect(0,0,768,192);
     c.strokeStyle=gold;c.lineWidth=8;c.strokeRect(8,8,752,176);
@@ -1458,4 +1463,168 @@ export function maleAdorn(robe, gold){
   const belt=new T.Mesh(new T.TorusGeometry(.40,.055,8,20),trim);
   belt.rotation.x=Math.PI/2; belt.position.y=.94; belt.castShadow=true; group.add(belt);
   return group;
+}
+
+// 主世界专用。按零件大小从大到小写入索引，切档只改 drawRange，不重建几何。
+function bakeParts(parts,material){
+  let vertices=0,indices=0;
+  for(const {geo} of parts){
+    vertices+=geo.attributes.position.count;
+    indices+=geo.index?.count??geo.attributes.position.count;
+  }
+  const positions=new Float32Array(vertices*3), normals=new Float32Array(vertices*3);
+  const colors=new Float32Array(vertices*3);
+  const index=vertices>65535?new Uint32Array(indices):new Uint16Array(indices);
+  const normalMatrix=new T.Matrix3(),v=new T.Vector3();
+  let base=0,k=0;
+  for(const part of parts){
+    const {geo,matrix,color}=part;
+    const {position,normal}=geo.attributes;
+    normalMatrix.getNormalMatrix(matrix);
+    for(let i=0;i<position.count;i++){
+      const offset=3*(base+i);
+      v.fromBufferAttribute(position,i).applyMatrix4(matrix).toArray(positions,offset);
+      v.fromBufferAttribute(normal,i).applyNormalMatrix(normalMatrix).toArray(normals,offset);
+      color.toArray(colors,offset);
+    }
+    const reverse=matrix.determinant()<0;
+    const count=geo.index?.count??position.count;
+    for(let i=0;i<count;i+=3){
+      const a=geo.index?geo.index.getX(i):i;
+      const b=geo.index?geo.index.getX(i+1):i+1;
+      const c=geo.index?geo.index.getX(i+2):i+2;
+      index[k++]=base+a; index[k++]=base+(reverse?c:b); index[k++]=base+(reverse?b:c);
+    }
+    base+=position.count;
+    part.end=k;
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.BufferAttribute(positions,3));
+  geometry.setAttribute('normal',new T.BufferAttribute(normals,3));
+  geometry.setAttribute('color',new T.BufferAttribute(colors,3));
+  geometry.setIndex(new T.BufferAttribute(index,1));
+  geometry.computeBoundingSphere();
+  return new T.Mesh(geometry,material);
+}
+
+function plainMesh(o){
+  return o.isMesh&&!o.isSkinnedMesh&&!o.isInstancedMesh&&!o.morphTargetInfluences&&
+    o.material?.color&&o.geometry.attributes.normal&&o.geometry.drawRange.count===Infinity;
+}
+
+const ranges=[42,68,105,165,245,Infinity];
+function tierFor(r){return r<.55?0:r<1.6?1:r<4?2:r<9?3:r<20?4:5;}
+
+// 只接收室外静态根。贴图、透明、发光等特殊材质单独保留；动态子树完全跳过。
+export function buildWorldChunks(parent,roots,animated){
+  const chunks=[],groups=new Map(),materials=new Map();
+  parent.updateWorldMatrix(true,false);
+  const inverse=parent.matrixWorld.clone().invert();
+  const sphere=new T.Sphere();
+  function visit(o){
+    if(!o.visible||animated.has(o))return;
+    for(const child of o.children)visit(child);
+    if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||o.children.length)return;
+    const geo=o.geometry,m=o.material;
+    if(!geo.boundingSphere)geo.computeBoundingSphere();
+    sphere.copy(geo.boundingSphere).applyMatrix4(o.matrixWorld);
+    const {x,y,z}=sphere.center,rad=sphere.radius;
+    if(rad>=20||y>45||y< -12||m.fog===false)return; // 天空、浮岛和连贯的大地面
+    const tier=tierFor(rad);
+    if(!plainMesh(o)||!(m.isMeshLambertMaterial||m.isMeshBasicMaterial||m.isMeshStandardMaterial)||
+       m.map||m.transparent||m.vertexColors||m.alphaMap||m.normalMap||m.aoMap||m.lightMap||
+       m.emissive?.getHex()||m.wireframe||m.polygonOffset||!m.depthWrite||!m.depthTest||o.renderOrder){
+      chunks.push({obj:o,x,z,rad,tier,level:0});
+      return;
+    }
+    const style=[m.type,m.side,m.toneMapped,m.flatShading,m.roughness,m.metalness].join('/');
+    const key=[Math.floor(x/32),Math.floor(z/32),style].join(':');
+    if(!materials.has(style)){
+      const mat=m.clone();
+      mat.color.set(0xffffff); mat.vertexColors=true;
+      materials.set(style,mat);
+    }
+    if(!groups.has(key))groups.set(key,{material:materials.get(style),parts:[]});
+    groups.get(key).parts.push({obj:o,geo,matrix:inverse.clone().multiply(o.matrixWorld),color:m.color,tier});
+  }
+  for(const root of roots){
+    root.updateWorldMatrix(true,true);
+    visit(root);
+  }
+  for(const {parts,material} of groups.values()){
+    parts.sort((a,b)=>b.tier-a.tier);
+    const obj=bakeParts(parts,material);
+    const counts=ranges.map((_,level)=>{
+      let count=0;
+      for(const p of parts)if(p.tier>=level)count=p.end;
+      return count;
+    });
+    for(const {obj:source} of parts){
+      obj.castShadow ||= source.castShadow;
+      obj.receiveShadow ||= source.receiveShadow;
+      source.removeFromParent();
+    }
+    obj.matrixAutoUpdate=false;
+    parent.add(obj);
+    sphere.copy(obj.geometry.boundingSphere).applyMatrix4(parent.matrixWorld);
+    chunks.push({obj,x:sphere.center.x,z:sphere.center.z,rad:sphere.radius,counts,level:0});
+  }
+  return chunks;
+}
+
+export function refreshWorldChunks(chunks,x,z){
+  for(const c of chunks){
+    const d=Math.hypot(x-c.x,z-c.z)-c.rad;
+    let level=c.level;
+    while(d>ranges[level]+4)level++;
+    while(level>0&&d<ranges[level-1]-4)level--;
+    if(level===c.level)continue;
+    c.level=level;
+    if(c.counts){
+      const count=c.counts[level];
+      c.obj.visible=count>0;
+      c.obj.geometry.setDrawRange(0,count);
+    }else c.obj.visible=level<=c.tier;
+  }
+}
+
+// 中景用单网格保留原模型的轮廓和配色。只替换 body，头标、碰撞、驾驶和网络根节点不变。
+const proxyMaterial=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+const simpleBall=new T.SphereGeometry(1,8,5);
+export function makeWorldLod(body,near,far,minRadius=.085){
+  body.updateWorldMatrix(true,true);
+  const inverse=body.matrixWorld.clone().invert(),parts=[];
+  body.traverseVisible(o=>{
+    if(!plainMesh(o)||o.material.opacity<.5)return;
+    let geo=o.geometry;
+    const matrix=inverse.clone().multiply(o.matrixWorld);
+    if(!geo.boundingSphere)geo.computeBoundingSphere();
+    if(geo.boundingSphere.radius*matrix.getMaxScaleOnAxis()<minRadius)return;
+    const p=geo.parameters;
+    if(geo.type==='SphereGeometry'&&p.phiLength===Math.PI*2&&p.thetaLength===Math.PI&&p.widthSegments>8){
+      matrix.scale(new T.Vector3().setScalar(p.radius));
+      geo=simpleBall;
+    }
+    if((geo.type==='CylinderGeometry'||geo.type==='ConeGeometry')&&p.radialSegments>10&&p.thetaLength===Math.PI*2){
+      geo=new T.CylinderGeometry(p.radiusTop??0,p.radiusBottom??p.radius,p.height,10,1,p.openEnded,p.thetaStart);
+    }
+    parts.push({geo,matrix,color:o.material.color});
+  });
+  const low=parts.length?bakeParts(parts,proxyMaterial):null;
+  if(low){
+    low.matrix.copy(body.matrix);low.matrixAutoUpdate=false;
+    low.visible=false;
+    body.parent.add(low);
+  }
+  let level=0;
+  return distance=>{
+    const detailed=!low||distance<=near+(level===0?2:-2);
+    const next=distance>far?2:detailed?0:1;
+    if(level!==next){
+      body.visible=next===0;
+      if(low)low.visible=next===1;
+      level=next;
+    }
+    return level===0;
+  };
 }
