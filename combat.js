@@ -120,6 +120,10 @@
     }
     return hit;
   }
+  const insideWall=(q,x,z,u,v,c,s,r)=>{
+    const a=(q.x-x)*c-(q.z-z)*s,b=(q.x-x)*s+(q.z-z)*c;
+    return Math.abs(a)<u+r && Math.abs(b)<v+r;
+  };
   function pushWalls(p,r){
     for(const {x,z,u,v,c,s} of buildings){
       const a=(p.x-x)*c-(p.z-z)*s,b=(p.x-x)*s+(p.z-z)*c;
@@ -127,6 +131,24 @@
       if(dx<=0||dz<=0)continue;
       if(dx<dz){const k=a<0?-dx:dx;p.x+=k*c;p.z-=k*s;}
       else {const k=b<0?-dz:dz;p.x+=k*s;p.z+=k*c;}
+    }
+    // 重叠/相邻矩形（如航站楼+指廊）可能导致来回推；从所有重叠矩形里选最近的有效出口
+    for(let pass=0;pass<4;pass++){
+      const over=buildings.filter(b=>insideWall(p,b.x,b.z,b.u,b.v,b.c,b.s,r));
+      if(!over.length)break;
+      let best=null;
+      for(const b of over){
+        const a=(p.x-b.x)*b.c-(p.z-b.z)*b.s, bb=(p.x-b.x)*b.s+(p.z-b.z)*b.c;
+        const cands=[[b.u+r,bb],[-b.u-r,bb],[a,b.v+r],[a,-b.v-r]];
+        for(const [na,nb] of cands){
+          const wx=b.x+na*b.c+nb*b.s, wz=b.z-na*b.s+nb*b.c;
+          if(buildings.some(o=>insideWall({x:wx,z:wz},o.x,o.z,o.u,o.v,o.c,o.s,r)))continue;
+          const d=(wx-p.x)**2+(wz-p.z)**2;
+          if(!best||d<best.d)best={x:wx,z:wz,d};
+        }
+      }
+      if(!best)break;
+      p.x=best.x;p.z=best.z;
     }
     return p;
   }
