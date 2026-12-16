@@ -1,0 +1,124 @@
+/* World shortcuts and the South Ring circuit */
+body #hud.panel>.hudShortcut:not([hidden]),body #zoomControls .hudShortcut{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  padding:2px;min-width:50px;width:50px;height:54px;position:relative;line-height:1;touch-action:manipulation;
+}
+body #zoomControls .hudShortcut{gap:0;font-size:22px;border-radius:12px;width:42px;min-width:42px;height:46px}
+.hudShortcut span{display:block;white-space:nowrap;color:#fff2ce;font:650 12px/1.22 system-ui}
+body #hud #btnChat.unread:after{right:2px;top:0}
+body #hud #btnRace{color:#ffe594;border-color:#d4aa60}
+body #minimap{top:calc(var(--top) + 61px)}
+body #hud #ptt{top:62px}
+body #questTracker.panel,body #questMini{top:calc(var(--top) + 201px)}
+@media(max-width:600px){
+ body #hud.panel,body.inHall #hud.panel{display:grid;grid-template-columns:repeat(3,clamp(40px,12vw,48px));gap:4px}
+ body #hud.panel>.hudShortcut:not([hidden]){min-width:0;width:100%;height:46px;gap:2px}
+ body #hud.panel>.hudShortcut svg{width:18px;height:18px}
+ .hudShortcut span{font-size:11px}
+ body #hud #ptt{top:100px}
+ body #minimap{width:84px;height:84px;top:calc(var(--top) + 103px)}
+ body #questTracker.panel,body #questMini{top:calc(var(--top) + 196px)}
+}
+@media(max-height:540px) and (min-width:540px){
+ body #hud.panel,body.inHall #hud.panel{display:flex;gap:4px}
+ body #hud.panel>.hudShortcut:not([hidden]){min-width:0;width:43px;height:43px;gap:2px}
+ body #hud.panel>.hudShortcut svg{width:17px;height:17px}
+ .hudShortcut span{font-size:11px}
+ body #minimap{width:78px;height:78px;top:calc(var(--top) + 50px)}
+ body #questTracker.panel,body #questMini{top:calc(var(--top) + 51px);right:calc(var(--right) + 84px);width:min(31vw,194px)}
+ body #hud #ptt{top:50px}
+}
+#raceNear,#raceGuide,#raceButtons button{
+  color:#ffecbe;background:#132339ed;border:1px solid #cbac70;border-radius:11px;
+  padding:10px 15px;min-height:42px;font:bold 14px system-ui;cursor:pointer;touch-action:manipulation}
+#raceNear,#raceGuide{position:fixed;left:50%;transform:translateX(-50%);z-index:11;white-space:nowrap}
+#raceNear{bottom:calc(var(--low) + 101px);background:#ffd482;color:#34231d;box-shadow:0 3px 12px #121020ab}
+#raceGuide{bottom:calc(var(--low) + 155px);font-size:13px}
+@media(pointer:coarse){#raceNear,#raceGuide{bottom:calc(var(--low) + 73px)}}
+@media(pointer:coarse) and (max-width:540px){
+  #raceNear,#raceGuide{bottom:calc(var(--low) + 125px);left:44%;padding:8px 12px}
+}
+body dialog:is(#raceBox,#raceFinish)[open]{
+  margin:auto;padding:0;display:flex;flex-direction:column;
+  width:min(615px,94vw);max-height:91dvh;overflow:hidden;color:#fef2da;touch-action:pan-y}
+body #raceFinish[open]{width:min(380px,90vw)}
+#raceBox .dreamBody,#raceFinish .dreamBody{padding:16px;overflow-y:auto;min-height:0;touch-action:pan-y;overscroll-behavior:contain}
+#raceBox header,#raceFinish header{flex-shrink:0}
+#raceBox header small{display:block;margin-left:30px}
+#raceBox button,#raceFinish button{touch-action:manipulation;font-size:14px}
+#raceBox [hidden],[id^=race][hidden],#raceGuide[hidden],#raceNear[hidden]{display:none!important}
+#raceBox [aria-pressed=true],#raceSlots .ready{border-color:#ffce78;color:#ffe3a4;background:#264353;box-shadow:inset 0 0 0 1px #e9bd71}
+#raceBox #raceCars button:disabled{opacity:.85}
+.raceTabs,#raceCars,#raceSlots,#raceActions,.raceHeading,.raceStrip{display:flex;gap:7px}
+.raceTabs button,#raceCars button,#raceSlots div,#raceActions button{flex:1;min-width:0}
+.raceHeading,.raceStrip{justify-content:space-between;align-items:center}
+.raceHeading{margin:18px 0 9px}
+#raceWallet{color:#ffd583;font-size:14px}
+#raceCars button{padding:7px 2px}
+#raceCars svg{display:block;width:100%;max-width:115px;margin:0 auto 5px}
+#raceSlots{margin-top:15px}
+#raceSlots div{border:1px dashed #667b93;border-radius:9px;padding:9px 6px;background:#0c192c;text-align:center;font-size:13px;overflow-wrap:anywhere}
+#raceNote,#raceBox summary{color:#ffd88f;font-size:14px}
+#raceBox summary{cursor:pointer}
+#raceActions .raceMain{background:linear-gradient(#ffe3a4,#e2a642);color:#382108;border-color:#f2ce81;font-weight:800}
+.raceRules,#raceSummary{font:14px/1.7 system-ui;color:#c3d6e9}
+#raceScores{margin-top:16px;color:#c1dcf1}
+#raceScores div{display:grid;grid-template-columns:32px 1fr auto;gap:7px;padding:12px;border-bottom:1px solid #344962;font-variant-numeric:tabular-nums}
+#raceScores div:first-child{color:#ffd682}
+#raceSummary{white-space:pre-line;margin-top:0}
+body.racing :is(#hud,#combatHud,#questTracker,#questMini,#zoomControls,#minimap,#targetFrame,#rideBtn,#interactPrompt,#actionBar,#chatFeed,#npcTalkBtn,#specialBtns,#classBtns,#btnPotion,#locationAction,#inviteBtn,#door){display:none!important}
+#raceHud,#raceArrow,#raceCount,#raceButtons{position:fixed;z-index:12;color:#fff5db;pointer-events:none;font-variant-numeric:tabular-nums}
+#raceHud{top:var(--top);left:var(--left);width:min(310px,calc(100vw - 30px));border:1px solid #e5b77290;border-radius:13px;padding:10px 13px;background:linear-gradient(125deg,#152940f7,#0b172ddc);box-shadow:0 4px 15px #0005}
+.raceStrip{font-size:13px}
+.raceStrip strong{font-size:18px}
+#racePlace,#raceSpeed{color:#ffe196}
+#racePips{display:flex;gap:4px;margin:8px 0}
+#racePips i{height:5px;flex:1;background:#54687b;border-radius:2px}
+#racePips .lit{background:#7cead0}
+#racePips .next{background:#ffc652;box-shadow:0 0 7px #ffdb86}
+#raceArrow,#raceCount{left:50%;transform:translateX(-50%);text-align:center;text-shadow:0 2px 4px #000,0 0 8px #382244}
+#raceArrow{top:var(--top);color:#ffe694}
+#raceArrow span{display:block;font:900 36px/1.25 system-ui}
+#raceCount{top:34%;font:bold clamp(36px,6vw,72px) system-ui;color:#ffda74;white-space:nowrap}
+#raceButtons:not([hidden]){right:var(--right);top:var(--top);display:flex;gap:7px}
+#raceButtons button{pointer-events:auto;padding:7px 10px;font-size:13px}
+#raceButtons button:disabled{opacity:.6}
+body.racing #brake{bottom:calc(var(--low) + 32px);z-index:13}
+@media(max-width:760px){
+ #raceArrow{top:calc(var(--top) + 92px)}
+ #raceHud{width:min(270px,60vw);padding:8px}
+ .raceStrip{font-size:11px}
+ #raceButtons{flex-direction:column;gap:4px}
+ #raceButtons button{min-height:36px}
+}
+@media(max-width:530px){
+ #raceBox .dreamBody{padding:11px}
+ #raceBox .raceTabs,#raceCars{gap:4px}
+ #raceBox .raceTabs button,#raceCars button{font-size:12px;padding:6px 1px}
+ #raceBox header small{margin:0;font-size:11px}
+ #raceSlots div{font-size:12px}
+ .raceRules{font-size:13px}
+}
+@media(max-height:500px){
+ #raceArrow{top:var(--top);left:58%}
+ #raceHud{width:min(264px,45vw)}
+ #raceArrow span{font-size:27px}
+}
+@media(max-height:460px){
+  body #raceBox[open]{max-height:96dvh}
+  #raceBox .dreamBody{padding:7px 12px}
+  body #raceBox header{padding:5px 12px;min-height:40px}
+  #raceBox header div{display:flex;gap:12px;align-items:center}
+  #raceBox header small{margin-left:0}
+  #raceBox .raceTabs button,#raceBox #raceActions button{min-height:34px;padding:4px 7px}
+  .raceHeading,#raceSlots{margin:6px 0}
+  #raceCars svg{width:86px;margin:0 auto}
+  #raceCars button{padding:2px}
+  #raceSlots div{padding:6px}
+  #raceNote{margin:6px 0;font-size:12px}
+  #raceBox .raceRules{font-size:12px;line-height:1.4;margin:6px 0}
+}
+@media(max-width:370px){
+  #raceBox header small{font-size:10px}
+  #raceHud{width:66vw}
+}

@@ -611,13 +611,14 @@
 <style>
 body #actionBar button.foretold,body #classBtns button.foretold{outline:2px solid #c0f4ff;box-shadow:0 0 14px #9873fb;background:#534193}
 </style>
+<link rel="stylesheet" href="/circuit.css?v=13">
 </head>
 <body>
 <div id="app"></div>
 <svg id="aim" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2v5m0 12v5M2 13h5m12 0h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="13" cy="13" r="1.8" fill="currentColor"/></svg>
 <div id="zoomControls" aria-label="视角缩放">
-  <button id="zoomIn" type="button" aria-label="拉近镜头" title="拉近镜头">+</button>
-  <button id="zoomOut" type="button" aria-label="拉远镜头" title="拉远镜头">-</button>
+  <button class="hudShortcut" id="zoomIn" type="button" aria-label="拉近镜头" title="拉近镜头">+<span>拉近</span></button>
+  <button class="hudShortcut" id="zoomOut" type="button" aria-label="拉远镜头" title="拉远镜头">-<span>拉远</span></button>
 </div>
 <div id="hallTitle">✦ 魔术城堡 · 和平区</div>
 <button hidden id="locationAction">培根魔术 · 购物</button>
@@ -638,6 +639,34 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <button id="questMini" type="button" hidden>🎯 任务</button>
 <div id="loading">✨ 正在开启魔术世界…</div>
 
+<button id="raceNear" type="button" hidden>🏁 环岛赛 · E</button>
+<button id="raceGuide" type="button" hidden title="停止导航"></button>
+<dialog id="raceBox" aria-labelledby="raceTitle">
+  <header><div><b id="raceTitle">环岛大奖赛</b><small>南环发车区　·　3 圈　·　每圈 12 道光门</small></div><button id="closeRace" aria-label="关闭赛车">✕</button></header>
+  <div class="dreamBody">
+    <div class="raceTabs"><button data-rpage="garage">发车区</button><button data-rpage="lap">最快单圈</button><button data-rpage="total">三圈纪录</button><button data-rpage="wins">胜场榜</button></div>
+    <section id="raceGarage">
+      <div class="raceHeading"><strong>选择座驾</strong><span id="raceWallet"></span></div>
+      <div id="raceCars"></div>
+      <div id="raceSlots"></div>
+      <p id="raceNote" role="status"></p>
+      <div id="raceActions"></div>
+      <p class="raceRules">赛车性能相同，可选同款。双人都准备好后各扣 1,000 金币，胜者拿走 2,000。练习免费，成绩也能上榜。</p>
+      <details><summary>驾驶和比赛规则</summary><p class="raceRules">上推摇杆或按 W 加速，左右转向，下拉倒车，空格刹车。顺序穿过金色光门，蓝色是下一道。复位回上一道门，原地罚停 3 秒。5 分钟到时看进度，平局退费。开赛后退出判负，断线可在 20 秒内重连。服务器中断时退还报名费。</p></details>
+    </section>
+    <section id="raceScores" hidden></section>
+  </div>
+</dialog>
+<div id="raceHud" hidden>
+  <div class="raceStrip"><b id="racePlace"></b><strong id="raceClock"></strong><b id="raceLap"></b></div>
+  <div id="racePips"></div>
+  <div class="raceStrip"><span id="raceGate"></span><span id="raceGap"></span><span id="raceSpeed"></span></div>
+</div>
+<div id="raceArrow" hidden><span>↑</span><b></b></div>
+<div id="raceCount" hidden></div>
+<div id="raceButtons" hidden><button id="raceReset">复位 +3 秒</button><button id="raceQuit">退出</button></div>
+<dialog id="raceFinish"><header><b id="raceStatus"></b></header><div class="dreamBody"><p id="raceSummary"></p><div class="raceTabs"><button id="raceReturn">回到起点</button><button id="raceAgain">查看榜单</button></div></div></dialog>
+
 <div id="hud" class="panel">
   <h1><span class="spark">✦</span> 魔术世界</h1>
   <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 走动 · <kbd>空格</kbd> 跳 · <kbd>Shift</kbd> 奔跑</p>
@@ -645,11 +674,12 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <p>手机：左摇杆走，右手按住普攻键连发、拖动转视角。</p>
   <span id="badge">✦ 多人对战版 · 自由混战</span>
   <p class="keys">1–4 职业技能 · Q 第一技能 · X 特殊技能 · 回车 聊天</p>
-  <button id="btnChat" aria-label="聊天" title="聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h14q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 2-3Z"/><path d="M7 10h11M7 14h7"/></svg></button>
-  <button id="menuButton" aria-label="角色与装备" title="角色与装备"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-  <button id="btnQuestLog" aria-label="任务日志" title="任务日志"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h13a1 1 0 0 1 1 1v17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 17h15M8 7h7M8 11h4M15 3v6l2-1 2 1"/></svg></button>
-  <button id="btnBoards" aria-label="排行榜" title="金币榜 · 在线时间榜"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2v2a5 5 0 0 0 5 5M18 5h4v2a5 5 0 0 1-5 5M12 14v6M7 21h10"/></svg></button>
-  <button id="btnPets" aria-label="牌灵馆" title="牌灵馆"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h10a1 1 0 0 1 1 1v16H10ZM7 5 2 7l5 14M15.5 8l3 3.5-3 3.5-3-3.5Z"/></svg></button>
+  <button class="hudShortcut" id="btnChat" aria-label="聊天" title="聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h14q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 2-3Z"/><path d="M7 10h11M7 14h7"/></svg><span>聊天</span></button>
+  <button class="hudShortcut" id="menuButton" aria-label="设置" title="角色与设置"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>设置</span></button>
+  <button class="hudShortcut" id="btnQuestLog" aria-label="任务日志" title="任务日志"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h13a1 1 0 0 1 1 1v17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 17h15M8 7h7M8 11h4M15 3v6l2-1 2 1"/></svg><span>任务</span></button>
+  <button class="hudShortcut" id="btnBoards" aria-label="排行榜" title="金币榜 · 在线时间榜 · 赛车榜"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2v2a5 5 0 0 0 5 5M18 5h4v2a5 5 0 0 1-5 5M12 14v6M7 21h10"/></svg><span>排行榜</span></button>
+  <button class="hudShortcut" id="btnPets" aria-label="牌灵馆" title="牌灵馆"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h10a1 1 0 0 1 1 1v16H10ZM7 5 2 7l5 14M15.5 8l3 3.5-3 3.5-3-3.5Z"/></svg><span>牌灵馆</span></button>
+  <button class="hudShortcut" id="btnRace" aria-label="赛车" title="环岛大奖赛"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 22V3h16v12H4"/><path fill="currentColor" stroke="none" d="M4 3h5v4H4zm10 0h6v4h-6zM9 7h5v4H9zm-5 4h5v4H4zm10 0h6v4h-6z"/></svg><span>赛车</span></button>
   <button id="ptt" hidden>按住说话</button>
   <button id="askFan" hidden>闲聊</button>
   <button id="npcTalkBtn" hidden>💬 闲聊</button>
@@ -683,6 +713,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <header><div><b>排行榜</b><small>金币榜 · 在线时间榜（前 20 名）</small></div><button id="closeBoards" aria-label="关闭排行榜">✕</button></header>
   <div class="dreamBody">
     <div class="questTabs">
+      <button type="button" id="raceRanking">赛车榜</button>
       <button type="button" data-boardtab="gold">🪙 金币榜</button>
       <button type="button" data-boardtab="time">⏱ 在线时间榜</button>
     </div>
@@ -1049,6 +1080,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 
 <script type="module">
 import * as THREE from 'three';
+import {circuit} from '/circuit.js?v=13';
 import {cardView} from '/flying-card.js?v=4';
 import {fashionPanel} from '/fashion-ui.js?v=2';
 import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=11-skills';
@@ -3822,6 +3854,7 @@ wish.onclick=()=>{
 let driving=false,drivingId=null,carSpeed=0,braking=false;
 let vehicle=carViews.get('audi-tt').state;
 function carState(state){
+  if(track.active)return;
   const list=state.cars||[state.car||state];
   for(const c of list){
     const v=carViews.get(c.id||'audi-tt');
@@ -3852,6 +3885,7 @@ function nearestCar(){
   return {state:best,dist:bd};
 }
 rideBtn.onclick=()=>{
+  if(track.active)return;
   sendPosition();
   const carId=drivingId||nearestCar().state?.id;
   Multiplayer.sendEvent({type:'ride',...(carId?{carId}:{})});
@@ -4863,6 +4897,7 @@ function rankLabel(n){
 const mmap=document.getElementById('minimap'), mctx=mmap?mmap.getContext('2d'):null;
 let lastMapDraw=0;
 const LANDMARKS_MINI=[
+  {x:0,z:108,t:'赛车',c:'#ffcd61'},
   {x:0,z:-68,t:'城堡',c:'#7ab8ff'},{x:0,z:68,t:'奥莱',c:'#ffd76a'},
   {x:44,z:-34,t:'营地',c:'#7ee787'},{x:-38,z:42,t:'剧场',c:'#c9a4ff'},
   {x:125,z:-125,t:'祭坛',c:'#ffe6b0'},{x:-64,z:0,t:'庆典',c:'#ff8aa0'},
@@ -4906,7 +4941,7 @@ function updateMinimap(nowMs){
     if(r.deadSync) continue;
     dot(r.wizard.root.position.x, r.wizard.root.position.z, 4, '#ffffff');
   }
-  if(qPoint){
+  if(qPoint&&!track.active){
     const [x,y]=dot(qPoint[0],qPoint[1],7,'#492819');
     g.fillStyle='#ffcf68';g.font='bold 17px system-ui';g.textAlign='center';g.fillText('◆',x,y+5);
   }
@@ -6531,9 +6566,11 @@ document.getElementById('btnCloth')?.addEventListener('click',()=>{
 });
 
 addEventListener('keydown', e=>{
-  if(quizOpen) return;
+  if(quizOpen||track.modal) return;
+  if(track.active && !['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))return;
   if(gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||(questLog.open||document.getElementById('birthdayCurtain').open)||document.getElementById('sealedDialog').open)return;
   if(chatBox.open || e.isComposing || e.target.tagName==='INPUT') return;
+  if(e.code==='KeyE'&&!e.repeat&&!document.getElementById('raceNear').hidden&&!document.querySelector('dialog[open]')){document.getElementById('raceNear').click();return;}
   if(e.code==='KeyE'&&!e.repeat&&activeInteract?.key?.startsWith('q-')){activeInteract.action();return;}
   if(e.code==='KeyE'&&!e.repeat&&!rideBtn.hidden){rideBtn.click();return;}
   if(e.code==='KeyE'&&!e.repeat&&!wish.hidden){wish.click();return;}
@@ -6758,7 +6795,7 @@ function updatePlayer(dt, t){
   if(keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
   move.add(fwd.clone().multiplyScalar(-joyVec.y));
   move.add(right.clone().multiplyScalar(joyVec.x));
-  const blocked = quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || bagDialog.open || coinShop.open || (questLog.open||document.getElementById('birthdayCurtain').open) || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
+  const blocked = track.modal || quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || bagDialog.open || coinShop.open || (questLog.open||document.getElementById('birthdayCurtain').open) || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
   if(blocked) move.set(0, 0, 0);
   const mag = move.length();
   const running = keys['ShiftLeft'] || keys['ShiftRight'];
@@ -6767,7 +6804,10 @@ function updatePlayer(dt, t){
   const beforeX=player.root.position.x,beforeZ=player.root.position.z;
   const speed = (running ? 10.5 : 6) * Math.min(mag, 1) * myClass().speedMul * (slowed ? 0.7 : 1);
 
-  if(driving){
+  if(track.active){
+    track.tick(dt,blocked?0:move.dot(fwd),blocked?0:move.dot(right),!!(blocked||braking||keys.Space));
+    camYaw=angleLerp(camYaw,player.root.rotation.y+Math.PI,Math.min(1,dt*12));
+  }else if(driving){
     const gas=blocked?0:move.dot(fwd),steer=blocked?0:move.dot(right);
     const slow=blocked||braking||keys.Space;
     const want=slow?0:THREE.MathUtils.clamp(gas,-.5,1)*19;
@@ -6796,11 +6836,11 @@ function updatePlayer(dt, t){
     p.x=THREE.MathUtils.clamp(p.x,-8.6,8.6);
     p.z=THREE.MathUtils.clamp(p.z,-12.5,19.4);
   }else if(rr > limit){ p.x *= limit/rr; p.z *= limit/rr; }
-  for(const o of inHall ? (roomObstacles[roomId]||[]) : obstacles){
+  for(const o of track.active?[]:inHall ? (roomObstacles[roomId]||[]) : obstacles){
     const dx = p.x-o.x, dz = p.z-o.z, d = Math.hypot(dx,dz), min = o.r+(driving?2.2:.55);
     if(d > 0.0001 && d < min){ p.x = o.x + dx/d*min; p.z = o.z + dz/d*min; }
   }
-  if(!inHall)Rules.pushWalls(p,driving?2.2:.55);
+  if(!inHall&&!track.active)Rules.pushWalls(p,driving?2.2:.55);
   if(!blocked && !inHall && !driving)checkPickups();
   // 跳跃重力（落点为当前地形高度）
   const groundY = inHall ? 0 : terrainHeight(p.x, p.z);
@@ -6903,7 +6943,8 @@ function updatePlayer(dt, t){
     }
   }
   const nearCar=nearestCar();
-  rideBtn.hidden=!playing||inHall||(!driving&&(!nearCar.state||nearCar.dist>4.5));
+  track.nearby(playing&&!inHall&&!driving,camYaw);
+  rideBtn.hidden=track.active||!playing||inHall||(!driving&&(!nearCar.state||nearCar.dist>4.5));
   const rideLabel=driving?'下车 · '+Math.round(Math.abs(carSpeed)*3.6)+' km/h':'上车 · '+(nearCar.state?nearCar.state.name:'TTS');
   if(rideBtn.textContent!==rideLabel)rideBtn.textContent=rideLabel;
   const nearCastleDoor=Math.hypot(p.x,p.z+58)<4.6;
@@ -6935,7 +6976,7 @@ function updatePlayer(dt, t){
     camera.position.y=THREE.MathUtils.clamp(camera.position.y,1.4,5.85);
   }
   // 相机防穿模：相机被推到障碍圆柱之外，避免镜头钻进建筑/树冠里整屏灰掉
-  if(!inHall){
+  if(!inHall&&!track.active){
     for(const o of obstacles){
       const oh=o.h||4;
       if(camera.position.y>oh+1.2) continue;
@@ -6949,7 +6990,7 @@ function updatePlayer(dt, t){
       }
     }
   }
-  if(!inHall){
+  if(!inHall&&!track.active){
     const f=Rules.wallFraction(p.x,p.z,camera.position.x,camera.position.z,.18);
     if(f<1){
       camera.position.x=p.x+(camera.position.x-p.x)*f;
@@ -8364,6 +8405,7 @@ const Multiplayer = {
     showToast('✨ 已在出生点复活，金币留在倒下处');
   },
   _handleSession(data){
+    track.clear();
     syncServerClock(data.serverTime);
     this.myId = data.identityId || this.myId;
     this.authenticated = true;
@@ -8385,7 +8427,7 @@ const Multiplayer = {
       const accInfo=document.getElementById('accountInfo');
       if(accInfo)accInfo.textContent=data.accountBound?('账号：'+data.accountUsername):'未绑定账号（建议设置用户名密码）';
       if(!data.accountBound){
-        setTimeout(()=>{ if(sessionStatus==='alive'&&!accountReminderDismissed&&!document.querySelector('dialog[open],.overlay:not(.hidden)'))openAccountDialog(); },900);
+        setTimeout(()=>{ if(sessionStatus==='alive'&&!track.active&&!accountReminderDismissed&&!document.querySelector('dialog[open],.overlay:not(.hidden)'))openAccountDialog(); },900);
       }
       if(!localStorage.getItem('mw-orient-tip') && matchMedia('(pointer:coarse)').matches && innerHeight>innerWidth){
         localStorage.setItem('mw-orient-tip','1');
@@ -8425,7 +8467,7 @@ const Multiplayer = {
     for(const p of (data.players || [])){
       seen.add(p.id);
       this._upsertRemote(p.id, p);
-      this.remotes.get(p.id).wizard.root.visible=p.id!==data.car?.driver&&!p.muscleSuit;
+      this.remotes.get(p.id).wizard.root.visible=!track.active&&!(data.cars||[data.car]).some(c=>c?.driver===p.id)&&!p.muscleSuit;
       if(p.muscleSuit)suitedTigerRemote={id:p.id};
     }
     if(suitedTigerRemote&&!seen.has(suitedTigerRemote.id))suitedTigerRemote=null;
@@ -8438,6 +8480,15 @@ const Multiplayer = {
   _handleData(data){
     if(!data || !data.type) return;
     social?.receive(data);
+    if(data.type.startsWith('race')){track.receive(data);return;}
+    if(data.type==='carBump'){
+      if(driving&&!track.active){
+        player.root.position.set(data.x,0,data.z);
+        carSpeed=THREE.MathUtils.clamp(carSpeed*data.mul+data.boost,-10,21);
+        if(!data.quiet){sfx.play('hurt',.64);burst(player.root.position.clone().setY(1),0xffb254,15,3,.42,.16);}
+      }
+      return;
+    }
     if(data.type==='car'){carState(data);return;}
     if(data.type==='dreamState'){
       dreamOwned=!!data.owned;updateDreamPanel();
@@ -8755,7 +8806,7 @@ const Multiplayer = {
     }
   },
   tick(dt, pos, rot, moving){
-    this._lastPos = { x:pos.x, y:pos.y, z:pos.z, rot, moving: !!moving,hall:inHall,driving };
+    this._lastPos = track.active?null:{ x:pos.x, y:pos.y, z:pos.z, rot, moving: !!moving,hall:inHall,driving };
     const t = performance.now()/1000, nowMs = performance.now();
     for(const [rid, r] of this.remotes){
       r.wizard.root.position.lerp(r.targetPos, Math.min(1, dt*10));
@@ -8864,6 +8915,28 @@ const Multiplayer = {
   },
   enterWorld(){ this.connect(); },
 };
+const marshal=createWizard(0x166583,'赛车管理员',false);
+outside.add(marshal.root);marshal.root.position.set(0,terrainHeight(0,108),108);marshal.root.rotation.y=Math.PI;
+marshal.label.scale.set(4.9,1.22,1);
+let beforeRace;
+const track=circuit({
+  outside,player,marshal,label:makeNameSprite,makeCar,makeAmbulance,
+  send:m=>Multiplayer.sendRaw(m),sfx,toast:showToast,resetKeys:resetGameInput,position:sendPosition,
+  sparks:color=>burst(player.root.position.clone().setY(1),color,24,4,.55,.23),
+  toggle(on,data){
+    if(on)beforeRace={x:player.root.position.x,z:player.root.position.z,rot:player.root.rotation.y,yaw:camYaw,pitch:camPitch,dist:camDist};
+    driving=on;drivingId=null;carSpeed=0;braking=false;firing=false;
+    player.root.visible=!on;Multiplayer._lastPos=null;
+    document.body.classList.toggle('racing',on);document.body.classList.toggle('driving',on);
+    for(const v of carViews.values())v.car.visible=!on;
+    const pos=data||beforeRace;
+    player.root.position.set(pos.x,0,pos.z);grounded=true;vy=0;
+    player.root.rotation.y=on?data.rot:beforeRace.rot;
+    camYaw=on?data.rot+Math.PI:beforeRace.yaw;
+    camPitch=on ? .16 : beforeRace.pitch;camDist=on?10:beforeRace.dist;
+    camera.position.set(pos.x+Math.sin(camYaw)*camDist,5,pos.z+Math.cos(camYaw)*camDist);
+  }
+});
 let social;
 import('/club.js').then(({setup})=>{
   social=setup({net:Multiplayer,inside:()=>inHall,toast:showToast,show:m=>{
@@ -8999,7 +9072,7 @@ setTimeout(()=>{
   }
   const _box=new THREE.Box3(), _sph=new THREE.Sphere();
   for(const r of roots){
-    if(!r.isObject3D||r.isSprite||r.isLight||carRoots.has(r)) continue;
+    if(!r.isObject3D||r.isSprite||r.isLight||r.userData.raceDynamic||carRoots.has(r)) continue;
     _box.setFromObject(r);
     if(_box.isEmpty()) continue;
     _box.getBoundingSphere(_sph);
