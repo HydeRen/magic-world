@@ -3655,6 +3655,7 @@ const STATIC_FILES = {
   '/preview.png': 'preview.png',
   '/castle-v3-front.png': 'media/castle-v3-front.png',
   '/castle-v3-iso.png': 'media/castle-v3-iso.png',
+  '/castle-ai.glb': 'media/castle-ai.glb',
   '/three.module.js': 'node_modules/three/build/three.module.js',
   '/art.js': 'art.js',
   '/combat.js': 'combat.js',
@@ -3677,6 +3678,7 @@ for (const s of ['S', 'H', 'C', 'D']) {
 STATIC_FILES['/cardspirit/box.webp'] = 'media/cardspirit/box.webp';
 STATIC_FILES['/cardspirit/tuck-preview.png'] = 'media/cardspirit/tuck-preview.png';
 STATIC_FILES['/cardspirit/red-tuck.glb'] = 'media/cardspirit/red-tuck.glb';
+STATIC_FILES['/castle-ai.glb'] = 'media/castle-ai.glb';
 STATIC_FILES['/vendor/three/examples/jsm/loaders/GLTFLoader.js'] = 'vendor/three/examples/jsm/loaders/GLTFLoader.js';
 STATIC_FILES['/vendor/three/examples/jsm/utils/BufferGeometryUtils.js'] = 'vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
 for (const f of ['card-mysteries.txt', 'modern-magic.txt', 'magicians-own-book.txt', 'hoffmann-tricks-with-cards.txt', 'erdnase-artifice-ruse-and-subterfuge.txt', 'downs-art-of-magic.txt', 'robert-houdin-memoirs.txt', 'hanky-panky.txt', 'indian-conjuring.txt'])
@@ -3806,9 +3808,9 @@ const server = http.createServer((req, res) => {
       });
       return;
     }
-    const type = ext === '.apk' ? 'application/vnd.android.package-archive' : ext === '.css' ? 'text/css; charset=utf-8' : ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.js' ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8';
+    const type = ext === '.glb' ? 'model/gltf-binary' : ext === '.apk' ? 'application/vnd.android.package-archive' : ext === '.css' ? 'text/css; charset=utf-8' : ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.js' ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8';
     const cache = ['three.module.js','bacon-magic.png','walking-coin.jpg','morgan-coin.jpg'].includes(url.pathname.slice(1)) ? 'public, max-age=86400':'no-store';
-    const acceptsGzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '') && ext !== '.png' && ext !== '.apk';
+    const acceptsGzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '') && ext !== '.png' && ext !== '.apk' && ext !== '.glb';
     res.writeHead(200, {
       'Content-Type': type,
       'Cache-Control': cache,
