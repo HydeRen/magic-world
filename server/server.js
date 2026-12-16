@@ -175,6 +175,7 @@ const LANDMARKS = [
   { id: 'shop', name: '培根魔术', x: 0, z: 63, r: 12, xp: 5 },
   { id: 'party', name: '胖虎庆典', x: -64, z: 0, r: 14, xp: 5 },
   { id: 'parking', name: '停车场', x: 40, z: -66, r: 10, xp: 5 },
+  { id: 'capital-airport', name: '首都机场', x: 0, z: -150, r: 28, xp: 20 },
   { id: 'camp', name: 'MCE 营地', x: 44, z: -34, r: 11, xp: 10 },
   { id: 'market', name: '魔术菜市场', x: 128, z: 92, r: 18, xp: 15 },
   { id: 'farm', name: '南岛农场', x: -20, z: 150, r: 18, xp: 15 },
@@ -291,6 +292,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS death_records(
   cause TEXT NOT NULL DEFAULT '', x REAL NOT NULL DEFAULT 0, z REAL NOT NULL DEFAULT 0)`);
 db.exec(`CREATE TABLE IF NOT EXISTS dream_lessons(
   identity_id TEXT PRIMARY KEY,granted_at INTEGER NOT NULL)`);
+db.exec(`CREATE TABLE IF NOT EXISTS vehicle_state(
+  id TEXT PRIMARY KEY,x REAL NOT NULL,z REAL NOT NULL,rot REAL NOT NULL,updated_at INTEGER NOT NULL)`);
 db.exec(`CREATE TABLE IF NOT EXISTS private_lessons(
   identity_id TEXT NOT NULL,video_id TEXT NOT NULL,granted_at INTEGER NOT NULL,
   PRIMARY KEY(identity_id,video_id))`);
@@ -319,6 +322,8 @@ const stmt = {
   saveSnackStock:db.prepare('INSERT OR REPLACE INTO snack_stock VALUES(1,?,?)'),
   getEventState:db.prepare('SELECT state_json,updated_at FROM event_state WHERE id=1'),
   saveEventState:db.prepare('INSERT OR REPLACE INTO event_state VALUES(1,?,?)'),
+  allVehicleStates:db.prepare('SELECT * FROM vehicle_state'),
+  saveVehicleState:db.prepare('INSERT OR REPLACE INTO vehicle_state(id,x,z,rot,updated_at) VALUES(?,?,?,?,?)'),
   getDream:db.prepare('SELECT granted_at FROM dream_lessons WHERE identity_id=?'),
   grantDream:db.prepare('INSERT OR IGNORE INTO dream_lessons VALUES(?,?)'),
   ownedPrivate:db.prepare('SELECT video_id FROM private_lessons WHERE identity_id=?'),
@@ -1058,12 +1063,26 @@ const racing=Race.create({
 const car=cars[0]; // 兼容旧快照字段 car（主车 = 奥迪 TTS）
 const carById=new Map(cars.map(c=>[c.id,c]));
 const drivenCar=p=>p?cars.find(c=>c.driver===p.identityId)||null:null;
+const AMBULANCE_HOME={x:41,z:66.5,rot:Math.PI/2};
+const NPC_DRIVER_PREFIX='npc:';
+const vehicleSavedAt=new Map();
+function saveVehicleState(c,force=false){
+  if(!c)return;
+  const at=now();
+  if(!force && at-(vehicleSavedAt.get(c.id)||0)<1000)return;
+  try{stmt.saveVehicleState.run(c.id,Number(c.x)||0,Number(c.z)||0,Number(c.rot)||0,at);vehicleSavedAt.set(c.id,at);}catch(_){}
+}
+function saveAllVehicles(){ for(const c of cars) saveVehicleState(c,true); }
+for(const row of stmt.allVehicleStates.all()){
+  const c=carById.get(row.id); if(!c)continue;
+  if(Number.isFinite(row.x)&&Number.isFinite(row.z)&&Number.isFinite(row.rot)&&Math.hypot(row.x,row.z)<WORLD_R-2){c.x=row.x;c.z=row.z;c.rot=row.rot;}
+}
 const publicCar=c=>({id:c.id,name:c.name,x:c.x,z:c.z,rot:c.rot,driver:c.driver});
 function broadcastCars(){ broadcast({type:'car',car:publicCar(car),cars:cars.map(publicCar)}); }
 function park(p,exit=false){
   const veh=drivenCar(p);
   if(!veh)return;
-  veh.driver=null; veh.speed=0; veh.lastMoveAt=0;
+  veh.driver=null; veh.speed=0; veh.lastMoveAt=0; saveVehicleState(veh,true);
   if(exit){
     p.x=veh.x+2*Math.cos(veh.rot);p.z=veh.z-2*Math.sin(veh.rot);
     if(Math.hypot(p.x,p.z)>WORLD_R-2){p.x=veh.x-2*Math.cos(veh.rot);p.z=veh.z+2*Math.sin(veh.rot);}
@@ -1076,8 +1095,28 @@ function ride(p,msg={}){
   if(drivenCar(p))return park(p,true);
   if(p.muscleSuit)return send(p.ws,{type:'notice',text:'先脱下肌肉装再上车。'});
   const veh=carById.get(String(msg.carId||''))||car;
-  if(veh.driver || Math.hypot(p.x-veh.x,p.z-veh.z)>4.8)
-    return send(p.ws,{type:'notice',text:veh.driver?'车里已有驾驶员':'请靠近 '+veh.name});
+  const dist=Math.hypot(p.x-veh.x,p.z-veh.z);
+  const npcDriver=typeof veh.driver==='string'&&veh.driver.startsWith(NPC_DRIVER_PREFIX);
+  if(veh.driver && !npcDriver) return send(p.ws,{type:'notice',text:'车里已有驾驶员'});
+  if(dist>4.8) return send(p.ws,{type:'notice',text:'请靠近 '+veh.name});
+  if(npcDriver){
+    if(veh.id!=='ambulance'||now()<(veh.jackCooldownUntil||0))return send(p.ws,{type:'notice',text:'先别抢，等护士开稳一点。'});
+    const nurseId=veh.driver.slice(NPC_DRIVER_PREFIX.length);
+    const nurse=npcs.find(n=>n.id===nurseId&&n.nurse&&n.hp);
+    veh.driver=p.identityId; veh.speed=0; veh.lastMoveAt=0; veh.jackCooldownUntil=now()+1200;
+    Object.assign(p,{x:veh.x,z:veh.z,rot:veh.rot,y:0});
+    if(nurse){
+      nurse.inCar=false; nurse.ambState='chase'; nurse.stamina=Math.max(45,nurse.stamina||45);
+      nurse.x=veh.x+Math.cos(veh.rot)*2.3; nurse.z=veh.z-Math.sin(veh.rot)*2.3;
+      nurse.angle=Math.atan2(veh.x-nurse.x,veh.z-nurse.z); nurse.moving=true;
+      nurse.nextLineAt=now()+700;
+      speakNpc(nurse,'敢抢我的救护车？！给我下来！',3600);
+    }
+    ambulanceAi.route=[]; ambulanceAi.routeIdx=0; ambulanceAi.returningBy=null;
+    broadcastCars(); saveVehicleState(veh,true);
+    send(p.ws,{type:'notice',text:'抢到救护车了！快开走！'});
+    return;
+  }
   veh.driver=p.identityId; veh.speed=0; veh.lastMoveAt=0;
   Object.assign(p,{x:veh.x,z:veh.z,rot:veh.rot,y:0});
   broadcastCars();
@@ -1378,6 +1417,7 @@ function handleMove(session, msg) {
     veh.lastMoveAt=at;
     const bumped=Race.traffic(veh,p,cars,players,send,at);
     Object.assign(veh,{x:p.x,z:p.z,rot:p.rot});
+    saveVehicleState(veh);
     if(!bumped)carCollision(veh,p,at);
   }
   if (at - p.lastSaveAt > 5000) { saveCharacter(p); p.lastSaveAt = at; }
@@ -1584,6 +1624,14 @@ for(const [id,name,x,z] of [['mall-guard-1','保安·大壮',-9,53],['mall-guard
 for(const [id,name,x,z,modelKind] of [['nurse-1','Lily',38.5,64.8,'nurseLily'],['nurse-2','Lucy',41.5,64.8,'nurseLucy']]){
   npcs.push({id,name,hostile:false,nurse:true,modelKind,spots:[[x,z]],maxHp:400,radius:3,
     x,z,angle:Math.PI,moving:false,tx:x,tz:z,windup:0,castMs:0,nextAction:0,homeX:x,homeZ:z,targetId:null});
+}
+// 首都机场：问询员与停车楼引导员（非战斗，闲聊/指路）
+for(const [id,name,x,z,angle] of [
+  ['airport-info','机场问询员·苏晴',-12,-154,Math.PI],
+  ['airport-ground','停车楼引导员·老周',34,-151,Math.PI/2],
+]){
+  npcs.push({id,name,hostile:false,fan:true,spots:[[x,z]],maxHp:400,radius:3.2,
+    x,z,angle,moving:false,tx:x,tz:z,windup:0,castMs:0,nextGuardAt:0});
 }
 // BPCC 印厂：厂长（卖牌/清点）与印制师傅（看守印刷机）
 for(const [id,name,x,z,angle] of [
@@ -1842,10 +1890,10 @@ let npcFlush=null;
 refreshRaid(now());
 function activeNpcs() {
   const at=now();
-  return npcs.filter(n=>n.hp>0).map(({id,name,hostile,x,y,z,hp,maxHp,radius,windup,castMs,tx,tz,angle,moving,rank,gate,fan,host,targetId,vulnerableUntil,mode,modelKind,questKind,gender,sleepUntil,slowUntil,ribbonUntil}) => {
+  return npcs.filter(n=>n.hp>0).map(({id,name,hostile,x,y,z,hp,maxHp,radius,windup,castMs,tx,tz,angle,moving,rank,gate,fan,host,targetId,vulnerableUntil,mode,modelKind,questKind,gender,sleepUntil,slowUntil,ribbonUntil,inCar}) => {
     const castLeft=Math.max(0,(windup||0)-at);
     return {id,name,hostile,x,y:host?(y||0):undefined,z,hp,maxHp,radius,windup,castLeft,castMs:castLeft>0?(castMs||0):0,
-      tx,tz,angle,moving,rank,gate,fan,host,targetId,marked:vulnerableUntil>at,asleep:sleepUntil>at,slowed:slowUntil>at,ribbon:ribbonUntil>at,mode:mode||null,modelKind:modelKind||null,questKind:questKind||null,gender:gender||undefined,snackStock:host?ensureSnack(at):undefined};
+      tx,tz,angle,moving,rank,gate,fan,host,targetId,marked:vulnerableUntil>at,asleep:sleepUntil>at,slowed:slowUntil>at,ribbon:ribbonUntil>at,mode:mode||null,modelKind:modelKind||null,questKind:questKind||null,gender:gender||undefined,inCar:!!inCar,snackStock:host?ensureSnack(at):undefined};
   });
 }
 function syncNpcs() {
@@ -2172,9 +2220,196 @@ function mallGuardTick(at, visitors){
     }
   }
 }
+const NURSE_CHASE_LINES={
+  'nurse-1':['那是医院的救护车，不是网约车！','抢救护车，你要不要脸！','站住！再开我喊保安了！','病人还等着呢，你有没有良心！','别跑了，我记住你车牌了！','把车停下，不然我追到你下不了车！'],
+  'nurse-2':['喂！那是医院的救护车！','开走之前问过我们了吗！','停下！我跑得比你快你信不信！','再开我就喊保安大壮了！','医院的车你也敢顺走？','别让我追上你！'],
+};
+const ambulanceAi={lastAt:0,route:[],routeIdx:0,returningBy:null,lineAt:0,staminaBy:{}};
+function speakNpc(n,text,ms=3200){
+  if(!n||!text)return;
+  broadcast({type:'npcSay',id:n.id,name:n.name,text,ms});
+}
+function nurseById(id){return npcs.find(n=>n.id===id&&n.nurse&&n.hp)||null;}
+function ambulanceAtHome(c){return Math.hypot(c.x-AMBULANCE_HOME.x,c.z-AMBULANCE_HOME.z)<2.4;}
+function nurseAtPost(n){return Math.hypot(n.x-(n.homeX??n.x),n.z-(n.homeZ??n.z))<1.2;}
+function resetNurseTask(n){ if(!n)return; n.ambState=null; n.inCar=false; n.stamina=55; n.nextLineAt=0; n.ambTellUntil=0; }
+function startAmbulanceChase(n,quiet=false){
+  if(!n||n.ambState||n.inCar)return;
+  n.ambState='chase'; n.inCar=false; n.stamina=55; n.targetId=null; n.nextLineAt=now()+(quiet?900:200); n.ambTellUntil=0;
+  ambulanceAi.returningBy=null;
+  if(!quiet)speakNpc(n,n.id==='nurse-1'?'救护车被开走了？我这就去追！':'谁把救护车开走了！我去追！',2800);
+}
+function ambulanceRouteToHome(x,z){
+  const pts=[];
+  const thetaH=Math.atan2(AMBULANCE_HOME.z,AMBULANCE_HOME.x);
+  const r=116;
+  const ringPoint=a=>({x:r*Math.cos(a),z:r*Math.sin(a)});
+  const addRingArc=(fromA,toA)=>{
+    let d=toA-fromA; while(d>Math.PI)d-=2*Math.PI; while(d<-Math.PI)d+=2*Math.PI;
+    const n=Math.max(1,Math.ceil(Math.abs(d)/0.24));
+    for(let i=1;i<=n;i++)pts.push(ringPoint(fromA+d*i/n));
+  };
+  const rad=Math.hypot(x,z);
+  if(z<-128 && Math.abs(x)<135){
+    pts.push({x:0,z:-134});
+    pts.push({x:0,z:-116});
+    addRingArc(-Math.PI/2,thetaH);
+  }else if(rad>108){
+    const a0=Math.atan2(z,x);
+    addRingArc(a0,thetaH);
+  }
+  pts.push({x:AMBULANCE_HOME.x,z:AMBULANCE_HOME.z});
+  return pts;
+}
+function ambulanceNpcTick(at){
+  const dt=Math.min(.2,Math.max(.016,(at-(ambulanceAi.lastAt||at-60))/1000));
+  ambulanceAi.lastAt=at;
+  const amb=carById.get('ambulance');
+  if(!amb)return;
+  const drvId=(typeof amb.driver==='string'&&amb.driver.startsWith(NPC_DRIVER_PREFIX))?amb.driver.slice(NPC_DRIVER_PREFIX.length):null;
+  const nurseDrv=drvId?nurseById(drvId):null;
+  if(!nurseDrv && drvId){ amb.driver=null; broadcastCars(); }
+
+  // 到院：清掉所有出车任务
+  if(!drvId && ambulanceAtHome(amb)){
+    if(ambulanceAi.route.length){ambulanceAi.route=[];ambulanceAi.routeIdx=0;}
+    for(const n of npcs){
+      if(!n.nurse)continue;
+      if(n.ambState){
+        const wasDriving=n.inCar;
+        resetNurseTask(n);
+        if(wasDriving){n.x=n.homeX??n.x;n.z=n.homeZ??n.z;}
+        n.moving=false;
+      }
+    }
+    ambulanceAi.returningBy=null;
+    return;
+  }
+
+  // 护士正在开车回院
+  if(nurseDrv){
+    const n=nurseDrv;
+    if(!n.inCar){n.inCar=true;n.ambState='drive_home';n.stamina=55;}
+    if(!ambulanceAi.route.length){ambulanceAi.route=ambulanceRouteToHome(amb.x,amb.z);ambulanceAi.routeIdx=0;}
+    const tgt=ambulanceAi.route[Math.min(ambulanceAi.routeIdx,ambulanceAi.route.length-1)];
+    const dx=tgt.x-amb.x, dz=tgt.z-amb.z, dist=Math.hypot(dx,dz);
+    if(dist<2.4){
+      ambulanceAi.routeIdx++;
+      if(ambulanceAi.routeIdx>=ambulanceAi.route.length){
+        amb.x=AMBULANCE_HOME.x; amb.z=AMBULANCE_HOME.z; amb.rot=AMBULANCE_HOME.rot; amb.speed=0; amb.lastMoveAt=0; amb.driver=null;
+        n.inCar=false; n.ambState=null; n.moving=false; n.x=n.homeX??n.x; n.z=n.homeZ??n.z; n.angle=Math.PI; n.stamina=55;
+        ambulanceAi.route=[]; ambulanceAi.routeIdx=0; ambulanceAi.returningBy=null;
+        for(const o of npcs)if(o.nurse&&o!==n&&o.ambState)resetNurseTask(o);
+        speakNpc(n,'车归位了，下次谁再乱开我可真生气了。',3200);
+        broadcastCars(); saveVehicleState(amb,true);
+        return;
+      }
+    }else{
+      const want=Math.atan2(dx,dz);
+      let da=want-amb.rot; while(da>Math.PI)da-=2*Math.PI; while(da<-Math.PI)da+=2*Math.PI;
+      amb.rot+=Math.max(-dt*2.5,Math.min(dt*2.5,da));
+      const spd=Math.abs(da)>0.8?4.2:9.2;
+      const step=Math.min(dist,spd*dt);
+      amb.x+=Math.sin(amb.rot)*step; amb.z+=Math.cos(amb.rot)*step;
+      Rules.pushWalls(amb,1.35);
+      const rr=Math.hypot(amb.x,amb.z); if(rr>WORLD_R-3){amb.x*=(WORLD_R-3)/rr;amb.z*=(WORLD_R-3)/rr;}
+      n.x=amb.x; n.z=amb.z; n.angle=amb.rot; n.moving=true; n.tx=amb.x; n.tz=amb.z;
+      saveVehicleState(amb);
+      return;
+    }
+  }
+
+  // 救护车被玩家开走/遗弃：没有护士在追则派一位出发
+  const anyChasing=npcs.some(n=>n.nurse&&n.hp&&(n.ambState==='chase'||n.ambState==='tired_return'||n.ambState==='tell'||n.ambState==='drive_home'||n.inCar));
+  if(!anyChasing){
+    const l=nurseById('nurse-1')||nurseById('nurse-2');
+    if(l)startAmbulanceChase(l,true);
+  }
+
+  for(const n of npcs){
+    if(!n.nurse||!n.hp||!n.ambState||n.inCar)continue;
+    if(n.ambState==='chase'){
+      const d=Math.hypot(amb.x-n.x,amb.z-n.z);
+      // 远距离（机场/外圈）沿环路跑，避免直线卡在建筑里
+      let chaseX=amb.x, chaseZ=amb.z;
+      if(d>130){
+        const needPlan=!n.chaseRoute||at>(n.chasePlanAt||0)||Math.hypot(amb.x-(n.chaseTx||0),amb.z-(n.chaseTz||0))>18;
+        if(needPlan){
+          const r=116, th1=Math.atan2(n.z,n.x), th2=Math.atan2(amb.z,amb.x);
+          const pts=[{x:r*Math.cos(th1),z:r*Math.sin(th1)}];
+          let da=th2-th1; while(da>Math.PI)da-=2*Math.PI; while(da<-Math.PI)da+=2*Math.PI;
+          const steps=Math.max(1,Math.ceil(Math.abs(da)/0.26));
+          for(let i=1;i<=steps;i++){ const a=th1+da*i/steps; pts.push({x:r*Math.cos(a),z:r*Math.sin(a)}); }
+          pts.push({x:amb.x,z:amb.z});
+          n.chaseRoute=pts; n.chaseIdx=0; n.chasePlanAt=at+1400; n.chaseTx=amb.x; n.chaseTz=amb.z;
+        }
+        const rt=n.chaseRoute;
+        while(rt&&n.chaseIdx<rt.length-1&&Math.hypot(rt[n.chaseIdx].x-n.x,rt[n.chaseIdx].z-n.z)<3.0)n.chaseIdx++;
+        const wp=rt&&rt[n.chaseIdx]; if(wp){chaseX=wp.x;chaseZ=wp.z;}
+      }else{ n.chaseRoute=null; }
+      const td=Math.hypot(chaseX-n.x,chaseZ-n.z);
+      n.angle=Math.atan2(chaseX-n.x,chaseZ-n.z); n.tx=chaseX; n.tz=chaseZ; n.targetId=null;
+      const occupied=!!amb.driver;
+      if(!occupied && d<2.6 && Math.abs(amb.speed||0)<2.5){
+        // 抓到空车，开回医院
+        n.inCar=true; n.ambState='drive_home'; n.stamina=55; n.chaseRoute=null;
+        amb.driver=NPC_DRIVER_PREFIX+n.id; amb.speed=0; amb.lastMoveAt=0;
+        n.x=amb.x; n.z=amb.z; n.moving=false;
+        ambulanceAi.route=ambulanceRouteToHome(amb.x,amb.z); ambulanceAi.routeIdx=0; ambulanceAi.returningBy=n.id;
+        speakNpc(n,'抓到你了！车我开回医院。',3000);
+        broadcastCars(); saveVehicleState(amb,true);
+        continue;
+      }
+      if(td>1.2){
+        const step=Math.min(td,7.5*dt);
+        n.x+=Math.sin(n.angle)*step; n.z+=Math.cos(n.angle)*step;
+        Rules.pushWalls(n,.42);
+        n.moving=true;
+      }else{ n.moving=false; if(occupied && !n.nextNagAt){n.nextNagAt=at+1600;} }
+      if(occupied && at>=(n.nextNagAt||0)){ n.nextNagAt=at+2400; speakNpc(n,'下车！把救护车还给我们！',2400); }
+      n.stamina=(n.stamina??55)-dt;
+      if(at>=(n.nextLineAt||0)){
+        const lines=NURSE_CHASE_LINES[n.id]||NURSE_CHASE_LINES['nurse-1'];
+        speakNpc(n,lines[(ambulanceAi.lineAt++)%lines.length],3000);
+        n.nextLineAt=at+3200+Math.floor(Math.random()*900);
+      }
+      if(n.stamina<=0){
+        n.ambState='tired_return'; n.moving=true; n.targetId=null;
+        const partner=n.id==='nurse-1'?'Lucy':'Lily';
+        speakNpc(n,'我不行了……我回去叫 '+partner+' 来追！',3400);
+      }
+    }else if(n.ambState==='tired_return'){
+      const hx=n.homeX??n.x, hz=n.homeZ??n.z, d=Math.hypot(hx-n.x,hz-n.z);
+      n.angle=Math.atan2(hx-n.x,hz-n.z); n.tx=hx; n.tz=hz;
+      if(d>0.8){
+        const step=Math.min(d,4.4*dt);
+        n.x+=Math.sin(n.angle)*step; n.z+=Math.cos(n.angle)*step; Rules.pushWalls(n,.42); n.moving=true;
+      }else{
+        n.x=hx; n.z=hz; n.moving=false; n.ambState='tell'; n.ambTellUntil=at+1600;
+        const other=npcById(n.id==='nurse-1'?'nurse-2':'nurse-1');
+        if(other){n.angle=Math.atan2(other.x-n.x,other.z-n.z);n.tx=other.x;n.tz=other.z;}
+        const partner=n.id==='nurse-1'?'Lucy':'Lily';
+        speakNpc(n,partner+'！救护车又被开走了，你快去追！',3600);
+      }
+    }else if(n.ambState==='tell'){
+      n.moving=false;
+      if(!n.ambTellUntil)n.ambTellUntil=at+1600;
+      if(at>=n.ambTellUntil){
+        const otherId=n.id==='nurse-1'?'nurse-2':'nurse-1';
+        const other=npcById(otherId);
+        resetNurseTask(n);
+        if(other&&!other.ambState&&!other.inCar)startAmbulanceChase(other,false);
+      }
+    }else if(n.ambState==='drive_home'){
+      // 由 nurseDrv 分支处理；如果车辆不是她的，说明状态失效
+      if(amb.driver!==NPC_DRIVER_PREFIX+n.id){resetNurseTask(n);n.x=n.homeX??n.x;n.z=n.homeZ??n.z;}
+    }
+  }
+}
+function npcById(id){return npcs.find(n=>n.id===id)||null;}
 function nurseTick(at){
   for(const n of npcs){
-    if(!n.nurse||!n.hp) continue;
+    if(!n.nurse||!n.hp||n.ambState||n.inCar) continue;
     let target=null,best=Infinity;
     for(const p of players.values()){
       if(p.hall||p.state!=='alive'||p.hp<=0||p.hp>=p.maxHp*0.6) continue;
@@ -4023,7 +4258,8 @@ const snapshotTimer = setInterval(sendSnapshots, SNAPSHOT_MS);
 const pickupTimer = setInterval(() => refreshPickups(true), 500);
 const petTimer=setInterval(petTick,40);
 const deathTimer = setInterval(() => { checkDeaths(); showTick(); fountainHealTick(); npcTick(); quizTick(); }, 250);
-for (const t of [snapshotTimer, pickupTimer, deathTimer, petTimer]) if (t.unref) t.unref();
+const ambulanceTimer=setInterval(()=>{try{ambulanceNpcTick(now());}catch(e){console.error('Ambulance AI failed',e.message);}},60);
+for (const t of [snapshotTimer, pickupTimer, deathTimer, petTimer, ambulanceTimer]) if (t.unref) t.unref();
 
 let shuttingDown = false;
 function shutdown(signal) {
@@ -4035,7 +4271,9 @@ function shutdown(signal) {
   clearInterval(pickupTimer);
   clearInterval(deathTimer);
   clearInterval(petTimer);
+  clearInterval(ambulanceTimer);
   clearInterval(heartbeatTimer);
+  saveAllVehicles();
   for (const p of players.values()) saveCharacter(p);
   for (const client of wss.clients) {
     try { client.close(1001, 'server shutdown'); } catch (_) {}

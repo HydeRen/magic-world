@@ -630,16 +630,21 @@ function panel(scene,map,w,h,x,y,z,floor=false){
   return obj;
 }
 export function decorate(scene,random){
-  const sky=paint(8,256,c=>{
-    const grad=c.createLinearGradient(0,0,0,256);
-    for(const [f,col] of [[0,'#100e39'],[.3,'#26205e'],[.45,'#624a98'],[.52,'#ec99ac'],[.65,'#54397d'],[1,'#181636']]) grad.addColorStop(f,col);
-    c.fillStyle=grad; c.fillRect(0,0,8,256);
-  });
+  const skyCanvas=document.createElement('canvas'); skyCanvas.width=8; skyCanvas.height=256;
+  const skyCtx=skyCanvas.getContext('2d');
+  const paintSky=(stops)=>{
+    const grad=skyCtx.createLinearGradient(0,0,0,256);
+    for(const [f,col] of stops) grad.addColorStop(f,col);
+    skyCtx.fillStyle=grad; skyCtx.fillRect(0,0,8,256);
+  };
+  paintSky([[0,'#100e39'],[.3,'#26205e'],[.45,'#624a98'],[.52,'#ec99ac'],[.65,'#54397d'],[1,'#181636']]);
+  const sky=new T.CanvasTexture(skyCanvas); sky.colorSpace=T.SRGBColorSpace;
   const dome=new T.Mesh(new T.SphereGeometry(260,24,24),basic(sky));
   dome.material.side=T.BackSide; dome.material.fog=false;
   dome.material.depthWrite=false; dome.material.depthTest=false;
   dome.renderOrder=-1000; dome.frustumCulled=false;
   scene.add(dome); scene.userData.skyDome=dome;
+  scene.userData.skyCanvas=skyCanvas; scene.userData.skyCtx=skyCtx; scene.userData.skyTexture=sky; scene.userData.paintSky=paintSky;
   const grass=paint(256,256,c=>{
     c.fillStyle='#397b70'; c.fillRect(0,0,256,256);
     for(let i=0;i<32;i++){
@@ -1103,6 +1108,11 @@ export function makeAmbulance(){
   }
   const shadow=new T.Mesh(new T.PlaneGeometry(2.5,5.1),new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2; shadow.position.y=.03; car.add(shadow);
+  // 旧模型原本车头朝 -Z，与驾驶前进方向相反；统一翻到 +Z，主世界回退与赛车场共用
+  const flip=new T.Group();
+  for(const ch of [...car.children]) flip.add(ch);
+  flip.rotation.y=Math.PI;
+  car.add(flip);
   return {car,wheels,wheelRadius:.5};
 }
 export function makeTTS(){ return makeCar('audi'); }

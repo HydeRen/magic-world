@@ -1171,9 +1171,9 @@ const glowTex = glowTexture();
 const std = (color, {emissive=0,emissiveIntensity=1,flatShading=true}={}) =>
   new THREE.MeshLambertMaterial({color,emissive,emissiveIntensity,flatShading});
 
-/* ---------- 光照 ---------- */
-scene.add(new THREE.HemisphereLight(0xfff0d8, 0xa88bb0, 1.5));
-scene.add(new THREE.AmbientLight(0x8f7bd8, .32));
+/* ---------- 光照（昼夜系统会动态调整颜色/强度） ---------- */
+const hemiLight = new THREE.HemisphereLight(0xfff0d8, 0xa88bb0, 1.5); scene.add(hemiLight);
+const ambientLight = new THREE.AmbientLight(0x8f7bd8, .32); scene.add(ambientLight);
 const moonLight = new THREE.DirectionalLight(0xffe7cb, 2.05);
 moonLight.position.set(-35, 55, 25);
 moonLight.castShadow=true;
@@ -1201,10 +1201,11 @@ const trackBackdrop={props:[]};
   const stars=new THREE.Points(geo, new THREE.PointsMaterial({ color:0xcdd6ff, size:1.1, sizeAttenuation:false, transparent:true, opacity:0.9, fog:false }));
   scene.add(trackBackdrop.stars=stars); scene.userData.skyStars=stars;
   const moon = new THREE.Mesh(new THREE.SphereGeometry(6,24,24),
-    new THREE.MeshBasicMaterial({ color:0xf3ead0, fog:false }));
+    new THREE.MeshBasicMaterial({ color:0xf3ead0, fog:false, transparent:true, opacity:1 }));
   moon.position.set(-120, 80, -260); scene.add(moon);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTex, color:0xfff2c0, transparent:true, opacity:0.5, fog:false, depthWrite:false }));
   halo.scale.setScalar(42); halo.position.copy(moon.position); scene.add(halo);
+  scene.userData.moon=moon; scene.userData.moonHalo=halo;
   // 远处云团与浮岛剪影：只做氛围，不挡玩法视线
   {
     const cc=document.createElement('canvas'); cc.width=256; cc.height=128;
@@ -1445,7 +1446,7 @@ function freeSpot(minR){
     if(segDist(x,z,38,58,118,90) < 5) continue;                // 避开去菜市场大路
     if(segDist(x,z,0,78,-20,146) < 5) continue;                // 避开去农场大路
     if(segDist(x,z,-82,0,-146,42) < 5) continue;               // 避开去草甸大路
-    if(segDist(x,z,0,-82,-33,-140) < 5) continue;              // 避开去后山大路
+    if(segDist(x,z,0,-82,0,-116) < 5) continue;              // 避开去后山大路
     if(obstacles.some(o=>Math.hypot(x-o.x,z-o.z) < o.r+2.2)) continue;
     return {x, z};
   }
@@ -2301,7 +2302,7 @@ function nearShop(){
   for(const [lx,lz,r] of [[-5.5,-3.5,1.7],[5.5,-3.5,1.6],[0,-9.5,.7],[6.9,-2,1.1],[-6.7,-1.9,1.2],[-7.5,-4.3,1.1]]){ const [wx,wz]=toWorld(lx,lz); addObstacle(wx,wz,r,9); }
 }
 
-/* ---------- 野外机场：真实比例航站楼 + 双跑道 + 停车场 + 自主起降客机 ---------- */
+/* ---------- 首都机场：T3 航站楼 + 双跑道 + P3 停车楼 + 自主起降客机 ---------- */
 const AIRPORT = { x: 0, z: -190, runwayZ: -316, runwayZ2: -338, rwLen: 220 };
 {
   const g = new THREE.Group(); g.position.set(AIRPORT.x, 0, AIRPORT.z); scene.add(g);
@@ -2344,61 +2345,248 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -316, runwayZ2: -338, rwLen: 220 };
     return mesh;
   }
 
-  // ---- 静态地面：停机坪/跑道/滑行道/停车场/进场道路/标线 合并成 1 个网格 ----
+  // ---- 静态地面：首都机场陆侧 / P3 停车楼 / 跑道 / 标线 / 观景台 / 路灯 合并 ----
   const raw = new THREE.Group();
   const addRaw = (geo, color, x, y, z) => {
     const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
     m.position.set(x, y, z); raw.add(m); return m;
   };
-  // 停机坪：从北侧跑道一直铺到航站楼前广场与停车场
+  const glowRaw = new THREE.Group();
+  const addGlow = (geo, color, x, y, z) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color }));
+    m.position.set(x, y, z); glowRaw.add(m); return m;
+  };
+  // 停机坪/基础混凝土
   addRaw(new THREE.BoxGeometry(250, .12, 214), 0x8d9299, 0, .02, -29);
-  // 两条跑道（东西向，北侧）：z=-126 专起飞，z=-148 专降落
+  // 两条跑道
   for (const [rz, len, w] of [[-126, 220, 20], [-148, 190, 16]]) {
     addRaw(new THREE.BoxGeometry(len, .14, w), 0x4a4f57, 0, .08, rz);
-    // 跑道边线
     for (const side of [-1, 1]) addRaw(new THREE.BoxGeometry(len - 2, .02, .28), 0xf2f0e4, 0, .16, rz + side * (w / 2 - .55));
-    // 中线虚线
     for (let x = -(len / 2 - 14); x <= len / 2 - 14; x += 11) addRaw(new THREE.BoxGeometry(5.6, .02, .55), 0xf2f0e4, x, .16, rz);
-    // 两端阈值标线
     for (const ex of [-1, 1]) for (let k = -2; k <= 2; k++) addRaw(new THREE.BoxGeometry(3, .02, 1.3), 0xf2f0e4, ex * (len / 2 - 7), .16, rz + k * (w / 6));
   }
-  // 滑行道连接道：跑道 z=-148 经停机坪接回航站楼
+  // 滑行道连接道
   for (const cx of [-50, 0, 50]) addRaw(new THREE.BoxGeometry(11, .12, 26), 0x7c8188, cx, .07, -138);
-  // 停车场：30×20，两排各 9 个标准车位，中间 8m 车道
-  addRaw(new THREE.BoxGeometry(30, .12, 20), 0x4a4f57, 52, .06, 46);
-  for (let i = 0; i <= 9; i++) {
-    const lx = 52 + (i - 4.5) * 2.9;
-    addRaw(new THREE.BoxGeometry(.18, .02, 6), 0xf2f0e4, lx, .14, 39);
-    addRaw(new THREE.BoxGeometry(.18, .02, 6), 0xf2f0e4, lx, .14, 53);
+
+  // ---- 首都机场陆侧：落客环线 + 首都机场大道 + P3 进场支路 ----
+  const asphalt=0x4a4f57, line=0xf2f0e4;
+  // 落客环线：外框 x -30..20, z 32..64；中央岛 x -21..11, z 40..56
+  addRaw(new THREE.BoxGeometry(50,.12,8), asphalt, -5,.055,36);
+  addRaw(new THREE.BoxGeometry(50,.12,8), asphalt, -5,.055,60);
+  addRaw(new THREE.BoxGeometry(9,.12,32), asphalt, -25.5,.055,48);
+  addRaw(new THREE.BoxGeometry(9,.12,32), asphalt, 15.5,.055,48);
+  addRaw(new THREE.BoxGeometry(32,.16,16), 0x6f8f69, -5,.07,48); // 落客岛
+  addRaw(new THREE.BoxGeometry(33,.22,.45), 0xe6dfcc, -5,.12,40.0);
+  addRaw(new THREE.BoxGeometry(33,.22,.45), 0xe6dfcc, -5,.12,56.0);
+  addRaw(new THREE.BoxGeometry(.45,.22,16.4), 0xe6dfcc, -21.0,.12,48);
+  addRaw(new THREE.BoxGeometry(.45,.22,16.4), 0xe6dfcc, 11.0,.12,48);
+  // 环线边线 + 中线虚线
+  for(const zz of [32.4,39.6,56.4,63.6]) addRaw(new THREE.BoxGeometry(49.5,.02,.2),line,-5,.13,zz);
+  for(let x=-26;x<=16;x+=6) addRaw(new THREE.BoxGeometry(2.6,.02,.22),line,x,.13,36);
+  for(let x=-26;x<=16;x+=6) addRaw(new THREE.BoxGeometry(2.6,.02,.22),line,x,.13,60);
+  for(let z=42;z<=54;z+=6){ addRaw(new THREE.BoxGeometry(.22,.02,2.4),line,-25.5,.13,z); addRaw(new THREE.BoxGeometry(.22,.02,2.4),line,15.5,.13,z); }
+  // 斑马线（落客岛 → 航站楼入口）
+  for(let i=0;i<6;i++) addRaw(new THREE.BoxGeometry(.52,.02,7.3),line,-7.5+i*1.0,.14,36);
+  // 首都机场大道：x=-5, z64..80
+  addRaw(new THREE.BoxGeometry(9,.12,16),asphalt,-5,.05,72);
+  for(const lx of [-9.3,-0.7]) addRaw(new THREE.BoxGeometry(.2,.02,16),line,lx,.12,72);
+  for(let z=66;z<=78;z+=4) addRaw(new THREE.BoxGeometry(.22,.02,2.2),line,-5,.12,z);
+  // P3 进场支路：x=41, z46..84
+  addRaw(new THREE.BoxGeometry(7,.12,38),asphalt,41,.05,65);
+  for(const lx of [37.7,44.3]) addRaw(new THREE.BoxGeometry(.18,.02,38),line,lx,.12,65);
+  for(let z=49;z<=81;z+=6) addRaw(new THREE.BoxGeometry(.22,.02,2.4),line,41,.12,z);
+
+  // ---- P3 半封闭停车楼（方案B）：x44..92, z38..76 ----
+  const P3={x0:44,x1:92,z0:38,z1:76,cx:68,cz:57};
+  addRaw(new THREE.BoxGeometry(48,.12,38),0x454a52,P3.cx,.065,P3.cz);
+  const rowZ=[41,54,60,72.5], rowRot=[0,Math.PI,0,Math.PI];
+  for(const rz of rowZ){
+    for(let i=0;i<=16;i++) addRaw(new THREE.BoxGeometry(.16,.02,6),line,45.5+i*2.8,.15,rz);
+    addRaw(new THREE.BoxGeometry(45.2,.02,.16),line,68,.15,rz-3.05);
+    addRaw(new THREE.BoxGeometry(45.2,.02,.16),line,68,.15,rz+3.05);
   }
-  // 进场道路：从北环路接进停车场，画边线和中线虚线
-  addRaw(new THREE.BoxGeometry(8, .12, 32), 0x4a4f57, 52, .05, 72);
-  for (const lx of [48.25, 55.75]) addRaw(new THREE.BoxGeometry(.18, .02, 32), 0xf2f0e4, lx, .12, 72);
-  for (let z = 60; z <= 84; z += 6) addRaw(new THREE.BoxGeometry(.22, .02, 2.4), 0xf2f0e4, 52, .12, z);
-  // 进场道路路灯（合并进静态地面，不额外占 draw call）
-  for (const lz of [62, 76]) for (const lx of [44.2, 59.8]) {
-    addRaw(new THREE.BoxGeometry(.18, 4.4, .18), 0x3e4654, lx, 2.2, lz);
-    addRaw(new THREE.BoxGeometry(1.15, .12, .14), 0x3e4654, lx + (lx < 52 ? .5 : -.5), 4.4, lz);
-    addRaw(new THREE.BoxGeometry(.5, .2, .34), 0xffe7a6, lx + (lx < 52 ? .95 : -.95), 4.28, lz);
+  for(const az of [47.5,66.5]){
+    for(let x=47;x<=89;x+=6) addRaw(new THREE.BoxGeometry(3.0,.02,.24),0xffdf7a,x,.155,az);
   }
+  // 停车楼顶棚 + 檐口 + 红色腰线
+  addRaw(new THREE.BoxGeometry(51,.42,41),0xc59a50,P3.cx,4.72,P3.cz);
+  addRaw(new THREE.BoxGeometry(52,.3,.5),0xf0e6cf,P3.cx,4.74,P3.z0-1.0);
+  addRaw(new THREE.BoxGeometry(52,.3,.5),0xf0e6cf,P3.cx,4.74,P3.z1+1.0);
+  addRaw(new THREE.BoxGeometry(.5,.3,41),0xf0e6cf,P3.x0-1.0,4.74,P3.cz);
+  addRaw(new THREE.BoxGeometry(.5,.3,41),0xf0e6cf,P3.x1+1.0,4.74,P3.cz);
+  addRaw(new THREE.BoxGeometry(51.2,.16,.24),0xb22a2a,P3.cx,4.47,P3.z0-1.28);
+  addRaw(new THREE.BoxGeometry(51.2,.16,.24),0xb22a2a,P3.cx,4.47,P3.z1+1.28);
+  const p3Cols=[];
+  for(const cx of [45.2,68,90.8]) for(const cz of [38.6,57,75.4]){
+    addRaw(new THREE.BoxGeometry(.6,4.5,.6),0xe8e4da,cx,2.3,cz);
+    addRaw(new THREE.BoxGeometry(.68,.42,.68),0xb22a2a,cx,2.25,cz);
+    p3Cols.push([cx,cz]);
+  }
+  // 停车楼玻璃楼梯/电梯核心筒（东侧）
+  addRaw(new THREE.BoxGeometry(3.6,5.6,4.8),0xe9edf2,94.3,2.8,40.2);
+  addRaw(new THREE.BoxGeometry(3.8,.35,5.0),0xc59a50,94.3,5.72,40.2);
+  addRaw(new THREE.BoxGeometry(.2,3.6,3.8),0x7ca8c8,92.55,2.7,40.2);
+  addRaw(new THREE.BoxGeometry(.28,.34,.28),0xb22a2a,92.5,3.1,40.2);
+  // 收费亭 + 抬杆 + 减速带
+  addRaw(new THREE.BoxGeometry(1.5,2.5,1.7),0xe8e4da,45.2,1.3,45.4);
+  addRaw(new THREE.BoxGeometry(1.56,.35,1.76),0xb22a2a,45.2,2.05,45.4);
+  addRaw(new THREE.BoxGeometry(3.2,.14,.14),0xf5efe0,43.5,2.55,47.5);
+  addRaw(new THREE.BoxGeometry(.22,1.2,.22),0xd94f4f,45.2,.6,47.5);
+  for(const bz of [51.5,70.5]) addRaw(new THREE.BoxGeometry(6.2,.09,.5),0x2b2f36,41,.16,bz);
+  // P3 分区柱面字母色带
+  for(const cx of [45.2,68,90.8]) for(const cz of [57,75.4]){
+    addRaw(new THREE.BoxGeometry(.72,.5,.72),0x2e6fd8,cx,1.6,cz);
+  }
+
+  // ---- 看飞机观景台（跑道东端外侧）----
+  addRaw(new THREE.BoxGeometry(10,.28,14),0x7c6a55,118,.16,-114);
+  addRaw(new THREE.BoxGeometry(10.6,.14,.4),0xd9c7a4,118,.38,-107.2);
+  addRaw(new THREE.BoxGeometry(10.6,.14,.4),0xd9c7a4,118,.38,-120.8);
+  addRaw(new THREE.BoxGeometry(.4,.14,14),0xd9c7a4,112.9,.38,-114);
+  addRaw(new THREE.BoxGeometry(.4,.14,14),0xd9c7a4,123.1,.38,-114);
+  for(const [rx,rz] of [[113.4,-107.3],[122.6,-107.3],[113.4,-120.7],[122.6,-120.7]]) addRaw(new THREE.BoxGeometry(.18,1.05,.18),0x3e4654,rx,.85,rz);
+  addRaw(new THREE.BoxGeometry(9.4,.11,.16),0x3e4654,118,1.38,-107.3);
+  addRaw(new THREE.BoxGeometry(9.4,.11,.16),0x3e4654,118,1.38,-120.7);
+  addRaw(new THREE.BoxGeometry(.16,.11,13.4),0x3e4654,113.35,1.38,-114);
+  addRaw(new THREE.BoxGeometry(.16,.11,13.4),0x3e4654,122.65,1.38,-114);
+  addRaw(new THREE.BoxGeometry(2.8,.18,.8),0x8a6a45,118,.55,-111.2);
+  addRaw(new THREE.BoxGeometry(.28,.18,.28),0x8a6a45,118,.55,-112.2);
+  addRaw(new THREE.BoxGeometry(2.8,.18,.8),0x8a6a45,118,.55,-116.8);
+  addRaw(new THREE.BoxGeometry(.13,1.2,.13),0x3e4654,118,1.15,-110.7);
+  addRaw(new THREE.BoxGeometry(.42,.26,.7),0x3e4654,118,1.85,-110.5);
+  // 灯杆 + 灯球：环线/大道/P3/观景台/机坪
+  const addLamp=(x,z,h=4.4,col=0x3e4654)=>{
+    addRaw(new THREE.BoxGeometry(.16,h,.16),col,x,h/2,z);
+    addRaw(new THREE.BoxGeometry(.9,.12,.14),col,x+(x<-5?.42:-.42),h,z);
+    addGlow(new THREE.BoxGeometry(.42,.2,.32),0xffe2a0,x+(x<-5?.8:-.8),h-.15,z);
+  };
+  for(const [lx,lz] of [[-31,37],[-31,59],[21,37],[21,59],[-11,67],[1,67],[-11,78],[1,78],[37,47],[45,60],[37,74],[45,82],[111,-107],[125,-121],[0,-94],[0,-140]]) addLamp(lx,lz);
+  // 屋顶/指挥塔/进场灯
+  addGlow(new THREE.BoxGeometry(.6,.45,.6),0xff3b30,-83,59.6,4);            // 塔台顶红灯
+  addGlow(new THREE.BoxGeometry(1.2,.35,1.2),0xffe6a6,68,5.12,39.0);        // P3 顶灯
+  for(const [rx,rz] of [[-118,-126],[118,-126],[-100,-148],[100,-148]]) addLamp(rx,rz,5.2);
+  // ---- 跑道边灯 / 入口灯 / 滑行道蓝灯（合并 1 个发光网格） ----
+  for(const [rz,len,w] of [[-126,220,20],[-148,190,16]]){
+    for(let x=-(len/2-6);x<=len/2-6;x+=12){
+      for(const side of [-1,1]) addGlow(new THREE.BoxGeometry(.45,.22,.45),0xfff0c0,x,.28,rz+side*(w/2+.7));
+    }
+    // 入口绿 / 末端红
+    for(let k=-2;k<=2;k++){
+      addGlow(new THREE.BoxGeometry(.4,.22,.4),0x35ff7a,-(len/2-2),.28,rz+k*(w/7));
+      addGlow(new THREE.BoxGeometry(.4,.22,.4),0xff3b30,(len/2-2),.28,rz+k*(w/7));
+    }
+  }
+  for(const cx of [-50,0,50]) for(let z=-149;z<=-127;z+=7) addGlow(new THREE.BoxGeometry(.28,.18,.28),0x3b82ff,cx+.8,.25,z);
+
   const groundMesh = bakeColored(raw, { lambert: true, receive: true });
   if (groundMesh) g.add(groundMesh);
+  const glowMesh = bakeColored(glowRaw, { basic: true, toneMapped: false });
+  if (glowMesh) { g.add(glowMesh); (scene.userData.dayGlowMats ||= []).push(glowMesh.material); }
 
-  // 指示牌与停车场牌
-  const apSign = makeNameSprite('✈ 魔术世界机场');
-  apSign.scale.set(5.4, 1.35, 1);
-  apSign.position.set(44, 5.2, 85);
-  g.add(apSign);
-  const parkSign = makeNameSprite('P · 停车场');
-  parkSign.scale.set(4.2, 1.05, 1);
-  parkSign.position.set(52, 4.2, 58.5);
-  g.add(parkSign);
+  // ---- 首都机场大牌 / P3 标牌 / 出发大屏 ----
+  function boardTexture(w,h,draw){
+    const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+    const ctx=cv.getContext('2d'); draw(ctx,w,h);
+    const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace;
+    return {cv,ctx,tex};
+  }
+  function addBoard(tex,w,h,x,y,z,ry=0){
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,toneMapped:false,transparent:true,side:THREE.DoubleSide}));
+    m.position.set(x,y,z); m.rotation.y=ry||0; g.add(m); return m;
+  }
+  // 屋顶大牌
+  const topT=boardTexture(1024,160,(c,w,h)=>{
+    c.clearRect(0,0,w,h);
+    c.fillStyle='rgba(100,24,28,.92)'; c.fillRect(0,18,w,132);
+    c.strokeStyle='#ffd77a'; c.lineWidth=8; c.strokeRect(5,22,w-10,124);
+    c.fillStyle='#ffe29a'; c.textAlign='center'; c.textBaseline='middle';
+    c.font='bold 78px system-ui, sans-serif'; c.fillText('首都机场',w/2,64);
+    c.font='bold 32px system-ui, sans-serif'; c.fillStyle='#ffe9c2'; c.fillText('CAPITAL AIRPORT · FAT TIGER 40',w/2,118);
+  });
+  addBoard(topT.tex,56,8.6,0,23.7,38.9);
+  addRaw(new THREE.BoxGeometry(.65,6.2,.65),0x8f1f24,-22,23.2,38.9);
+  addRaw(new THREE.BoxGeometry(.65,6.2,.65),0x8f1f24,22,23.2,38.9);
+  // 进场大道龙门架（首都机场大门牌）
+  const gateT=boardTexture(768,160,(c,w,h)=>{
+    c.clearRect(0,0,w,h);
+    c.fillStyle='#5e1622'; c.fillRect(40,10,w-80,140);
+    c.strokeStyle='#ffd178'; c.lineWidth=9; c.strokeRect(45,15,w-90,130);
+    c.fillStyle='#ffe6a8'; c.textAlign='center'; c.textBaseline='middle';
+    c.font='bold 70px system-ui, sans-serif'; c.fillText('首都机场',w/2,62);
+    c.font='bold 28px system-ui, sans-serif'; c.fillText('CAPITAL AIRPORT',w/2,118);
+  });
+  addBoard(gateT.tex,20,4.2,-5,6.35,76.5);
+  addRaw(new THREE.BoxGeometry(.5,8.2,.5),0xb22a2a,-11.2,4.1,76.5);
+  addRaw(new THREE.BoxGeometry(.5,8.2,.5),0xb22a2a,1.2,4.1,76.5);
+  addRaw(new THREE.BoxGeometry(12.9,.45,.5),0xffd178,-5,8.2,76.5);
+  const p3T=boardTexture(512,160,(c,w,h)=>{
+    c.clearRect(0,0,w,h); c.fillStyle='#185a9a'; c.fillRect(0,0,w,h);
+    c.strokeStyle='#fff4d4'; c.lineWidth=8; c.strokeRect(7,7,w-14,h-14);
+    c.fillStyle='#fff'; c.textAlign='center'; c.textBaseline='middle';
+    c.font='bold 74px system-ui, sans-serif'; c.fillText('P3 停车楼',w/2,64);
+    c.font='bold 27px system-ui, sans-serif'; c.fillText('CAPITAL AIRPORT PARKING',w/2,126);
+  });
+  addBoard(p3T.tex,17,5.2,68,5.85,36.2);
+  const parkSign = makeNameSprite('P3 · 停车楼'); parkSign.scale.set(4.8,1.2,1); parkSign.position.set(39,6.0,58); g.add(parkSign);
+  const apSign = makeNameSprite('✈ 首都机场'); apSign.scale.set(5.4,1.35,1); apSign.position.set(-18,4.9,66); g.add(apSign);
 
-  // 碰撞：航站楼主体 + 指廊 + 三条登机桥（桥下也挡住）
+  // 出发大屏（随起降状态更新）
+  const depT=boardTexture(512,256,(c,w,h)=>{
+    c.fillStyle='#0b1220'; c.fillRect(0,0,w,h);
+    c.strokeStyle='#ffd178'; c.lineWidth=8; c.strokeRect(5,5,w-10,h-10);
+    c.fillStyle='#ffd178'; c.textAlign='left'; c.textBaseline='middle';
+    c.font='bold 36px system-ui, sans-serif'; c.fillText('出发 DEPARTURES',26,46);
+    c.font='22px system-ui, sans-serif'; c.fillStyle='#9fe8ff'; c.fillText('航班        目的地        状态',26,88);
+    c.font='24px monospace'; c.fillStyle='#e9f2ff'; c.fillText('FT401 北京    值机中',26,128); c.fillText('FT402 上海    值机中',26,166); c.fillText('FT403 广州    值机中',26,204);
+    c.font='bold 24px system-ui, sans-serif'; c.fillStyle='#ffcf7a'; c.textAlign='center'; c.fillText('Fat Tiger 40 · 12.18',w/2,234);
+  });
+  const depBoardMesh=addBoard(depT.tex,13,6.5,-5,4.35,50.5);
+  addRaw(new THREE.BoxGeometry(.22,1.5,.22),0x3e4654,-10.4,.75,50.3);
+  addRaw(new THREE.BoxGeometry(.22,1.5,.22),0x3e4654,.4,.75,50.3);
+  const departureBoard={ctx:depT.ctx,tex:depT.tex,nextAt:0};
+  function drawDepartureBoard(){
+    const c=departureBoard.ctx,w=512,h=256;
+    c.fillStyle='#0b1220'; c.fillRect(0,0,w,h);
+    c.strokeStyle='#ffd178'; c.lineWidth=8; c.strokeRect(5,5,w-10,h-10);
+    c.fillStyle='#ffd178'; c.textAlign='left'; c.textBaseline='middle';
+    c.font='bold 36px system-ui, sans-serif'; c.fillText('出发 DEPARTURES · 首都机场',26,46);
+    c.font='22px system-ui, sans-serif'; c.fillStyle='#9fe8ff'; c.fillText('航班        目的地        状态',26,88);
+    const routes=[['FT401','北京'],['FT402','上海'],['FT403','广州']];
+    const stOf=pl=>{
+      if(!pl)return ['值机中','#9fe8ff'];
+      switch(pl.state){
+        case 'parked':return ['值机中','#9fe8ff'];
+        case 'taxiTurn':case 'taxiOut':case 'lineup':return ['登机结束','#ffd76a'];
+        case 'roll':case 'climb':return ['已起飞','#ffb86b'];
+        case 'circuit':return ['巡航中','#b8d8ff'];
+        case 'approach':return ['进近中','#ffd76a'];
+        case 'rollout':case 'taxiIn':return ['已到达','#8ff0b0'];
+      }
+      return ['值机中','#9fe8ff'];
+    };
+    routes.forEach((r,i)=>{
+      const [txt,col]=stOf(fleet[i]);
+      c.font='24px monospace'; c.fillStyle='#e9f2ff'; c.fillText(r[0]+' '+r[1],26,128+i*38);
+      c.fillStyle=col; c.textAlign='right'; c.fillText(txt,486,128+i*38); c.textAlign='left';
+    });
+    c.font='bold 24px system-ui, sans-serif'; c.fillStyle='#ffcf7a'; c.textAlign='center';
+    c.fillText('Fat Tiger 40 · 12.18',w/2,234);
+    departureBoard.tex.needsUpdate=true;
+  }
+
+  // 首都机场碰撞：航站楼/T3红柱/雨棚柱/停车楼/P3柱/核心筒/龙门架/观景台栏杆
   for (let lx = -100; lx <= 100; lx += 12) for (let lz = -28; lz <= 28; lz += 12) addObstacle(AIRPORT.x + lx, AIRPORT.z + lz, 6.2, 9);
   for (let lx = -70; lx <= 70; lx += 14) for (let lz = -60; lz <= -30; lz += 12) addObstacle(AIRPORT.x + lx, AIRPORT.z + lz, 6.2, 9);
   for (const bx of [-45, 0, 45]) for (const bz of [-64, -70, -76, -80]) addObstacle(AIRPORT.x + bx, AIRPORT.z + bz, 4.3, 9);
-  for (const cx of [-19, -6.5, 6.5, 19]) addObstacle(AIRPORT.x + cx, AIRPORT.z + 36.8, 0.55, 5); // 航站楼入口雨棚立柱
+  for (const cx of [-19, -6.5, 6.5, 19]) addObstacle(AIRPORT.x + cx, AIRPORT.z + 36.8, 0.55, 5);
+  for (const cx of [-96,-81,-66,-51,-36,36,51,66,81,96]) addObstacle(AIRPORT.x + cx, AIRPORT.z + 35.2, 0.78, 9);
+  for (const [cx,cz] of p3Cols) addObstacle(AIRPORT.x + cx, AIRPORT.z + cz, 0.7, 5);
+  addObstacle(AIRPORT.x+94.3, AIRPORT.z+40.2, 2.8, 6);
+  addObstacle(AIRPORT.x+45.2, AIRPORT.z+45.4, 1.2, 3);
+  addObstacle(AIRPORT.x-11.2, AIRPORT.z+76.5, 0.55, 9);
+  addObstacle(AIRPORT.x+1.2, AIRPORT.z+76.5, 0.55, 9);
+  for (const [rx,rz] of [[113.35,-114],[122.65,-114],[118,-107.3],[118,-120.7]]) addObstacle(AIRPORT.x+rx, AIRPORT.z+rz, 0.55, 2);
+  addObstacle(AIRPORT.x+118, AIRPORT.z-110.5, 0.45, 3);
 
   // ---- 异步资产（延迟到玩家靠近机场才加载） ----
   const fleet = [];
@@ -2494,13 +2682,15 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -316, runwayZ2: -338, rwLen: 220 };
         const merged = bakeColored(term.scene, { roughness: .52, metalness: .12, shadow: true, receive: true }, o => !isGlow(o));
         const glow = bakeColored(term.scene, { basic: true, toneMapped: false }, isGlow);
         if (merged) g.add(merged);
-        if (glow) g.add(glow);
+        if (glow) { g.add(glow); (scene.userData.dayGlowMats ||= []).push(glow.material); }
       }
 
-      // 停车场：18 辆 CC0 真车（5 款）→ 每个车型 InstancedMesh 合批，共 5 次绘制
+      // P3 停车楼：24 辆 CC0 真车（5 款）→ 每个车型 InstancedMesh 合批，共 5 次绘制
       const slots = [];
-      for (let row = 0; row < 2; row++) for (let col = 0; col < 9; col++)
-        slots.push({ x: 52 + (col - 4) * 2.9, z: row ? 53 : 39, rot: row ? Math.PI : 0 });
+      const p3Rows=[41,54,60,72.5], p3Rots=[0,Math.PI,0,Math.PI];
+      const p3ColsSel=[0,2,4,7,9,12];
+      p3Rows.forEach((rz,ri)=>{ for(const ci of p3ColsSel) slots.push({x:46.9+ci*2.8,z:rz,rot:p3Rots[ri]}); });
+      while(slots.length<24) slots.push({x:46.9+13*2.8,z:72.5,rot:Math.PI});
       const byKind = new Map(CAR_MODELS.map(c => [c.kind, []]));
       slots.forEach((slot, i) => byKind.get(CAR_MODELS[i % CAR_MODELS.length].kind).push(slot));
       const dummy = new THREE.Object3D();
@@ -2545,7 +2735,7 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -316, runwayZ2: -338, rwLen: 220 };
         holder.rotation.order = 'YXZ';
         if (body) holder.add(body);
         if (gear) holder.add(gear);
-        if (glow) holder.add(glow);
+        if (glow) { holder.add(glow); (scene.userData.dayGlowMats ||= []).push(glow.material); }
         g.add(holder);
         holder.position.set(conf.gate, .14, GATE_Z);
         fleet.push({ holder, conf, gear, state: 'parked', t: 0, wait: conf.wait, x: conf.gate, z: GATE_Z, y: .14, rot: 0, speed: 0 });
@@ -2564,6 +2754,7 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -316, runwayZ2: -338, rwLen: 220 };
 
   window.__airportTick = (dt) => {
     if (departCooldown > 0) departCooldown = Math.max(0, departCooldown - dt);
+    if (performance.now() > departureBoard.nextAt) { departureBoard.nextAt = performance.now() + 700; drawDepartureBoard(); }
     for (const pl of fleet) {
       const conf = pl.conf;
       pl.t += dt;
@@ -2886,60 +3077,134 @@ function mceLogoTexture(){
   addObstacle(CX+5.2, CZ-5.2, 2.6);
 }
 
-/* ---------- 路边广告牌：广告位招租 ---------- */
+/* ---------- 全岛 40 大寿广告牌 / 灯杆竖幅（图集合批，共 3 次绘制） ---------- */
 {
-  const ac=document.createElement('canvas'); ac.width=640; ac.height=320;
-  const ag=ac.getContext('2d');
-  ag.fillStyle='#241a38'; ag.fillRect(0,0,640,320);
-  ag.strokeStyle='#d9ab4f'; ag.lineWidth=10; ag.strokeRect(14,14,612,292);
-  ag.fillStyle='#ffdf94'; ag.textAlign='center'; ag.textBaseline='middle';
-  ag.font='bold 96px system-ui, sans-serif'; ag.fillText('广告位招租',320,138);
-  ag.fillStyle='#cdbfe8'; ag.font='36px system-ui, sans-serif';
-  ag.fillText('魔术奥莱大道 · 欢迎入驻',320,238);
-  const adTex=new THREE.CanvasTexture(ac); adTex.colorSpace=THREE.SRGBColorSpace; adTex.anisotropy=4;
-  const billboardTexCache=new Map();
-  function billboardTex(title,sub,fg='#ffdf94',bg='#241a38'){
-    const key=title+'|'+sub+'|'+fg+'|'+bg;
-    if(billboardTexCache.has(key))return billboardTexCache.get(key);
-    const c=document.createElement('canvas'); c.width=640; c.height=320;
-    const g=c.getContext('2d');
-    g.fillStyle=bg; g.fillRect(0,0,640,320);
-    g.strokeStyle='#d9ab4f'; g.lineWidth=10; g.strokeRect(14,14,612,292);
-    g.fillStyle=fg; g.textAlign='center'; g.textBaseline='middle';
-    g.font='bold 92px system-ui, sans-serif'; g.fillText(title,320,132);
-    g.fillStyle='#e8dcff'; g.font='38px system-ui, sans-serif'; g.fillText(sub,320,238);
-    const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=4;
-    billboardTexCache.set(key,t); return t;
-  }
-  function billboard(x,z,ry,tex){
-    const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry; scene.add(g);
-    const pole=new THREE.Mesh(new THREE.CylinderGeometry(.09,.12,3.4,8),std(0x3c3848));
-    pole.position.y=1.7; pole.castShadow=true; g.add(pole);
-    const frame=new THREE.Mesh(new THREE.BoxGeometry(3.7,1.9,.14),std(0x2b2138));
-    frame.position.y=3.3; frame.castShadow=true; g.add(frame);
-    for(const s of [1,-1]){
-      const face=new THREE.Mesh(new THREE.PlaneGeometry(3.5,1.75),new THREE.MeshBasicMaterial({map:tex||adTex,toneMapped:false,side:THREE.DoubleSide}));
-      face.position.set(0,3.3,s*.085); face.rotation.y=s===1?0:Math.PI; g.add(face);
+  const SLOGANS=[
+    ['Fat Tiger 40!','胖虎四十大寿 · 12.18','#5d1030','#ffe6a8'],
+    ['胖虎四十大寿','HAPPY 40th, FAT TIGER!','#5a1626','#ffd98a'],
+    ['HAPPY 40!','四十而励 · 魔术不止','#172f4a','#ffe6a8'],
+    ['MAGIC NEVER AGES','Fat Tiger 40 · 12.18','#1d2b2e','#ffd27a'],
+    ['四十正好','一起为胖虎庆生','#55204a','#ffe7a8'],
+    ['12.18 生日快乐','胖虎大寿 · 魔术不止','#602018','#ffe4a0'],
+    ['FAT TIGER 40','首都机场祝寿星生日快乐','#12345a','#ffe6a8'],
+    ['胖虎，生日快乐！','40 YEARS OF MAGIC','#4c173f','#ffdf96'],
+    ['四十而励','魔术不止 · 大寿大吉','#203c36','#ffe4a0'],
+    ['生日快乐','四十不惑 · 越变越年轻','#5a2a18','#ffe8b0'],
+    ['TIGER 40','胖虎四十大寿 · 12.18','#3b1b50','#ffd98a'],
+    ['大寿大吉','魔术世界 · 一起庆生','#5d1030','#ffe6a8'],
+    ['FAT TIGER','FORTY & FABULOUS','#173a52','#ffe2a0'],
+    ['胖虎 40','感谢一路相伴','#46214c','#ffe6a8'],
+    ['寿宴 · 西舞台','20:00 多人合演','#5d1426','#ffd98a'],
+    ['40 · MAGIC','一起喊生日快乐','#192f3d','#ffe7a8'],
+  ];
+  const atlas=document.createElement('canvas'); atlas.width=1024; atlas.height=512;
+  const ac=atlas.getContext('2d');
+  SLOGANS.forEach(([title,sub,bg,fg],i)=>{
+    const col=i%4,row=(i/4)|0,x=col*256,y=row*128;
+    const gr=ac.createLinearGradient(x,y,x+256,y+128); gr.addColorStop(0,bg); gr.addColorStop(1,'#1a1226');
+    ac.fillStyle=gr; ac.fillRect(x,y,256,128);
+    ac.strokeStyle='#e9bd63'; ac.lineWidth=5; ac.strokeRect(x+5,y+5,246,118);
+    ac.strokeStyle='rgba(255,220,150,.35)'; ac.lineWidth=1.5; ac.strokeRect(x+11,y+11,234,106);
+    ac.fillStyle=fg; ac.textAlign='center'; ac.textBaseline='middle';
+    let ts=title.length>13?27:title.length>9?33:42;
+    ac.font=`bold ${ts}px system-ui, sans-serif`; ac.fillText(title,x+128,y+50);
+    ac.font='bold 21px system-ui, sans-serif'; ac.fillStyle='#ffe9c8'; ac.fillText(sub,x+128,y+94);
+  });
+  const atlasTex=new THREE.CanvasTexture(atlas); atlasTex.colorSpace=THREE.SRGBColorSpace; atlasTex.anisotropy=4;
+  const faces=[], frames=[];
+  function pushGeo(dst,geo,matrix,color){
+    const ng=geo.index?geo.toNonIndexed():geo; const P=ng.attributes.position,N=ng.attributes.normal,U=ng.attributes.uv;
+    const v=new THREE.Vector3(), nm=new THREE.Vector3();
+    for(let i=0;i<P.count;i++){
+      v.fromBufferAttribute(P,i).applyMatrix4(matrix); dst.pos.push(v.x,v.y,v.z);
+      if(N){ nm.fromBufferAttribute(N,i).applyMatrix3(new THREE.Matrix3().getNormalMatrix(matrix)).normalize(); dst.nor.push(nm.x,nm.y,nm.z); } else dst.nor.push(0,1,0);
+      if(dst.uv){ if(U) dst.uv.push(U.getX(i),U.getY(i)); else dst.uv.push(0,0); }
+      if(dst.col) dst.col.push(color.r,color.g,color.b);
     }
-    if(Math.hypot(x,z)>75)trackBackdrop.props.push(g.clone());
+    if(ng!==geo) ng.dispose();
+  }
+  const faceBuf={pos:[],nor:[],uv:[]}, frameBuf={pos:[],nor:[],col:[]};
+  const darkFrame=new THREE.Color(0x2b2138), darkPole=new THREE.Color(0x34303f), gold=new THREE.Color(0xd9ab4f);
+  function billboard(x,z,ry,idx=0){
+    const col=((idx%16)+16)%16%4, row=(((idx%16)+16)%16/4)|0;
+    const pg=new THREE.PlaneGeometry(3.5,1.75);
+    const uv=pg.attributes.uv;
+    for(let i=0;i<uv.count;i++){
+      const u=uv.getX(i),v=uv.getY(i);
+      uv.setXY(i,(col+u)/4, (3-row)/4 + v/4);
+    }
+    const M=new THREE.Matrix4().makeRotationY(ry).setPosition(x,3.3,z);
+    pushGeo(faceBuf,pg,M,null); pg.dispose();
+    // 背面略缩回的衬板 + 立柱
+    const poleG=new THREE.CylinderGeometry(.09,.12,3.4,8); const Mp=new THREE.Matrix4().makeTranslation(x,1.7,z);
+    pushGeo(frameBuf,poleG,Mp,darkPole); poleG.dispose();
+    const frG=new THREE.BoxGeometry(3.7,1.9,.14); const Mf=new THREE.Matrix4().makeRotationY(ry).setPosition(x,3.3,z);
+    pushGeo(frameBuf,frG,Mf,darkFrame); frG.dispose();
+    const topG=new THREE.BoxGeometry(3.8,.14,.2); const Mt=new THREE.Matrix4().makeRotationY(ry).setPosition(x,4.32,z);
+    pushGeo(frameBuf,topG,Mt,gold); topG.dispose();
     addObstacle(x,z,.55);
   }
-  billboard(-13.5,45.5,0);
-  billboard(13.5,45.5,0);
-  billboard(5,-24,-Math.PI/2);
-  billboard(32,5,-Math.PI/2);
-  billboard(-32,5,Math.PI);
-  // 18号寿宴前新增：环路与主路广告牌（文案定版清单，共用纹理缓存）
-  billboard(-84,10,Math.PI/2,billboardTex('胖虎四十大寿','12月18日 · 后场舞台','#ffe9a8','#5d1030'));
-  billboard(-116,16,-0.9,billboardTex('胖虎四十大寿','沿西大路 · 草甸方向','#ffe9a8','#5d1030'));
-  billboard(102,74,-0.7,billboardTex('魔术菜市场','今日开市 · 食材齐全','#fff3d0','#274a2e'));
-  billboard(84,58,-0.7,billboardTex('魔术奥莱 · 招商中','三家旺铺 欢迎入驻'));
-  billboard(-10,126,0.15,billboardTex('南岛农场','采摘 · 瓜果飘香','#eaffd8','#2e4a2e'));
-  billboard(-122,28,-1.1,billboardTex('西边草甸','小湖 · 钓翁在那儿','#d8f6ff','#27455e'));
-  billboard(-148,-86,0.9,billboardTex('城堡后山','松林 · 小祠','#e6e2ff','#2e3352'));
-  billboard(70,-70,0.9,billboardTex('魔术奥莱 · 招商中','三家旺铺 欢迎入驻'));
-  billboard(112,-52,1.2,billboardTex('胖虎四十大寿','12月18日 · 欢迎来庆典','#ffe9a8','#5d1030'));
-  billboard(-52,104,0.3,billboardTex('南岛农场','采摘 · 瓜果飘香','#eaffd8','#2e4a2e'));
+  // 原有位置全部改成大寿广告，并新增环路/放射路/首都机场周边
+  const boards=[
+    [-13.5,45.5,0,0],[13.5,45.5,0,1],[5,-24,-Math.PI/2,2],[32,5,-Math.PI/2,3],[-32,5,Math.PI,4],
+    [-84,10,Math.PI/2,5],[-100,25,-0.9,6],[88,98,-0.7,7],[84,58,-0.7,8],[-44,118,0.15,9],
+    [-145,24,-1.1,10],[-148,-86,0.9,11],[70,-70,0.9,12],[122,-40,1.2,13],[-58,134,0.3,14],
+    // 新增：环路/外围
+    [70,110,0.6,0],[152,60,-0.9,1],[150,-40,-1.2,2],[-165,75,0.8,3],[-25,170,0.1,4],
+    [-182,-30,-0.8,5],[-112,-150,0.3,6],[105,-132,0.7,7],[-35,-138,-0.4,8],[140,-110,0.9,9],
+    // 首都机场陆侧与郊区
+    [-40,-128,0.2,10],[32,-126,-0.2,11],[80,-104,-0.5,12],[-85,-118,0.5,13],[114,-118,-0.7,14],
+    [-150,-40,0.4,15],[60,-85,-0.9,0],[-60,-88,0.9,1],
+  ];
+  boards.forEach(([x,z,ry,idx])=>billboard(x,z,ry,idx));
+  const faceGeo=new THREE.BufferGeometry();
+  faceGeo.setAttribute('position',new THREE.Float32BufferAttribute(faceBuf.pos,3));
+  faceGeo.setAttribute('normal',new THREE.Float32BufferAttribute(faceBuf.nor,3));
+  faceGeo.setAttribute('uv',new THREE.Float32BufferAttribute(faceBuf.uv,2));
+  const faceMesh=new THREE.Mesh(faceGeo,new THREE.MeshBasicMaterial({map:atlasTex,toneMapped:false,side:THREE.DoubleSide}));
+  faceMesh.frustumCulled=false; scene.add(faceMesh);
+  const frameGeo=new THREE.BufferGeometry();
+  frameGeo.setAttribute('position',new THREE.Float32BufferAttribute(frameBuf.pos,3));
+  frameGeo.setAttribute('normal',new THREE.Float32BufferAttribute(frameBuf.nor,3));
+  frameGeo.setAttribute('color',new THREE.Float32BufferAttribute(frameBuf.col,3));
+  const frameMesh=new THREE.Mesh(frameGeo,new THREE.MeshLambertMaterial({vertexColors:true}));
+  frameMesh.frustumCulled=false; scene.add(frameMesh);
+  const bbClone=new THREE.Group(); bbClone.add(faceMesh.clone(),frameMesh.clone()); trackBackdrop.props.push(bbClone);
+
+  // 灯杆生日竖幅（一张图集 + 一个网格）
+  const banCv=document.createElement('canvas'); banCv.width=512; banCv.height=384;
+  const bc=banCv.getContext('2d');
+  const BANNERS=[['Fat Tiger 40!','#6a1628'],['胖虎四十大寿','#173b55'],['HAPPY 40!','#5a2048'],['12.18 生日快乐','#5c3118']];
+  BANNERS.forEach(([txt,bg],i)=>{
+    const x=i*128; const gr=bc.createLinearGradient(x,0,x+128,384); gr.addColorStop(0,bg); gr.addColorStop(1,'#241426'); bc.fillStyle=gr; bc.fillRect(x,0,128,384);
+    bc.strokeStyle='#ffd77a'; bc.lineWidth=5; bc.strokeRect(x+5,5,118,374);
+    bc.save(); bc.translate(x+64,192); bc.rotate(-Math.PI/2);
+    bc.fillStyle='#ffe7ab'; bc.textAlign='center'; bc.textBaseline='middle';
+    bc.font=`bold ${txt.length>11?30:36}px system-ui, sans-serif`; bc.fillText(txt,0,0);
+    bc.restore();
+    bc.fillStyle='#ffd77a'; bc.beginPath(); bc.arc(x+64,36,12,0,Math.PI*2); bc.fill();
+    bc.beginPath(); bc.arc(x+64,348,12,0,Math.PI*2); bc.fill();
+  });
+  const banTex=new THREE.CanvasTexture(banCv); banTex.colorSpace=THREE.SRGBColorSpace;
+  const banBuf={pos:[],nor:[],uv:[]};
+  const addBanner=(x,y,z,ry,idx)=>{
+    const g=new THREE.PlaneGeometry(.78,2.05); const uv=g.attributes.uv;
+    for(let i=0;i<uv.count;i++) uv.setXY(i,(idx+uv.getX(i))/4,uv.getY(i));
+    pushGeo(banBuf,g,new THREE.Matrix4().makeRotationY(ry).setPosition(x,y,z),null); g.dispose();
+  };
+  for(let i=0;i<16;i++){
+    const a=i/16*Math.PI*2+.2, r=123.25;
+    addBanner(Math.cos(a)*r,2.0,Math.sin(a)*r,Math.PI/2-a,i%4);
+  }
+  // 首都机场大道 + 进场支路两侧竖幅（世界坐标）
+  for(const [bx,bz] of [[-11,-112],[-11,-124],[1,-118],[37,-120],[45,-128],[37,-136]]) addBanner(bx,2.15,bz,Math.PI/2,Math.floor(Math.abs(bx+bz))%4);
+  const banGeo=new THREE.BufferGeometry();
+  banGeo.setAttribute('position',new THREE.Float32BufferAttribute(banBuf.pos,3));
+  banGeo.setAttribute('normal',new THREE.Float32BufferAttribute(banBuf.nor,3));
+  banGeo.setAttribute('uv',new THREE.Float32BufferAttribute(banBuf.uv,2));
+  const banMesh=new THREE.Mesh(banGeo,new THREE.MeshBasicMaterial({map:banTex,toneMapped:false,side:THREE.DoubleSide}));
+  banMesh.frustumCulled=false; scene.add(banMesh);
+  const bbClone2=new THREE.Group(); bbClone2.add(banMesh.clone()); trackBackdrop.props.push(bbClone2);
 }
 /* ---------- 城堡旁 Bicycle 珐琅招牌 ---------- */
 {
@@ -3593,6 +3858,58 @@ let fireflies, fireflyBase;
 const outside=new THREE.Group();
 for(const obj of [...scene.children]) if(!obj.isLight || obj.isPointLight) outside.add(obj);
 scene.add(outside);
+/* ---------- 主世界车辆大灯/尾灯（共享顶点色发光网格，只点亮驾驶中的车） ---------- */
+function makeCarLampMesh(len,wid){
+  const parts=[];
+  const add=(x,y,z,w,h,d,col)=>{ const g=new THREE.BoxGeometry(w,h,d); g.translate(x,y,z); parts.push({g,col}); };
+  const front=[1,0.94,0.76];
+  const rear=[1,0.10,0.08];
+  for(const sx of [-1,1]){
+    add(sx*wid*0.31,0.78,len*0.5-0.03,0.34,0.17,0.07,front);
+    add(sx*wid*0.33,0.94,-len*0.5+0.03,0.30,0.15,0.07,rear);
+  }
+  const pos=[],col=[];
+  for(const {g,col:c} of parts){
+    const ng=g.toNonIndexed(); const P=ng.attributes.position;
+    for(let i=0;i<P.count;i++){pos.push(P.getX(i),P.getY(i),P.getZ(i));col.push(c[0],c[1],c[2]);}
+    g.dispose(); ng.dispose();
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false}));
+}
+/* ---------- Fat Tiger 40 飞艇 ---------- */
+let blimp=null;
+{
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.SphereGeometry(1,20,14),new THREE.MeshStandardMaterial({color:0xe9dcc0,roughness:.55,metalness:.12}));
+  body.scale.set(7,5,16); g.add(body);
+  const red=new THREE.MeshStandardMaterial({color:0x9c2436,roughness:.5,metalness:.15});
+  for(const sx of [-1,1]){
+    const fin=new THREE.Mesh(new THREE.BoxGeometry(.35,4.6,5.2),red);
+    fin.position.set(sx*4.5,0,-13.4); fin.rotation.z=sx*.35; g.add(fin);
+  }
+  const topFin=new THREE.Mesh(new THREE.BoxGeometry(5.2,.35,5.6),red); topFin.position.set(0,4.2,-13.4); g.add(topFin);
+  const cabin=new THREE.Mesh(new THREE.BoxGeometry(3.4,1.6,7.2),new THREE.MeshStandardMaterial({color:0x2b2941,roughness:.5,metalness:.3}));
+  cabin.position.set(0,-5.1,1.2); g.add(cabin);
+  const bc=document.createElement('canvas'); bc.width=1024; bc.height=256;
+  const cg=bc.getContext('2d');
+  const grd=cg.createLinearGradient(0,0,0,256); grd.addColorStop(0,'#77182c'); grd.addColorStop(1,'#4c1024'); cg.fillStyle=grd; cg.fillRect(0,0,1024,256);
+  cg.strokeStyle='#ffd77a'; cg.lineWidth=12; cg.strokeRect(10,10,1004,236);
+  cg.fillStyle='#ffe39a'; cg.textAlign='center'; cg.textBaseline='middle';
+  cg.font='bold 122px system-ui, sans-serif'; cg.fillText('Fat Tiger 40!',512,112);
+  cg.font='bold 44px system-ui, sans-serif'; cg.fillStyle='#ffd0a0'; cg.fillText('胖虎四十大寿 · 12.18',512,200);
+  const btex=new THREE.CanvasTexture(bc); btex.colorSpace=THREE.SRGBColorSpace;
+  const bmat=new THREE.MeshBasicMaterial({map:btex,toneMapped:false,side:THREE.DoubleSide});
+  for(const sx of [-1,1]){
+    const banner=new THREE.Mesh(new THREE.PlaneGeometry(22,5.5),bmat);
+    banner.position.set(sx*7.15,0.1,0); banner.rotation.y=sx*Math.PI/2; g.add(banner);
+  }
+  g.position.set(0,104,-68);
+  outside.add(g); blimp=g;
+}
 const carViews=new Map();
 for(const [id,kind,name,x,z,color,rot] of [
   ['audi-tt','audi','奥迪 TTS',40,-66],
@@ -3648,18 +3965,21 @@ for(const [id,kind,name,x,z,color,rot] of [
       const wrap=new THREE.Group(); wrap.add(carMesh);
       if(view.kind==='ambulance'){
         const red=new THREE.MeshStandardMaterial({color:0xd92b2b,emissive:0x551111,roughness:.5});
-        const stripeGeo=new THREE.BoxGeometry(.06,.36,3.0);
-        for(const sx of [-1,1]){ const st=new THREE.Mesh(stripeGeo,red); st.position.set(sx*1.02,1.05,-.2); wrap.add(st); }
+        const stripeGeo=new THREE.BoxGeometry(.06,.34,2.9);
+        for(const sx of [-1,1]){ const st=new THREE.Mesh(stripeGeo,red); st.position.set(sx*1.08,1.1,-.25); wrap.add(st); }
         const beaconGeo=new THREE.BoxGeometry(.32,.16,.24);
-        for(const sx of [-.42,.42]){ const b=new THREE.Mesh(beaconGeo,new THREE.MeshBasicMaterial({color:0xff3044})); b.position.set(sx,2.58,.45); wrap.add(b); }
+        const bcols=[0x2e7dff,0xff3044];
+        [-.42,.42].forEach((sx,i)=>{ const b=new THREE.Mesh(beaconGeo,new THREE.MeshBasicMaterial({color:bcols[i]})); b.position.set(sx,2.58,.45); wrap.add(b); });
       }
+      view.lamps=makeCarLampMesh(cfg.len,view.kind==='ambulance'?2.12:1.95);
+      view.lamps.visible=false; wrap.add(view.lamps);
       view.detail.clear(); view.detail.add(wrap);
       view.wheels=[]; view.wheelRadius=0;
       view.setDetail=()=>0;      // 真车单网格，不再使用旧车低模代理
     }
   }catch(_){}
 })();
-const parkingLabel=makeNameSprite('P · 停车场');
+const parkingLabel=makeNameSprite('P1 · 城堡停车');
 parkingLabel.position.set(40,4,-61);parkingLabel.scale.set(5,1.25,1);outside.add(parkingLabel);
 const rideBtn=document.getElementById('rideBtn'),brake=document.getElementById('brake');
 const wish=document.getElementById('wish');
@@ -4031,28 +4351,37 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
 {
   const outer = new THREE.Group(); outside.add(outer); worldParts.push(outer);
   const roadMat = std(0x5a4a6d), roadEdgeMat = std(0xd9b36a);
-  function road(x1, z1, x2, z2, w = 4.2) {
+  const roadCenterMat=std(0xf0e3bf);
+  const lampPostMat=std(0x3c3848), lampBulbMat=new THREE.MeshBasicMaterial({color:0xffd98d});
+  function road(x1, z1, x2, z2, w = 7) {
     const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
+    const ang = -Math.atan2(dz, dx);
     const m = new THREE.Mesh(new THREE.BoxGeometry(len, .07, w), roadMat);
     m.position.set((x1 + x2) / 2, .035, (z1 + z2) / 2);
-    m.rotation.y = -Math.atan2(dz, dx);
+    m.rotation.y = ang;
     m.receiveShadow = true; outer.add(m);
     for (const side of [-1, 1]) {
       const e = new THREE.Mesh(new THREE.BoxGeometry(len, .09, .22), roadEdgeMat);
       e.position.set((x1 + x2) / 2, .05, (z1 + z2) / 2);
-      e.rotation.y = m.rotation.y;
-      e.translateZ(side * (w / 2 + .12));
+      e.rotation.y = ang; e.translateZ(side * (w / 2 + .12));
       outer.add(e);
     }
-    const lamps = Math.max(2, Math.floor(len / 22));
+    // 中线虚线（加宽后的双向车道）
+    for (let d = 4; d < len - 3; d += 9) {
+      const t = d / len;
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(3.0, .02, .16), roadCenterMat);
+      dash.position.set(x1 + dx * t, .075, z1 + dz * t); dash.rotation.y = ang;
+      outer.add(dash);
+    }
+    const lamps = Math.max(2, Math.floor(len / 24));
     for (let i = 1; i < lamps; i++) {
       const t = i / lamps, side = i % 2 ? 1 : -1;
-      const lx = x1 + dx * t + (-dz / len) * side * (w / 2 + 1.1);
-      const lz = z1 + dz * t + (dx / len) * side * (w / 2 + 1.1);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(.055, .07, 2.6, 8), std(0x3c3848));
-      post.position.set(lx, 1.3, lz); post.castShadow = true; outer.add(post);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(.17, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd98d }));
-      bulb.position.set(lx, 2.72, lz); outer.add(bulb);
+      const lx = x1 + dx * t + (-dz / len) * side * (w / 2 + 1.35);
+      const lz = z1 + dz * t + (dx / len) * side * (w / 2 + 1.35);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(.06, .075, 3.0, 8), lampPostMat);
+      post.position.set(lx, 1.5, lz); post.castShadow = true; outer.add(post);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(.18, 10, 8), lampBulbMat);
+      bulb.position.set(lx, 3.08, lz); outer.add(bulb);
       addObstacle(lx, lz, .45);
     }
   }
@@ -4078,34 +4407,42 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
     addObstacle(x, z, 1.05 * s, 5.2 * s);
     return g;
   }
-  // 四条外圈道路：从核心区通往四个新区
-  road(38, 58, 118, 90);
-  road(0, 78, -20, 146);
-  road(-82, 0, -146, 42);
-  road(0, -82, -33, -140);
-  road(82, -82, 125, -125, 3.6); // 环路东北口 → 边角祭坛
-  // 一环路：半径约116米的外圈环路，四条放射路都从这里接出去
+  // 加宽后的放射道路：连接核心区与各新区
+  road(38, 58, 118, 90, 7);        // 奥莱大道 / 菜市场路
+  road(0, 78, -20, 146, 7);        // 农场路
+  road(-82, 0, -146, 42, 7);       // 草甸路
+  road(0, -82, 0, -116, 7);        // 后山路（接北环）
+  road(82, -82, 125, -125, 6.5);   // 祭坛路
+  // 一环路：加宽到 12m（半径110–122）
   {
-    const ringRoad = new THREE.Mesh(new THREE.RingGeometry(112, 120, 128), std(0x4a3a63));
+    const ringRoad = new THREE.Mesh(new THREE.RingGeometry(110, 122, 128), std(0x4a3a63));
     ringRoad.rotation.x = -Math.PI / 2; ringRoad.position.y = .045; ringRoad.receiveShadow = true; outer.add(ringRoad);
-    for (const [rIn, rOut] of [[111.6, 112.2], [119.8, 120.4]]) {
+    for (const [rIn, rOut] of [[109.5, 110.1], [121.9, 122.5]]) {
       const edge = new THREE.Mesh(new THREE.RingGeometry(rIn, rOut, 128), new THREE.MeshBasicMaterial({ color: 0xd9b36a, transparent: true, opacity: .55, depthWrite: false }));
       edge.rotation.x = -Math.PI / 2; edge.position.y = .06; outer.add(edge);
     }
-    for (let i = 0; i < 12; i++) {
-      const a = i / 12 * Math.PI * 2 + .26, lx = Math.cos(a) * 121.5, lz = Math.sin(a) * 121.5;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(.055, .07, 2.6, 8), std(0x3c3848));
-      post.position.set(lx, 1.3, lz); post.castShadow = true; outer.add(post);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(.17, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd98d }));
-      bulb.position.set(lx, 2.72, lz); outer.add(bulb);
+    const center = new THREE.Mesh(new THREE.RingGeometry(115.82,116.14,128), new THREE.MeshBasicMaterial({ color:0xf0e3bf, transparent:true, opacity:.42, depthWrite:false }));
+    center.rotation.x=-Math.PI/2; center.position.y=.062; outer.add(center);
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * Math.PI * 2 + .2, lx = Math.cos(a) * 123.7, lz = Math.sin(a) * 123.7;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(.06, .075, 3.0, 8), std(0x3c3848));
+      post.position.set(lx, 1.5, lz); post.castShadow = true; outer.add(post);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(.18, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd98d }));
+      bulb.position.set(lx, 3.08, lz); outer.add(bulb);
       addObstacle(lx, lz, .45);
     }
-    outerSign('菜市场 →', 94, 68, 3.8, 0xffd76a);
-    outerSign('农场 ↓', -12, 115, 3.8, 0xa7f2b0);
-    outerSign('草甸 ←', -111, 34, 3.8, 0x9fe8ff);
-    outerSign('后山 ←', -26, -113, 3.8, 0xcfd8ff);
-    outerSign('机场 ↗', 42, -102, 3.8, 0x9fe8ff);
-    outerSign('祭坛 ↗', 82, -82, 3.8, 0xffe6b0);
+    // 指路牌 + 道路名
+    outerSign('一环路 · 菜市场 →', 104, 76, 3.8, 0xffd76a);
+    outerSign('一环路 · 农场 ↓', -14, 128, 3.8, 0xa7f2b0);
+    outerSign('一环路 · 草甸 ←', -123, 38, 3.8, 0x9fe8ff);
+    outerSign('一环路 · 后山 ←', -32, -124, 3.8, 0xcfd8ff);
+    outerSign('一环路 · 首都机场 ↖', 28, -99, 3.8, 0x9fe8ff);
+    outerSign('一环路 · 祭坛 ↗', 90, -90, 3.8, 0xffe6b0);
+    outerSign('奥莱大道', 75, 80, 3.4, 0xffe1a5);
+    outerSign('农场路', -10, 137, 3.4, 0xa7f2b0);
+    outerSign('草甸路', -138, 32, 3.4, 0x9fe8ff);
+    outerSign('后山路', -8, -100, 3.2, 0xcfd8ff);
+    outerSign('祭坛路', 110, -100, 3.2, 0xffe6b0);
   }
   // 菜市场中央巷道与管理处：摊位沿巷两侧排布，老街长坐镇管理
   {
@@ -4203,16 +4540,16 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
   // 外圈点缀：确定性种子散布树木、石块和花点，避开四个新区中心
   const rr = mulberry32(216);
   const centers = [[128,92],[-20,150],[-150,45],[-175,-110],[0,0]];
-  const outerRoads = [[38,58,118,90],[0,78,-20,146],[-82,0,-146,42],[0,-82,-33,-140],[82,-82,125,-125]];
+  const outerRoads = [[38,58,118,90],[0,78,-20,146],[-82,0,-146,42],[0,-82,0,-116],[82,-82,125,-125]];
   const segDistOuter = (x, z, x1, z1, x2, z2) => { const dx = x2 - x1, dz = z2 - z1; const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / ((dx * dx + dz * dz) || 1))); return Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t)); };
-  const nearOuterRoad = (x, z, pad = 5) => outerRoads.some(([x1, z1, x2, z2]) => segDistOuter(x, z, x1, z1, x2, z2) < pad);
+  const nearOuterRoad = (x, z, pad = 7) => outerRoads.some(([x1, z1, x2, z2]) => segDistOuter(x, z, x1, z1, x2, z2) < pad);
   const inAirport = (x, z) => (Math.abs(x) < 132 && z < -108) || (Math.abs(x - 52) < 9 && z > -150 && z < -94);
   let placedTrees = 0, placedRocks = 0;
   for (let i = 0; i < 220 && (placedTrees < 42 || placedRocks < 20); i++) {
     const a = rr() * Math.PI * 2, d = 118 + rr() * 82;
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (centers.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 24)) continue;
-    if (d > 107 && d < 125) continue; // 避开一环路路面
+    if (d > 104 && d < 128) continue; // 避开加宽后的一环路
     if (nearOuterRoad(x, z) || inAirport(x, z)) continue;
     if (placedTrees < 42 && rr() < .68) { tree(x, z, .8 + rr() * .5); placedTrees++; continue; }
     if (placedRocks < 20) {
@@ -4221,12 +4558,12 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
       addObstacle(x, z, .8); placedRocks++;
     }
   }
-  // 沿四条主路两侧成簇补树：玩家赶路时视野里一直有绿化，不再穿大空地
-  for(const [x1,z1,x2,z2] of [[38,58,118,90],[0,78,-20,146],[-82,0,-146,42],[0,-82,-33,-140]]){
+  // 沿主路两侧成簇补树（避让加宽后的路面和灯杆）
+  for(const [x1,z1,x2,z2] of [[38,58,118,90],[0,78,-20,146],[-82,0,-146,42],[0,-82,0,-116]]){
     const dx=x2-x1,dz=z2-z1,len=Math.hypot(dx,dz),px=-dz/len,pz=dx/len;
     for(const t of [.3,.5,.7,.88]){
       const side=((t*10)|0)%2?1:-1;
-      const bx=x1+dx*t+px*side*7, bz=z1+dz*t+pz*side*7;
+      const bx=x1+dx*t+px*side*9, bz=z1+dz*t+pz*side*9;
       if(Math.hypot(bx,bz)>205||inAirport(bx,bz))continue;
       tree(bx,bz,.85+(((t*10)|0)%3)*.12);
     }
@@ -4239,8 +4576,8 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
       const a = rr() * Math.PI * 2, d = 112 + rr() * 92;
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (centers.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 20)) continue;
-      if (d > 107 && d < 125) continue;
-      if (nearOuterRoad(x, z, 3) || inAirport(x, z)) continue;
+      if (d > 104 && d < 128) continue;
+      if (nearOuterRoad(x, z, 4.5) || inAirport(x, z)) continue;
       pos[made * 3] = x; pos[made * 3 + 1] = terrainHeight(x, z) + .28; pos[made * 3 + 2] = z;
       const c = cols[made % cols.length]; col[made * 3] = c.r; col[made * 3 + 1] = c.g; col[made * 3 + 2] = c.b;
       made++;
@@ -4344,7 +4681,8 @@ function nearestCar(){
   const p=player.root.position;
   let best=null,bd=Infinity;
   for(const v of carViews.values()){
-    if(v.state.driver)continue;
+    const drv=v.state.driver;
+    if(drv && !(String(drv).startsWith('npc:')&&v.state.id==='ambulance'))continue;
     const d=Math.hypot(p.x-v.state.x,p.z-v.state.z);
     if(d<bd){bd=d;best=v.state;}
   }
@@ -5367,7 +5705,7 @@ const LANDMARKS_MINI=[
   {x:0,z:-68,t:'城堡',c:'#7ab8ff'},{x:0,z:68,t:'奥莱',c:'#ffd76a'},
   {x:44,z:-34,t:'营地',c:'#7ee787'},{x:-38,z:42,t:'剧场',c:'#c9a4ff'},
   {x:125,z:-125,t:'祭坛',c:'#ffe6b0'},{x:-64,z:0,t:'庆典',c:'#ff8aa0'},
-  {x:40,z:-66,t:'停车',c:'#9fb6cc'},{x:0,z:-205,t:'机场',c:'#9fe8ff'},{x:88,z:24,t:'印厂',c:'#ffb27a'},{x:128,z:92,t:'菜市',c:'#ffd76a'},
+  {x:40,z:-66,t:'P1停车',c:'#9fb6cc'},{x:68,z:-133,t:'P3停车',c:'#9fb6cc'},{x:0,z:-160,t:'首都机场',c:'#9fe8ff'},{x:88,z:24,t:'印厂',c:'#ffb27a'},{x:128,z:92,t:'菜市',c:'#ffd76a'},
   {x:-20,z:150,t:'农场',c:'#a7f2b0'},{x:-150,z:45,t:'草甸',c:'#9fe8ff'},{x:-175,z:-110,t:'后山',c:'#cfd8ff'},
 ];
 function updateMinimap(nowMs){
@@ -6100,7 +6438,7 @@ function receiveChat(data){
 }
 function updateBubbles(){
   for(const [id,b] of bubbles){
-    const root=id===Multiplayer.myId ? player.root : Multiplayer.remotes.get(id)?.wizard.root;
+    const root=id===Multiplayer.myId ? player.root : (Multiplayer.remotes.get(id)?.wizard.root || npcViews.get(id)?.wizard.root);
     if(!root || performance.now()>b.until){ b.el.remove(); bubbles.delete(id); continue; }
     projected.copy(root.position); projected.y+=4;
     projected.project(camera);
@@ -6463,7 +6801,7 @@ function talkPick(id,key,arr){
   talkSeen.set(k,i); return a[i];
 }
 // 额外可闲聊的 NPC（客户端判定，无需服务端 fan 标记）：摊主/护士/BPCC/硬币玩家/露娜/诺亚
-const TALK_IDS=new Set(['market-veg','market-meat','market-cake','nurse-1','nurse-2','bpcc-boss','bpcc-printer','coin-player','npc-0','npc-1']);
+const TALK_IDS=new Set(['market-veg','market-meat','market-cake','nurse-1','nurse-2','bpcc-boss','bpcc-printer','coin-player','npc-0','npc-1','airport-info','airport-ground']);
 // 结构：[开场池, [[话题, 答案|答案池], ...], {today, after, afterGive}?]，答案/开场均可轮换且不复读上一句
 const smallTalk={
   cards:[['要看我单手切牌吗？先等等，我得把刚才飞出去的那张找回来。','单手切牌练第三年了，沙发底下已经躺了半副牌。','找牌还是切牌？说好了，我这牌一飞出去就得满地捡。'],[
@@ -6639,6 +6977,84 @@ const smallTalk={
     ['摩根和行走啥区别？',['摩根稀罕，行走亲民。拿着都体面。','都进背包，死亡不掉银币，放心换。']]]],
 };
 
+Object.assign(smallTalk,{
+  'airport-info':[['欢迎来到首都机场！值机、问路、找停车楼都可以问我。','首都机场今天挂满了 Fat Tiger 40 的祝福牌，胖虎四十大寿，欢迎来庆生！','航班看出发大屏就行，P3 停车楼在航站楼东侧。'],[
+    ['停车场在哪？',['P3 停车楼在航站楼东侧，进场支路接北环路，落客环线正门下车。','正门是落客环线，停车往东侧 P3 停车楼走，斑马线直达。']],
+    ['怎么去庆典？',['出机场往南上北环路，绕到西边就是庆典舞台；今晚还有大寿合演。','从首都机场上北环路向西，到西边舞台找胖虎！']],
+    ['飞往哪里？',['C919 飞北京，A320 飞上海，B787 飞广州——都是 Fat Tiger 40 主题航班。','大屏上写着呢，值机中、登机结束、已起飞都会更新。']]],
+    {today:['胖虎四十大寿！首都机场祝寿星生日快乐，起落平安！'],after:['寿宴散场了，首都机场的祝福牌还挂着，欢迎常来。']}],
+  'airport-ground':[['P3 停车楼往里走，车位管够，注意别占救护车通道。','来给胖虎祝寿的吧？停好车从连廊走去航站楼正门。','落客环线即停即走，长停请进 P3 停车楼。'],[
+    ['哪里能停车？',['P3 停车楼四排车位，蓝牌分区，入口在航站楼东侧。','停车楼里按 A/B/C 分区找车，别停到通道上。']],
+    ['今晚有什么节目？',['Fat Tiger 40！今晚西舞台给胖虎庆生，看完飞机就去占座！','大寿合演在晚上八点，西边舞台，早去前排。']],
+    ['救护车呢？',['救护车归奥莱医院管，谁乱开走 Lily 和 Lucy 会追出来的。','抢救护车？她们俩轮着追，还会骂人呢。']]],
+    {today:['今天大寿！P3 停车楼都挂上 Fat Tiger 40 的旗子了，欢迎光临首都机场！'],after:['寿宴过了，车还是得好好停，P3 停车楼一直开着。']}],
+});
+const BDAY_TALK={
+  'cards':['胖虎四十大寿，我这手切牌给他庆生！','到时候给寿星变个四十张牌的戏法。'],
+  'coin':['寿星四十岁，我变四十枚硬币够不够排面？','大寿那天猜硬币，猜中请寿星喝药水。'],
+  'fan':['Fat Tiger 40！第一排我早占好了。','胖虎大寿，生日歌我负责喊第一嗓子！'],
+  'party-fan':['Fat Tiger 40！气氛组随时待命！','大寿那天我嗓门必须破纪录。'],
+  'party-mage':['蛋糕和餐单都替胖虎备好了。','大寿惊喜得留到寿星亲手掀盖。'],
+  'camp-fan':['营地烤串和牌都安排上，给胖虎庆生！','Fat Tiger 40，今晚营地也热闹。'],
+  'camp-f1':['寿星大寿，营地兄弟都去捧场！','大寿当天营地巡逻都带喜气。'],
+  'camp-f2':['胖虎四十岁，我给他变个开心幻象。','大寿好日子，坏人都绕路走。'],
+  'camp-healer':['祝胖虎健康长寿，少受伤就是福。','大寿那天受伤了也先来找我包扎。'],
+  'market-admin':['Fat Tiger 40，菜市今天热闹得很！','大寿备菜，市场街管够。'],
+  'market-veg':['寿宴的青菜我都留最水灵的！','给胖虎办大寿，菜价都带喜气。'],
+  'market-meat':['大寿串肉我包了，全挑好肉！','Fat Tiger 40，烤串管够！'],
+  'market-cake':['寿宴蛋糕坯备齐了，就等写胖虎！','祝胖虎四十岁生日快乐，甜甜蜜蜜。'],
+  'market-farmer':['给胖虎大寿留最甜的瓜！','大寿好日子，地里的收成都精神。'],
+  'market-flower':['寿星桌上得配最亮的花！','Fat Tiger 40，花篮我给编大一圈。'],
+  'market-fish':['寿宴的大鱼我留好了，年年有余！','给胖虎庆生，今天的鱼格外肥。'],
+  'farm-herb':['祝寿星健康长寿，草药都长得旺。','大寿当天别累着，草药备着呢。'],
+  'farm-keeper':['最甜的瓜留给胖虎大寿——在瓜田正中央。','Fat Tiger 40，农场也沾喜气。'],
+  'west-shepherd':['大寿快乐！我这羊也赶来凑热闹。','祝胖虎四十岁大寿，草甸风都暖。'],
+  'west-fisher':['寿宴年年有余，我替胖虎钓条大的。','大寿好日子，湖边也清静喜庆。'],
+  'north-hermit':['胖虎四十大寿，后山松涛也道一声贺。','祝寿星安康顺遂，常来后山静心。'],
+  'bpcc-boss':['Fat Tiger 40！印厂加班印纪念牌！','大寿特供牌，今天管够。'],
+  'bpcc-printer':['纪念牌我擦亮机器印，祝胖虎四十岁快乐！','大寿当天印的牌都带金粉。'],
+  'mall-guard-1':['Fat Tiger 40！逛奥莱别打架，都去给胖虎庆生。','大寿好日子，保安也替寿星高兴。'],
+  'mall-guard-2':['祝胖虎四十大寿，奥莱今天文明又热闹。','大寿期间别闹事，安安稳稳看演出。'],
+  gatekeeper:['胖虎四十大寿，进城堡的宾客请出示邀请函。','Fat Tiger 40，寿宴热闹，城堡也要守好门。'],
+  'gate-guard-1':['祝胖虎大寿快乐，城堡门口我来守。','大寿当天宾客多，请慢慢走别挤。'],
+  'gate-guard-2':['Fat Tiger 40！今晚城堡也亮灯庆生。','大寿好日子，大家都和和气气的。'],
+  'npc-0':['胖虎大寿，喷泉水晶都亮得更欢了！','Fat Tiger 40，愿寿星新点子不断。'],
+  'npc-1':['祝胖虎四十岁健康平安，伤员都少一点。','大寿当天受伤别硬撑，来找我。'],
+  'nurse-1':['祝胖虎四十岁生日快乐，健健康康！','大寿好日子，可别再乱开救护车啦。','Fat Tiger 40！Lily 祝寿星平安喜乐。'],
+  'nurse-2':['胖虎大寿快乐，医院今天也挂彩旗啦！','祝寿星健康长寿，我比救护车先到祝福。','Fat Tiger 40！谁再抢救护车我可是会追的。'],
+  'wedding-host':['胖虎四十大寿，我的开场白背得滚瓜烂熟。','Fat Tiger 40，主持词里全是祝福。'],
+  'prep-balloon':['气球挂满大寿舞台，Fat Tiger 40！','祝胖虎大寿，气球一个都不能少。'],
+  'prep-sound':['大寿现场音效就位，生日快乐喊起来！','Fat Tiger 40，音量调到最好的状态。'],
+  'prep-cake':['四十根蜡烛，祝胖虎生日快乐！','大寿蛋糕就等寿星吹蜡烛。'],
+  'prep-carpet':['寿星的红毯铺直了，大寿喜庆！','Fat Tiger 40，祝寿星步步生风。'],
+  'prep-gifts':['礼物堆成山，祝胖虎大寿开心！','大寿的排面我扛住了。'],
+  'prep-clean':['后场扫干净，清清爽爽迎大寿。','Fat Tiger 40，干干净净庆生。'],
+  'airport-info':['Fat Tiger 40，首都机场祝胖虎四十岁生日快乐！','大寿快乐，欢迎来首都机场看飞机。'],
+  'airport-ground':['P3 停车楼也挂上大寿旗子了！','Fat Tiger 40，祝寿星一路顺风、起落平安。'],
+};
+const BDAY_TALK_BY_PREFIX=[
+  ['prep-',['Fat Tiger 40，筹备组都准备好了！','大寿一切顺利，生日快乐！']],
+  ['qd-fan',['胖虎四十大寿，青岛牌友来捧场！','Fat Tiger 40，寿宴必须热闹。']],
+  ['market-',['大寿好日子，市场街给胖虎备好货了！']],
+  ['farm-',['祝胖虎四十岁大寿，农场瓜果管够！']],
+  ['west-',['祝胖虎大寿快乐，岛西也热闹！']],
+  ['airport-',['Fat Tiger 40，首都机场欢迎来庆生！']],
+  ['bpcc-',['Fat Tiger 40，印厂祝胖虎生日快乐！']],
+];
+const BDAY_GENERIC=[
+  '胖虎四十大寿，岛上到处喜气洋洋的，你也去西舞台凑个热闹吧！',
+  'Fat Tiger 40！大寿当天西边舞台有合演，别错过。',
+  '这几天大家都在忙胖虎的大寿，祝寿星生日快乐！',
+  '大寿好日子，见到胖虎记得喊一声生日快乐。',
+];
+function bdayTalkFor(id,ph){
+  let arr=BDAY_TALK[id];
+  if(!arr){ for(const [pre,lines] of BDAY_TALK_BY_PREFIX) if(String(id).startsWith(pre)){arr=lines;break;} }
+  if(!arr)arr=BDAY_GENERIC;
+  if(ph==='after')return arr.concat(['大寿散了场，祝福还留在心里。']);
+  if(ph==='before')return arr.map(t=>t);
+  return arr;
+}
 let nearbyFan, nearbyFanDist=Infinity;
 const RECOMMENDER_IDS=new Set(['cards','coin','fan','party-fan','party-mage','camp-fan','camp-f1','camp-f2','camp-healer']);
 askFan.onclick=()=>{
@@ -6651,9 +7067,14 @@ askFan.onclick=()=>{
   const hellos=(ph==='today'&&meta?.today)||(given&&meta?.afterGive)||(ph==='after'&&meta?.after)||helloRaw;
   const line=document.getElementById('fanLine'),choices=document.getElementById('fanTopics');
   document.getElementById('fanName').textContent=nearbyFan.name;
-  line.textContent=talkPick(nearbyFan.id,'hello',hellos);
+  const bdayLines=bdayTalkFor(nearbyFan.id,ph);
+  let helloLine=talkPick(nearbyFan.id,'hello',hellos);
+  if(bdayLines&&bdayLines.length&&Math.random()<0.35)helloLine=talkPick(nearbyFan.id,'bday',bdayLines);
+  line.textContent=helloLine;
   choices.replaceChildren();
-  const allTopics=RECOMMENDER_IDS.has(nearbyFan.id) ? [...(topicsRaw||[]),['能给我一封推荐信吗？',null]] : (topicsRaw||[]);
+  const baseTopics=RECOMMENDER_IDS.has(nearbyFan.id) ? [...(topicsRaw||[]),['能给我一封推荐信吗？',null]] : [...(topicsRaw||[])];
+  if(bdayLines&&bdayLines.length)baseTopics.push(['聊聊大寿',bdayLines]);
+  const allTopics=baseTopics;
   allTopics.forEach(([q,a],qi)=>{
     const b=document.createElement('button');b.textContent=q;
     b.onclick=a===null
@@ -7430,12 +7851,14 @@ function updatePlayer(dt, t){
       }
       const travel=(v.car.position.x-oldX)*Math.sin(v.car.rotation.y)+(v.car.position.z-oldZ)*Math.cos(v.car.rotation.y);
       for(const wheel of v.wheels)wheel.rotation.x+=travel/(v.wheelRadius||.56);
+      if(v.lamps)v.lamps.visible=!!(s.driver&&(String(s.driver).startsWith('npc:')||(driving&&drivingId===s.id)));
     }
   }
   const nearCar=nearestCar();
   track.nearby(playing&&!inHall&&!driving,camYaw);
   rideBtn.hidden=track.active||!playing||inHall||(!driving&&(!nearCar.state||nearCar.dist>4.5));
-  const rideLabel=driving?'下车 · '+Math.round(Math.abs(carSpeed)*3.6)+' km/h':'上车 · '+(nearCar.state?nearCar.state.name:'TTS');
+  const nearIsNpc=!!(nearCar.state&&String(nearCar.state.driver||'').startsWith('npc:'));
+  const rideLabel=driving?'下车 · '+Math.round(Math.abs(carSpeed)*3.6)+' km/h':(nearIsNpc?'抢车 · ':'上车 · ')+(nearCar.state?nearCar.state.name:'TTS');
   if(rideBtn.textContent!==rideLabel)rideBtn.textContent=rideLabel;
   const nearCastleDoor=Math.hypot(p.x,p.z+58)<4.6;
   const nearTheaterDoor=Math.hypot(p.x+36.6,p.z-42.5)<4.8;
@@ -7451,7 +7874,8 @@ function updatePlayer(dt, t){
   inviteBtn.hidden=!playing||inHall||!nearGatekeeper;
   if(nearGatekeeper) inviteBtn.textContent=combat.invite?'🏰 进入城堡':(combat.letters||0)>=2?'📨 兑换邀请函':`🎫 邀请函（推荐信 ${combat.letters||0}/2）`;
   tableAction.classList.toggle('hidden',!playing || roomId!=='hall' || Math.hypot(p.x,p.z)>4.9);
-  moonLight.position.set(p.x-24,38,p.z+18);
+  const _dOff=dayCycle.dirOffset;
+  moonLight.position.set(p.x+_dOff.x,_dOff.y,p.z+_dOff.z);
   moonLight.target.position.set(p.x,0,p.z);
   const cp = Math.cos(camPitch);
   const camPos = new THREE.Vector3(
@@ -7645,7 +8069,7 @@ function setNpcs(items){
         fan:0x6254ae,'party-fan':0xb06236,'party-mage':0x613b8f,'npc-1':0x276e87,
         'mall-guard-1':0x2c5545,'mall-guard-2':0x2c4a63,'camp-f1':0x2c7a5e,'camp-f2':0xb06236,'camp-healer':0x8a4a6b,
         'gate-guard-1':0x24344d,'gate-guard-2':0x46525e,gatekeeper:0x6b4a2f,'nurse-1':0xf2e8dc,'nurse-2':0xf2e8dc,'coin-player':0xb9974f,
-        'market-admin':0x8a6a45,'market-farmer':0x6d8a4f,'market-flower':0xd979a8,'market-fish':0x2e7fd9,
+        'market-admin':0x8a6a45,'market-farmer':0x6d8a4f,'market-flower':0xd979a8,'market-fish':0x2e7fd9,'airport-info':0x214a7a,'airport-ground':0x214a7a,
         'farm-herb':0x5da244,'farm-keeper':0x9a7a52,'west-shepherd':0xb06236,'west-fisher':0x5a7a8a,'north-hermit':0x8a8578,'side-usher':0x7a1f2b,'wedding-host':0x74839c,'prep-balloon':0xd979a8,'prep-sound':0x2e7fd9,'prep-cake':0xffb9d9,'prep-carpet':0xc23b6e,'prep-gifts':0xb06236,'prep-clean':0x5da244,'qd-fan1':0x8a6a45,'qd-fan2':0x2e7fd9,'qd-fan3':0x2f9e6e,'qd-fan4':0xc26a2a,'qd-fan5':0xd979a8,'qd-fan6':0x36a9a0,'qd-fan7':0x8a8578,'qd-fan8':0xb06236};
       const looks={'npc-0':'keeper','npc-1':'healer','npc-2':'gate','npc-3':'card','npc-4':'escape',
         'npc-5':'raider','npc-6':'mentalist',cards:'card',coin:'mentalist',fan:'stage',
@@ -7653,7 +8077,7 @@ function setNpcs(items){
         'camp-f1':'stage','camp-f2':'escape','camp-healer':'mentalist','camp-fan':'card',
         'gate-guard-1':'guard','gate-guard-2':'guard','nurse-1':'healer','nurse-2':'healer','bpcc-boss':'keeper','bpcc-printer':'farmer',gatekeeper:'gatekeeper','coin-player':'coinMaster',
         'market-veg':'vendorVeg','market-meat':'vendorMeat','market-cake':'vendorCake','market-admin':'vendorAdmin',
-        'market-farmer':'farmer','market-flower':'vendorFlower','market-fish':'fisher',
+        'market-farmer':'farmer','market-flower':'vendorFlower','market-fish':'fisher','airport-info':'keeper','airport-ground':'farmer',
         'farm-herb':'herbalist','farm-keeper':'farmer','west-shepherd':'shepherd','west-fisher':'fisher','north-hermit':'hermit','wedding-host':'weddingHost','prep-balloon':'balloons','prep-sound':'headphones','prep-cake':'vendorCake','prep-carpet':'mentalist','prep-gifts':'farmer','prep-clean':'herbalist','qd-fan1':'card','qd-fan2':'mentalist','qd-fan3':'stage','qd-fan4':'card','qd-fan5':'vendorCake','qd-fan6':'stage','qd-fan7':'fisher','qd-fan8':'mentalist'};
       const talkable=!data.hostile&&(data.fan||TALK_IDS.has(data.id)||data.id==='camp-f1'||data.id==='camp-f2'||data.id==='camp-healer');
       const isGuard=String(data.id).startsWith('mall-guard')||String(data.id).startsWith('gate-guard');
@@ -7719,10 +8143,12 @@ function setNpcs(items){
     n.pos.set(n.x,terrainHeight(n.x,n.z),n.z);
     if(n.wizard.root.position.distanceTo(n.pos)>2 || n.windup)n.wizard.root.position.copy(n.pos);
     if(data.castLeft!==undefined) n.castRecvAt=performance.now();
-    n.wizard.root.visible=true;
+    n.wizard.root.visible=!data.inCar;
     if(n.hpBar && redraw) drawHpBar(n);
   }
-  for(const n of npcViews.values())if(!n.wizard.root.visible)n.ring.visible=false;
+  for(const n of npcViews.values()){
+    if(!n.wizard.root.visible){n.ring.visible=false; if(n.marker)n.marker.visible=false;}
+  }
 }
 const interactPrompt=document.getElementById('interactPrompt');
 const interactIconEl=document.getElementById('interactIcon');
@@ -8438,6 +8864,8 @@ const SHORT_LINES={
   'gate-guard-1':['城堡门口，邀请函请出示。','陆伯在那边守门，有事找他办。'],
   'gate-guard-2':['城堡重地，轻声慢行。','别硬闯，邀请函在前头查。'],
   gatekeeper:['邀请函查好了吗？推荐信凑齐两位魔术师的。','城堡的门只认邀请函——别硬闯。'],
+  'airport-info':['欢迎来到首都机场，有需要尽管问！','Fat Tiger 40，祝胖虎四十岁生日快乐！'],
+  'airport-ground':['P3 停车楼往里走，注意别占通道。','大寿快乐！停好车去正门看出发大屏。'],
 };
 const SHORT_PHASE={
   today:{
@@ -8460,6 +8888,8 @@ const SHORT_PHASE={
     'party-mage':['蛋糕就等揭盖了！寿星先请！'],
     'bpcc-boss':['印厂加班印牌！过生日谁最大！'],
     'bpcc-printer':['机器擦亮了，今天的牌最闪！'],
+    'airport-info':['Fat Tiger 40！首都机场祝胖虎生日快乐！'],
+    'airport-ground':['今天大寿，P3 停车楼都挂上祝福旗了！'],
   },
   after:{
     'wedding-host':['散场啦，开场白终于顺完了。'],
@@ -8487,6 +8917,9 @@ function shortLinesFor(id){
   const ph=eventPhase();
   if(ph==='today'&&SHORT_PHASE.today[id])return SHORT_PHASE.today[id];
   if(ph==='after'&&SHORT_PHASE.after[id])return SHORT_PHASE.after[id];
+  if(ph==='today'&&Math.random()<0.35)return ['Fat Tiger 40！今天给胖虎庆生！','胖虎四十大寿，今晚西舞台见！','祝寿星生日快乐，大寿大吉！'];
+  if(ph==='before'&&Math.random()<0.22)return ['胖虎四十大寿快到了，岛上都在准备呢。','Fat Tiger 40，过几天就是胖虎大寿！'];
+  if(ph==='after'&&Math.random()<0.2)return ['大寿散了，Fat Tiger 40 真热闹。','寿宴结束了，祝福还留着。'];
   return SHORT_LINES[id]||null;
 }
 
@@ -9063,6 +9496,13 @@ const Multiplayer = {
       return;
     }
     if(data.type==='car'){carState(data);return;}
+    if(data.type==='npcSay'){
+      const id=data.id; const el=bubbles.get(id)?.el||document.createElement('div');
+      el.className='speech'; el.textContent=(data.name?data.name+'：':'')+data.text; el.hidden=true;
+      document.body.append(el);
+      bubbles.set(id,{el,until:performance.now()+(data.ms||3200)});
+      return;
+    }
     if(data.type==='dreamState'){
       dreamOwned=!!data.owned;updateDreamPanel();
       if(data.owned && !combat.mySpecials.includes('aforce')){
@@ -9585,6 +10025,96 @@ document.getElementById('btnCopy').addEventListener('click', async ()=>{
 });
 setTimeout(()=> Multiplayer.enterWorld(), 900);
 
+/* ---------- 真实北京时间昼夜：天空渐变 / 太阳月亮 / 光照 / 星空 / 灯光 ---------- */
+const dayCycle={dirOffset:{x:-24,y:38,z:18},lastAt:0,skyAt:0,sun:null,sunHalo:null};
+{
+  dayCycle.sun=new THREE.Mesh(new THREE.SphereGeometry(9,20,16),new THREE.MeshBasicMaterial({color:0xfff0c4,fog:false,toneMapped:false,transparent:true,opacity:1}));
+  dayCycle.sun.frustumCulled=false; scene.add(dayCycle.sun);
+  dayCycle.sunHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffd589,transparent:true,opacity:.65,fog:false,depthWrite:false,toneMapped:false}));
+  dayCycle.sunHalo.scale.setScalar(78); dayCycle.sunHalo.frustumCulled=false; scene.add(dayCycle.sunHalo);
+}
+function dcKey(h,sky,bg,fog,hs,hg,hi,ac,ai,dirx,di,star,moon,sun,glow,exp,off){
+  return {h,
+    sky:sky.map(v=>new THREE.Color(v)), bg:new THREE.Color(bg), fog:new THREE.Color(fog),
+    hs:new THREE.Color(hs), hg:new THREE.Color(hg), hi,
+    ac:new THREE.Color(ac), ai,
+    dc:new THREE.Color(dirx), di, star, moon, sun, glow, exp, off:[off[0],off[1],off[2]]};
+}
+const DC_KEYS=[
+  dcKey(0, [0x100e39,0x26205e,0x624a98,0xec99ac,0x181636], 0x241547,0x594579,0xfff0d8,0xa88bb0,1.5, 0x8f7bd8,.32, 0xffe7cb,2.05, .9,1,0,1,1.28, [-24,38,18]),
+  dcKey(5.4,[0x100e39,0x26205e,0x624a98,0xec99ac,0x181636],0x241547,0x594579,0xfff0d8,0xa88bb0,1.5,0x8f7bd8,.32,0xffe7cb,2.05,.9,1,0,1,1.28,[-24,38,18]),
+  dcKey(6.4,[0x1e2b5e,0x4f558a,0xd98477,0xffc992,0x7a5e88],0x3b3263,0x8f6f91,0xffe4c4,0x8e7a9c,1.5,0x8f7bd8,.30,0xffb37a,1.75,.24,.42,.5,.58,1.22,[-30,28,16]),
+  dcKey(7.4,[0x3c7bd0,0x67a5e8,0xb2d8ff,0xd8ecff,0x8db6d8],0x7fb0e0,0x9fc4e2,0xfff6e6,0x9cae9a,1.7,0xc5d6ff,.25,0xfff3d4,3.0,0,0,1,.22,1.05,[-16,52,22]),
+  dcKey(16.6,[0x3c7bd0,0x67a5e8,0xb2d8ff,0xd8ecff,0x8db6d8],0x7fb0e0,0x9fc4e2,0xfff6e6,0x9cae9a,1.7,0xc5d6ff,.25,0xfff3d4,3.0,0,0,1,.22,1.05,[16,48,22]),
+  dcKey(17.6,[0x2b255c,0x7b4d8e,0xef8a6d,0xffc088,0xc07488],0x4a325f,0xa47493,0xffd8bd,0x8f7896,1.45,0x9a82d0,.30,0xff9b5e,1.9,.18,.25,.65,.8,1.24,[30,24,16]),
+  dcKey(18.5,[0x100e39,0x26205e,0x624a98,0xec99ac,0x181636],0x241547,0x594579,0xfff0d8,0xa88bb0,1.5,0x8f7bd8,.32,0xffe7cb,2.05,.9,1,0,1,1.28,[-24,38,18]),
+  dcKey(24,[0x100e39,0x26205e,0x624a98,0xec99ac,0x181636],0x241547,0x594579,0xfff0d8,0xa88bb0,1.5,0x8f7bd8,.32,0xffe7cb,2.05,.9,1,0,1,1.28,[-24,38,18]),
+];
+const _dcTmp={
+  sky:DC_KEYS[0].sky.map(()=>new THREE.Color()), bg:new THREE.Color(), fog:new THREE.Color(),
+  hs:new THREE.Color(), hg:new THREE.Color(), ac:new THREE.Color(), dc:new THREE.Color()
+};
+function sampleDayCycle(hour){
+  let i=0; while(i<DC_KEYS.length-2 && hour>=DC_KEYS[i+1].h)i++;
+  const a=DC_KEYS[i], b=DC_KEYS[i+1], t=Math.max(0,Math.min(1,(hour-a.h)/(b.h-a.h)));
+  for(let k=0;k<5;k++) _dcTmp.sky[k].lerpColors(a.sky[k],b.sky[k],t);
+  _dcTmp.bg.lerpColors(a.bg,b.bg,t); _dcTmp.fog.lerpColors(a.fog,b.fog,t);
+  _dcTmp.hs.lerpColors(a.hs,b.hs,t); _dcTmp.hg.lerpColors(a.hg,b.hg,t);
+  _dcTmp.ac.lerpColors(a.ac,b.ac,t); _dcTmp.dc.lerpColors(a.dc,b.dc,t);
+  return {
+    sky:_dcTmp.sky.map(c=>'#'+c.getHexString()), bg:_dcTmp.bg, fog:_dcTmp.fog,
+    hs:_dcTmp.hs, hg:_dcTmp.hg, hi:a.hi+(b.hi-a.hi)*t,
+    ac:_dcTmp.ac, ai:a.ai+(b.ai-a.ai)*t,
+    dc:_dcTmp.dc, di:a.di+(b.di-a.di)*t,
+    star:a.star+(b.star-a.star)*t, moon:a.moon+(b.moon-a.moon)*t,
+    sun:a.sun+(b.sun-a.sun)*t, glow:a.glow+(b.glow-a.glow)*t,
+    exp:a.exp+(b.exp-a.exp)*t,
+    off:[0,1,2].map(k=>a.off[k]+(b.off[k]-a.off[k])*t), hour
+  };
+}
+function applyDayCycle(force=false){
+  const nowMs=Date.now()+serverClockOffset;
+  const bj=new Date(nowMs+8*3600000);
+  const hour=bj.getUTCHours()+bj.getUTCMinutes()/60+bj.getUTCSeconds()/3600+bj.getUTCMilliseconds()/3600000;
+  if(!force && nowMs-dayCycle.lastAt<700)return hour;
+  dayCycle.lastAt=nowMs;
+  const st=sampleDayCycle(hour);
+  scene.background.copy(st.bg); scene.fog.color.copy(st.fog);
+  renderer.toneMappingExposure=st.exp;
+  hemiLight.color.copy(st.hs); hemiLight.groundColor.copy(st.hg); hemiLight.intensity=st.hi;
+  ambientLight.color.copy(st.ac); ambientLight.intensity=st.ai;
+  moonLight.color.copy(st.dc); moonLight.intensity=st.di;
+  dayCycle.dirOffset.x=st.off[0]; dayCycle.dirOffset.y=st.off[1]; dayCycle.dirOffset.z=st.off[2];
+  const stars=scene.userData.skyStars; if(stars)stars.material.opacity=st.star*.9;
+  const moon=scene.userData.moon, mh=scene.userData.moonHalo;
+  if(moon){moon.visible=st.moon>0.03; moon.material.opacity=Math.min(1,st.moon);}
+  if(mh){mh.visible=st.moon>0.03; mh.material.opacity=.5*st.moon;}
+  if(dayCycle.sun){dayCycle.sun.visible=st.sun>0.03; dayCycle.sun.material.opacity=Math.min(1,st.sun);}
+  if(dayCycle.sunHalo){dayCycle.sunHalo.visible=st.sun>0.03; dayCycle.sunHalo.material.opacity=.65*st.sun;}
+  if(fireflies)fireflies.material.opacity=.9*Math.max(.15,st.glow);
+  const dg=scene.userData.dayGlowMats;
+  if(dg){const f=.3+.7*st.glow; for(const m of dg)m.color.setScalar(f);}
+  if(nowMs-dayCycle.skyAt>1200 || force){
+    dayCycle.skyAt=nowMs;
+    if(scene.userData.paintSky){
+      const [a,b,c,d,e]=st.sky;
+      scene.userData.paintSky([[0,a],[.3,b],[.48,c],[.55,d],[1,e]]);
+      if(scene.userData.skyTexture)scene.userData.skyTexture.needsUpdate=true;
+    }
+  }
+  return hour;
+}
+function updateSkyBodies(hour){
+  const u=Math.max(0,Math.min(1,(hour-6)/12));
+  const angShadow=u*Math.PI;
+  const sx=Math.cos(angShadow)*210, sy=55+Math.sin(angShadow)*150, sz=-140;
+  if(dayCycle.sun){
+    dayCycle.sun.position.set(camera.position.x+sx,camera.position.y+sy,camera.position.z+sz);
+    dayCycle.sunHalo.position.copy(dayCycle.sun.position);
+  }
+  if(scene.userData.skyDome)scene.userData.skyDome.position.copy(camera.position);
+  if(scene.userData.skyStars)scene.userData.skyStars.position.copy(camera.position);
+}
 /* ---------- 主循环 ---------- */
 const clock = new THREE.Clock();
 let firstFrame = true;
@@ -9619,8 +10149,14 @@ function animate(now){
   if(window.__airportMaybeLoad && !inHall){ const ap=player.root.position; window.__airportMaybeLoad(ap.x,ap.z); }
   if(window.__airportTick && !inHall) window.__airportTick(Math.min(dt, .05));
     autoClosePanels();
-    if(scene.userData.skyDome) scene.userData.skyDome.position.copy(camera.position);
-    if(scene.userData.skyStars) scene.userData.skyStars.position.copy(camera.position);
+    const _dcHour=applyDayCycle();
+    updateSkyBodies(_dcHour);
+    if(blimp){
+      const ba=t*0.034;
+      blimp.position.set(Math.cos(ba)*168,104+Math.sin(t*.55)*2.2,-68+Math.sin(ba)*118);
+      blimp.rotation.y=Math.atan2(-Math.sin(ba)*168,Math.cos(ba)*118);
+      blimp.rotation.z=Math.sin(t*.45)*.025;
+    }
     renderer.render(scene, camera);
     updateBubbles();
   }
