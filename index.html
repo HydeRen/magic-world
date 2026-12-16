@@ -462,6 +462,11 @@
   body.inHall #snack,body.driving #snack{display:none}
   #zoomControls{position:fixed;left:calc(var(--left) + 2px);top:50%;transform:translateY(-50%);z-index:7;display:flex;flex-direction:column;gap:8px}
   #zoomControls button{width:46px;height:46px;border:1px solid #edd9ff99;border-radius:50%;background:#211637cc;color:#fff1cf;font-size:25px;font-weight:800;line-height:1;box-shadow:0 3px 10px #10072159;touch-action:none;user-select:none;-webkit-user-select:none}
+  #zoomControls #runToggle[aria-pressed="true"]{background:#13554d;border-color:#82f3d4;color:#b1ffed}
+  body.driving #zoomControls #runToggle,body.racing #zoomControls #runToggle{display:none}
+  @media(max-height:540px){
+    body #zoomControls #runToggle{position:absolute;left:calc(100% + 8px);bottom:0}
+  }
   #zoomControls button:active{background:#7a55c9e6}
   body:has(dialog[open]) #zoomControls,body:has(.overlay:not(.hidden)) #zoomControls{display:none}
   @media(max-width:355px){#zoomControls button{width:42px;height:42px}}
@@ -616,9 +621,16 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <body>
 <div id="app"></div>
 <svg id="aim" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2v5m0 12v5M2 13h5m12 0h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="13" cy="13" r="1.8" fill="currentColor"/></svg>
-<div id="zoomControls" aria-label="视角缩放">
+<div id="zoomControls" aria-label="视角与移动">
   <button class="hudShortcut" id="zoomIn" type="button" aria-label="拉近镜头" title="拉近镜头">+<span>拉近</span></button>
   <button class="hudShortcut" id="zoomOut" type="button" aria-label="拉远镜头" title="拉远镜头">-<span>拉远</span></button>
+  <button class="hudShortcut" id="runToggle" type="button" aria-label="跑步模式" aria-pressed="false" title="切换到跑步">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="15" cy="4" r="2" fill="currentColor" stroke="none"/>
+      <path d="M5 11l3-4 5 1 3 4h4M13 8l-3 6 5 2 1 5M10 14l-3 5H3"/>
+    </svg>
+    <span>走路</span>
+  </button>
 </div>
 <div id="hallTitle">✦ 魔术城堡 · 和平区</div>
 <button hidden id="locationAction">培根魔术 · 购物</button>
@@ -1073,7 +1085,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 </div>
 
 <script src="/combat.js?v=7-range"></script>
-<script src="/sounds.js?v=7"></script>
+<script src="/sounds.js?v=18"></script>
 <script type="importmap">
 { "imports": { "three": "/three.module.js" } }
 </script>
@@ -1081,6 +1093,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <script type="module">
 import * as THREE from 'three';
 import {circuit} from '/circuit.js?v=15';
+import {starParty,prepareStars} from '/star-party.js?v=17';
 import {cardView} from '/flying-card.js?v=4';
 import {fashionPanel} from '/fashion-ui.js?v=2';
 import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=11-skills';
@@ -6823,6 +6836,14 @@ function bindZoomButton(id,step){
 }
 bindZoomButton('zoomIn',-1.8);
 bindZoomButton('zoomOut',1.8);
+const runToggle=document.getElementById('runToggle');
+let runMode=false;
+runToggle.addEventListener('click',()=>{
+  runMode=!runMode;
+  runToggle.setAttribute('aria-pressed',String(runMode));
+  runToggle.querySelector('span').textContent=runMode?'跑步':'走路';
+  runToggle.title=runMode?'切换到走路':'切换到跑步';
+});
 const el = renderer.domElement;
 let dragId = null, lastPX = 0, lastPY = 0, mouseFireId = null;
 const pointers=new Map();
@@ -6996,11 +7017,11 @@ function updatePlayer(dt, t){
   const blocked = track.modal || quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || bagDialog.open || coinShop.open || (questLog.open||document.getElementById('birthdayCurtain').open) || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
   if(blocked) move.set(0, 0, 0);
   const mag = move.length();
-  const running = keys['ShiftLeft'] || keys['ShiftRight'];
+  const running = runMode || keys['ShiftLeft'] || keys['ShiftRight'];
   const nowMs = performance.now();
   const slowed = nowMs < combat.slowUntil;
   const beforeX=player.root.position.x,beforeZ=player.root.position.z;
-  const speed = (running ? 10.5 : 6) * Math.min(mag, 1) * myClass().speedMul * (slowed ? 0.7 : 1);
+  const speed = 6 * (running ? 2 : 1) * Math.min(mag, 1) * myClass().speedMul * (slowed ? 0.7 : 1);
 
   if(track.active){
     track.tick(dt,blocked?0:move.dot(fwd),blocked?0:move.dot(right),!!(blocked||braking||keys.Space));
@@ -7548,7 +7569,7 @@ function qButtons(action){
 function qFinalHtml(){
   const r=partyRoomState,ready=qStage()&&qEligible(),lit=r.wave*10;
   let cta='';
-  if(r.revealedAt)cta='<button class="qTrackBtn" data-q="replay">重看生日揭牌</button>';
+  if(r.revealedAt)cta=(qHere()?'<button class="qTrackBtn" data-q="sky">进入星空之境</button> <button class="qTrackBtn" data-q="playSky">重看烟花</button>':'到西舞台中央，可再进星空之境。')+' <button class="qTrackBtn" data-q="replay">生日贺卡与祝福</button>';
   else if(r.curtain)cta=r.canReveal&&qHere()?'<button class="qTrackBtn" data-q="reveal">亲手揭开第 40 张牌</button>':'四十盏灯都亮了，等胖虎揭牌！';
   else if(ready){
     cta=qHere()?`<b>${qNames[r.wave]} · ${r.here} 人在台上</b><div class="qDuo">${['left','right'].map((side,i)=>`<button data-q="light" data-side="${side}" class="${r.mine===side?'active':''}">${qRoles[r.wave][i]} · ${r[side]} 人${r.mine===side?' ✓':''}</button>`).join('')}</div>每人选一边，可以换。两边都要有人，本轮至少 ${r.need} 人。选好请留在台上。`:
@@ -7602,6 +7623,9 @@ function openQuestLog(id){
 }
 function addQuestPrompt(candidates){
   if(!questState||!partyRoomState)return;
+  if(partyRoomState.revealedAt&&qHere()){
+    candidates.push({key:'q-sky',priority:96,dist:0,icon:'✦',title:'星空之境',sub:'烟花与合影',action:()=>openQuestLog('final')});
+  }
   if(partyRoomState.phase==='welcome'&&qHere()&&!partyRoomState.signed){
     candidates.push({key:'q-welcome',priority:94,dist:0,icon:'✦',title:'庆典签到',sub:'给胖虎写祝福',action:()=>openQuestLog('final')});
   }
@@ -7655,7 +7679,9 @@ journal.addEventListener('click',e=>{
       if(d.q==='promise')journal.close();
       break;
     }
-    case 'light':qSend('final','light',{side:d.side,wave:partyRoomState.wave});break;
+    case 'sky':enterStars('live');break;
+    case 'playSky':enterStars('replay');break;
+    case 'light':if(qEl('soundToggle').getAttribute('aria-pressed')==='true')prepareStars();qSend('final','light',{side:d.side,wave:partyRoomState.wave});break;
     case 'reveal':qSend('final','reveal');break;
     case 'replay':birthdayReveal();break;
     case 'cover':drawHand(false);break;
@@ -7666,6 +7692,71 @@ journal.addEventListener('click',e=>{
       qSend(questHand.lineId,questHand.action,{handId:questHand.id,picks:questPicks});break;
   }
 });
+// 星空中的位置与主世界完全分开。只在西舞台自动入场，其他地图、赛车不抢镜头。
+let starView=null,waitingForStars='',seenCurtain=0,starTimer;
+function clearStarRequest(){clearTimeout(starTimer);waitingForStars=''}
+function enterStars(mode){
+  if(starView||waitingForStars||!partyRoomState||!qHere()||track.active||combat.dead||quizOpen||questHand)return;
+  if(journal.open)journal.close();
+  if(document.querySelector('dialog[open]'))return;
+  if(mode==='replay'&&qEl('soundToggle').getAttribute('aria-pressed')==='true')prepareStars();
+  resetGameInput();sendPosition();Multiplayer._lastPos=null;
+  waitingForStars=mode;
+  if(!Multiplayer.sendRaw({type:'starParty',action:'join'})){clearStarRequest();return}
+  starTimer=setTimeout(()=>{
+    if(!waitingForStars)return;
+    leaveSky();showToast('暂时无法进入星空，请在西舞台重试。');
+  },8000);
+}
+function leaveSky(){
+  clearStarRequest();starView=null;
+  Multiplayer.sendRaw({type:'starParty',action:'leave'});
+  resetGameInput();Multiplayer._lastPos=null;
+  applyViewport();perfStart=perfFrames=0;
+  if(pendingNpcs){setNpcs(pendingNpcs);pendingNpcs=null}
+  if(pendingSnapshot){Multiplayer._handleSnapshot(pendingSnapshot);pendingSnapshot=null}
+}
+function receiveStars(data){
+  if(data.type==='starDenied'){
+    if(starView)starView.close();
+    clearStarRequest();showToast('请到西舞台中央进入星空之境');return;
+  }
+  if(data.type==='starPulse'){
+    if(data.action==='move')starView?.move(data.id,data.x,data.z,data.jump);
+    else starView?.signal(data.id,data.action);
+    return;
+  }
+  if(starView){starView.cast(data.members);return}
+  if(!waitingForStars)return;
+  const mode=waitingForStars;clearStarRequest();
+  if(!qHere()||!partyRoomState||track.active||combat.dead){leaveSky();return}
+  const epoch=data.serverTime-performance.now();
+  const now=()=>epoch+performance.now();
+  const replay=mode==='replay';
+  const vol=Number(qEl('soundVolume').value)/100;
+  try{
+    starView=starParty({renderer,me:Multiplayer.myId,roster:data.members,
+      now,start:replay?now()+10000:(data.at||data.curtain),canReveal:!replay&&partyRoomState.canReveal,
+      canReplay:replay,sound:qEl('soundToggle').getAttribute('aria-pressed')==='true',volume:vol,
+      notes:partyRoomState.notes,exit:leaveSky,send:m=>{
+        if(m.action==='turn')qSend('final','reveal');
+        else if(m.action==='chat')Multiplayer.sendRaw({type:'chat',text:m.text});
+        else Multiplayer.sendRaw({type:'starParty',...m});
+      }});
+  }catch(err){
+    console.warn('星空场景未能开启',err);leaveSky();
+    if(partyRoomState.revealedAt)birthdayReveal();
+  }
+}
+function checkStars(){
+  const r=partyRoomState;
+  if(!r?.curtain||starView||waitingForStars||seenCurtain===r.curtain||!qHere())return;
+  if(r.revealedAt&&qNow()-r.revealedAt>62000)return;
+  enterStars('live');
+  if(waitingForStars)seenCurtain=r.curtain;
+}
+
+
 function birthdayReveal(){
   if(journal.open&&!questHand)journal.close();
   const el=qEl('birthdayCurtain'),r=partyRoomState;
@@ -8697,8 +8788,8 @@ const Multiplayer = {
     social?.receive(data);
     if(data.type.startsWith('race')){track.receive(data);return;}
     // Only the most recent full snapshot is relevant on returning to town.
-    if(track.active&&data.type==='snapshot'){pendingSnapshot=data;return;}
-    if(track.active&&data.type==='npcList'){pendingNpcs=data.items;return;}
+    if((track.active||starView)&&data.type==='snapshot'){pendingSnapshot=data;return;}
+    if((track.active||starView)&&data.type==='npcList'){pendingNpcs=data.items;return;}
     if(data.type==='carBump'){
       if(driving&&!track.active){
         player.root.position.set(data.x,0,data.z);
@@ -8764,6 +8855,8 @@ const Multiplayer = {
     if(['petLaunch','petCare','petFetch'].includes(data.type)){petMotion(data);return;}
     if(data.type==='petBoxFx'){spawnPetBox(data.x,data.z);return;}
     if(data.type==='petHit'){petHitFx(data);return;}
+    if(['starRoster','starPulse','starDenied'].includes(data.type)){receiveStars(data);return}
+    if(data.type==='petRevealMoment'&&(starView||waitingForStars))return;
     if(data.type==='petRevealMoment'){petBowUntil=performance.now()+3500;showToast('🐾 牌灵们一起亮牌，向胖虎鞠躬——生日快乐！');return;}
     if(data.type==='questState'||data.type==='partyState'){
       const prev=partyRoomState;
@@ -8795,7 +8888,11 @@ const Multiplayer = {
     if(data.type==='questRetry'&&questHand?.id===data.handId){
       questPicks=[];drawHand(true,'再试一次，前面过的关都保留。');return;
     }
-    if(data.type==='birthdayReveal'){birthdayReveal();return;}
+    if(data.type==='birthdayReveal'){
+      if(starView?.live)starView.reveal(data.at);
+      else if(!waitingForStars&&!starView)showToast('胖虎，生日快乐！西舞台可以看烟花、拍合影。');
+      return;
+    }
     if(data.type==='tigerVideos'){
       tigerItems=data.items||[];renderTigerList();
       return;
@@ -8843,7 +8940,10 @@ const Multiplayer = {
     if(data.type==='notice'){showToast(data.text);return;}
     if(data.type==='npcList'){ setNpcs(data.items); return; }
     if(data.type==='npcLoot'){ showToast('击退对手！靠近战利品自动拾取'); return; }
-    if(data.type==='chat'){ receiveChat(data); return; }
+    if(data.type==='chat'){
+      if(starView)starView.pop(data.name+'  ·  '+data.text,4600);
+      receiveChat(data);return;
+    }
     if(data.type==='action'){
       if(data.action==='basic'){
         attackUntil=localDeadline(data.until);
@@ -8856,6 +8956,7 @@ const Multiplayer = {
     if(data.type==='npcHeal'){ burst(player.root.position,0x65ffbc,16,1.5,0.8); return; }
     if(data.type==='nurseHeal'){ burst(new THREE.Vector3(data.x||0,1.8,data.z||0),0x7dff9a,12,1.8,0.6,0.35,1); return; }
     if(data.type === 'session'){
+      starView?.close();clearStarRequest();
       if(journal.open)journal.close();
       questState=null;partyRoomState=null;qPoint=null;qMarker.visible=false;continueActs=false;
       renderQuestTracker();
@@ -9109,6 +9210,7 @@ const Multiplayer = {
       try { this._handleData(JSON.parse(ev.data)); } catch(e){}
     };
     ws.onclose = () => {
+      starView?.close();clearStarRequest();seenCurtain=0;
       if(quizOpen) showToast('连接断开，本次答题已结束。');
       quizDebuffClient=false;
       closeQuiz();hideInteractPrompt();
@@ -9233,6 +9335,12 @@ function animate(now){
   lastRenderAt=now;
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
+  checkStars();
+  if(starView){
+    if(combat.dead||inHall||track.active)starView.close();
+    else {starView.frame(dt);return}
+  }
+  if(waitingForStars){Multiplayer._lastPos=null;return}
   updatePlayer(dt, t);
   if(track.active){
     updateBursts(dt);
@@ -9267,6 +9375,7 @@ function animate(now){
   }
 }
 function applyViewport(){
+  if(starView)return;
   const a = innerWidth / innerHeight;
   camera.aspect = a;
   camera.fov=a<1?86:69;
