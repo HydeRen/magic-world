@@ -1,15 +1,15 @@
 /*
  * 开车撞击测试：服务端按车速结算撞击伤害。
  * 验证：白色宝马 320 在车队快照中；低速不伤人；高速撞击玩家掉血且 weaponId=car。
- * 仅对临时测试服运行：
- *   MAGIC_WS_URL=ws://127.0.0.1:8180/ws node tests/car-hit.cjs
+ * node tests/car-hit.cjs 自动启动 8001 临时测试服。
  */
 const assert = require('node:assert/strict');
 const WebSocket = require('ws');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const URL = process.env.MAGIC_WS_URL || 'ws://127.0.0.1:8000/ws';
+const {run,start,base}=require('./local-world.cjs');
+const URL = 'ws://'+base+'/ws';
 
 async function join(name) {
   const ws = new WebSocket(URL);
@@ -32,10 +32,12 @@ async function join(name) {
     send({ type: 'createCharacter', name, classId: 'card' });
     session = await waitFor(m => m.type === 'session' && m.status === 'alive', 'created');
   }
-  return { ws, send, messages, waitFor, id: session.identityId };
+  return { ws, send, messages, waitFor, id: session.identityId, hp: session.character.hp,
+    protectionMs: Math.max(0, session.character.shieldUntil-session.serverTime) };
 }
 
-(async () => {
+run(async () => {
+  await start();
   const driver = await join('司机' + randomUUID().slice(0, 4));
   const victim = await join('路人' + randomUUID().slice(0, 4));
   try {
@@ -46,7 +48,7 @@ async function join(name) {
     assert(snap.car.id === 'audi-tt', 'legacy snapshot.car is audi');
     console.log('OK 车队快照包含白色宝马 320');
 
-    await delay(2400); // 等出生保护盾结束
+    await delay(victim.protectionMs + 150); // 跟随服务端出生保护时长
     victim.send({ type: 'move', x: 47, y: 0, z: -52, rot: 0, moving: false });
     driver.send({ type: 'move', x: 47, y: 0, z: -63, rot: 0, moving: false });
     await delay(300);
@@ -66,7 +68,7 @@ async function join(name) {
       await delay(110);
     }
     const hit = await victim.waitFor(m => m.type === 'hit' && m.weaponId === 'car', 'car hit', 8000);
-    assert(hit.hp < 100, 'car hit reduced hp to ' + hit.hp);
+    assert(hit.hp < victim.hp, 'car hit reduced hp to ' + hit.hp);
     assert(hit.dmg >= 8, 'car hit dmg sane: ' + hit.dmg);
     console.log('OK 高速撞击掉血 dmg=' + hit.dmg + ' hp=' + hit.hp);
 
@@ -76,4 +78,4 @@ async function join(name) {
     driver.ws.close();
     victim.ws.close();
   }
-})().catch(err => { console.error(err); process.exit(1); });
+});

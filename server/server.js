@@ -1042,6 +1042,15 @@ const cars=[
   // 奥莱医院急诊雨棚下的救护车：可驾驶，能当车开走再停回来
   {id:'ambulance',name:'救护车',x:41,z:66.5,rot:Math.PI/2,driver:null,speed:0,lastMoveAt:0,lastHit:new Map(),collisionLen:3.0,collisionWid:1.3},
 ];
+const Race=require('./race.js');
+const racing=Race.create({
+  db,send,save:saveCharacter,combat:sendCombat,
+  eligible:p=>!drivenCar(p)&&!p.muscleSuit&&!p.quizPending&&!(now()<p.stunUntil||now()<p.sleepUntil||now()<(p.lastCombatAt||0)+5000),
+  prepare(p){
+    p.combatEpoch++;p.moving=false;
+    Companions.reset(p);spirits.delete(p.identityId);
+  }
+});
 const car=cars[0]; // 兼容旧快照字段 car（主车 = 奥迪 TTS）
 const carById=new Map(cars.map(c=>[c.id,c]));
 const drivenCar=p=>p?cars.find(c=>c.driver===p.identityId)||null:null;
@@ -1077,7 +1086,7 @@ function carCollision(veh,driver,at){
   const rx=Math.cos(veh.rot), rz=-Math.sin(veh.rot);
   const dmg=Math.max(8,Math.min(42,Math.round(6+(speed-5)*2.4)));
   const consider=(target,isNpc)=>{
-    if(!target||target===driver||target.hp<=0||target.hall||at<(target.shieldUntil||0))return;
+    if(!target||target.racing||drivenCar(target)||target===driver||target.hp<=0||target.hall||at<(target.shieldUntil||0))return;
     const key=veh.id+':'+(target.identityId||target.id);
     if(at<(veh.lastHit.get(key)||0))return;
     const relx=target.x-veh.x, relz=target.z-veh.z;
@@ -1106,6 +1115,7 @@ function keepDeadlines(p){
 function deactivateSession(session) {
   const p = session.player;
   if (p && players.get(p.identityId) === p) {
+    racing.detach(p);
     park(p,true);
     saveCharacter(p);
     keepDeadlines(p);
@@ -1201,6 +1211,7 @@ function handleHello(session, msg) {
   if (old && old !== session) {
     const oldPlayer = old.player;
     if (oldPlayer && players.get(identity.id) === oldPlayer) {
+      racing.detach(oldPlayer);
       park(oldPlayer,true);
       saveCharacter(oldPlayer);
       keepDeadlines(oldPlayer);
@@ -1260,6 +1271,7 @@ function handleHello(session, msg) {
   }
   const p = activateCharacter(ch, session);
   send(session.ws, { type: 'session', status: 'alive', identityId: identity.id, character: publicCharacter(p), serverTime: now(), ...extra });
+  racing.resume(p);
   deliverDreamPayouts(p);
   sendQuestState(p);
   sendPickups(session.ws);
@@ -1359,8 +1371,9 @@ function handleMove(session, msg) {
       veh.speed=veh.lastMoveAt?veh.speed*.55+inst*.45:inst;
     }else veh.speed=0;
     veh.lastMoveAt=at;
+    const bumped=Race.traffic(veh,p,cars,players,send,at);
     Object.assign(veh,{x:p.x,z:p.z,rot:p.rot});
-    carCollision(veh,p,at);
+    if(!bumped)carCollision(veh,p,at);
   }
   if (at - p.lastSaveAt > 5000) { saveCharacter(p); p.lastSaveAt = at; }
   // 探索发现：首次踏入地标范围给经验（室内不算）。
@@ -1379,7 +1392,7 @@ function handleMove(session, msg) {
   }
 }
 function legalTarget(p,t,at) {
-  return t && t!==p && !t.hall && t.hp>0 && t.state!=='dead' &&
+  return t && !p.racing && !t.racing && t!==p && !t.hall && t.hp>0 && t.state!=='dead' &&
     (t.room||'world')===(p.room||'world') && (t.hostile || (t.identityId && !inSafeZone(t.x,t.z))) &&
     !(at<t.shieldUntil) && !(at<t.hiddenUntil);
 }
@@ -1801,7 +1814,7 @@ const raidSpots=[[-14,-24],[14,-22],[-24,-34],[12,-32],[-38,-30],[28,-40],[-46,-
 let nextWave=0;
 function refreshRaid(at){
   nextWave=at+30000;
-  const visitors=[...players.values()].filter(p=>!p.hall && p.state==='alive');
+  const visitors=[...players.values()].filter(p=>!p.racing && !p.hall && p.state==='alive');
   const occupied=(x,z)=>visitors.some(p=>Math.hypot(x-p.x,z-p.z)<6);
   const keep=raiders.filter(n=>n.hp>0 && (n.target || n.windup || n.hp<n.maxHp || occupied(n.x,n.z)));
   const wanted=crypto.randomInt(2,6);
@@ -2201,7 +2214,7 @@ function nurseTick(at){
 function npcTick() {
   const at = now();
   if(at>=nextWave) refreshRaid(at);
-  const visitors=[...players.values()].filter(p=>!p.hall && p.state==='alive');
+  const visitors=[...players.values()].filter(p=>!p.racing && !p.hall && p.state==='alive');
   if(!visitors.length)return;
   if(!boss.hp && at>=bossAt){
     const spots=raidSpots.filter(([x,z])=>visitors.every(p=>Math.hypot(x-p.x,z-p.z)>7));
@@ -2371,7 +2384,7 @@ function quizTick() {
     }
     return;
   }
-  const activeCtx = p.state === 'alive' && p.hp > 0 && !p.hall && !drivenCar(p);
+  const activeCtx = !p.racing && p.state === 'alive' && p.hp > 0 && !p.hall && !drivenCar(p);
   // 伤心 debuff：每秒 -1% 最大生命（系统伤害，不被安全区/护盾挡），停在室外才继续跳字
   if (p.quizDebuff && activeCtx) {
     p.hp = Math.max(0, p.hp - (p.maxHp || 100) * 0.01 * 0.25);
@@ -2560,7 +2573,7 @@ function petTick(){
   const at=now();
   for(const p of players.values()){
     if(!p.pets?.active)continue;
-    if(p.muscleSuit||drivenCar(p))Companions.reset(p);
+    if(p.racing||p.muscleSuit||drivenCar(p))Companions.reset(p);
     else tickCompanion(p,at);
   }
 }
@@ -2607,7 +2620,7 @@ function handleSpecial(session, msg) {
     text: sk.shout, x: p.x, z: p.z, radius: sk.range, cd: sk.cd, stunMs: sk.stunMs,
   }, null, room);
   for (const t of [...players.values()]) {
-    if (t === p || t.hall || (t.room || 'world') !== room) continue;
+    if (t === p || t.racing || t.hall || (t.room || 'world') !== room) continue;
     if (t.state === 'dead' || t.hp <= 0) continue;
     if (inSafeZone(t.x, t.z)) continue;
     if (sk.id === 'taunt' && t.gender !== 'male') continue;
@@ -2833,7 +2846,7 @@ function dropNpcLoot(n,at) {
 }
 function applyStrike(attacker,target,npc,rec,at) {
   // 安全区：区内玩家不受任何伤害（玩家/保安/反派的攻击都不生效）
-  if (target.hp<=0 || target.hall || (target.identityId && (inSafeZone(target.x,target.z) || at<target.shieldUntil))) return;
+  if (attacker.racing || target.racing || target.hp<=0 || target.hall || (target.identityId && (inSafeZone(target.x,target.z) || at<target.shieldUntil))) return;
   // 主动打人取消自身新人保护：玩家对玩家造成伤害时清掉自己的护盾
   if (attacker.identityId && target.identityId && attacker.identityId !== target.identityId && (attacker.shieldUntil || 0) > at) {
     attacker.shieldUntil = 0;
@@ -3395,6 +3408,8 @@ function handleMessage(session, msg) {
   try {
     if (type === 'hello') return handleHello(session, msg);
     if (!session.authenticated) { sendError(session.ws, '连接还没有完成登录。', 'auth'); return; }
+    if(type==='race')return racing.handle(session.player,msg);
+    if(session.player?.racing&&!['chat','getRecoveryCode'].includes(type))return;
     if (type === 'quizAnswer') return handleQuizAnswer(session, msg);
     if(session.player && isQuizTarget(session.player) && session.player.quizPending) return;
     if(session.player && now() < (session.player.stunUntil || 0) && !['chat','club','getRecoveryCode'].includes(type)) return;
@@ -3576,7 +3591,7 @@ function sendSnapshots() {
         for (const q of bucket) {
           if ((p.room||'world') !== (q.room||'world') || q.identityId === p.identityId) continue;
           if (Math.hypot(p.x - q.x, p.z - q.z) > NEARBY_RANGE) continue;
-          if(at<q.hiddenUntil)continue;
+          if(q.racing||at<q.hiddenUntil)continue;
           const state=snapshotPlayer(q,at);
           if(p.voice && q.voice && club.near(p,q))state.voice=true;
           list.push(state);
@@ -3716,6 +3731,8 @@ const STATIC_FILES = {
   '/fashion-ui.js': 'fashion-ui.js',
   '/thumbs.js': 'thumbs.js',
   '/panels.css': 'panels.css',
+  '/circuit.js': 'circuit.js',
+  '/circuit.css': 'circuit.css',
   '/bacon-magic.png': 'bacon-magic.png',
   '/bicycle-logo.png': 'media/bicycle-logo.png',
   '/dream-logo.png': 'media/dream-logo.png',
@@ -3946,6 +3963,9 @@ function fountainHealTick() {
   }
 }
 
+const raceTimer=setInterval(()=>{
+  try{racing.tick();}catch(e){console.error('Race tick failed',e.message);}
+},40);
 const snapshotTimer = setInterval(sendSnapshots, SNAPSHOT_MS);
 const pickupTimer = setInterval(() => refreshPickups(true), 500);
 const petTimer=setInterval(petTick,40);
@@ -3957,6 +3977,7 @@ function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log('[server] shutting down', signal || '');
+  clearInterval(raceTimer);
   clearInterval(snapshotTimer);
   clearInterval(pickupTimer);
   clearInterval(deathTimer);
