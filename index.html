@@ -3369,6 +3369,7 @@ for(const [id,kind,name,x,z,color,rot] of [
       for(const n of ['wheel_fl','wheel_fr','wheel_rl','wheel_rr']){
         const w=inst.getObjectByName(n);
         if(!w||!w.geometry)continue;
+        w.geometry=w.geometry.clone();        // 四个轮子共用几何，必须先复制
         w.geometry.computeBoundingBox();
         const c=new THREE.Vector3(); w.geometry.boundingBox.getCenter(c);
         w.geometry.translate(-c.x,-c.y,-c.z);   // 重心归零，原地旋转

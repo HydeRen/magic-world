@@ -5,36 +5,36 @@ paint = union([
   box(1.668, 0.07, 2.153) | bevel(vertical, 0.03) | move(0, 1.660, -0.060),
   box(0.06, 0.06, 1.872) | move(-0.660, 1.725, -0.060),
   box(0.06, 0.06, 1.872) | move(0.660, 1.725, -0.060),
-]) | mat("paint", color=(0.86, 0.87, 0.90), metallic=0.55, roughness=0.28)
+]) | rot(90, 0, 0) | mat("paint", color=(0.86, 0.87, 0.90), metallic=0.55, roughness=0.28)
 
-glass = box(1.707, 0.540, 2.340) | bevel(vertical, 0.06) | move(0, 1.320, -0.060) | mat("glass", color=(0.10, 0.13, 0.19), metallic=0.25, roughness=0.12)
+glass = box(1.707, 0.540, 2.340) | bevel(vertical, 0.06) | move(0, 1.320, -0.060) | rot(90, 0, 0) | mat("glass", color=(0.10, 0.13, 0.19), metallic=0.25, roughness=0.12)
 
 head = union([
   box(0.40, 0.15, 0.07) | move(-0.630, 0.990, 2.340),
   box(0.40, 0.15, 0.07) | move(0.630, 0.990, 2.340),
-]) | mat("head", color=(1.0, 0.96, 0.86), emissive=(1.0, 0.86, 0.62), roughness=0.25)
+]) | rot(90, 0, 0) | mat("head", color=(1.0, 0.96, 0.86), emissive=(1.0, 0.86, 0.62), roughness=0.25)
 
 tail = union([
   box(0.38, 0.13, 0.07) | move(-0.640, 0.990, -2.340),
   box(0.38, 0.13, 0.07) | move(0.640, 0.990, -2.340),
-]) | mat("tail", color=(0.80, 0.10, 0.12), emissive=(0.75, 0.06, 0.08), roughness=0.30)
+]) | rot(90, 0, 0) | mat("tail", color=(0.80, 0.10, 0.12), emissive=(0.75, 0.06, 0.08), roughness=0.30)
 
 wheel_fl = union([
   cyl(0.38, 0.24, segs=14) | rot(0, 90, 0) | move(-0.920, 0.380, 1.410),
   cyl(0.213, 0.26, segs=12) | rot(0, 90, 0) | move(-0.920, 0.380, 1.410)
-]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
+]) | rot(90, 0, 0) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
 
 wheel_fr = union([
   cyl(0.38, 0.24, segs=14) | rot(0, 90, 0) | move(0.920, 0.380, 1.410),
   cyl(0.213, 0.26, segs=12) | rot(0, 90, 0) | move(0.920, 0.380, 1.410)
-]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
+]) | rot(90, 0, 0) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
 
 wheel_rl = union([
   cyl(0.38, 0.24, segs=14) | rot(0, 90, 0) | move(-0.920, 0.380, -1.410),
   cyl(0.213, 0.26, segs=12) | rot(0, 90, 0) | move(-0.920, 0.380, -1.410)
-]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
+]) | rot(90, 0, 0) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
 
 wheel_rr = union([
   cyl(0.38, 0.24, segs=14) | rot(0, 90, 0) | move(0.920, 0.380, -1.410),
   cyl(0.213, 0.26, segs=12) | rot(0, 90, 0) | move(0.920, 0.380, -1.410)
-]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
+]) | rot(90, 0, 0) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
