@@ -3656,6 +3656,7 @@ const STATIC_FILES = {
   '/castle-v3-front.png': 'media/castle-v3-front.png',
   '/castle-v3-iso.png': 'media/castle-v3-iso.png',
   '/castle-ai.glb': 'media/castle-ai.glb',
+  '/castle-ai-compare.png': 'media/castle-ai-compare.png',
   '/three.module.js': 'node_modules/three/build/three.module.js',
   '/art.js': 'art.js',
   '/combat.js': 'combat.js',
