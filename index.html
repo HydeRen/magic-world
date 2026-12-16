@@ -5247,10 +5247,17 @@ function updateActionCooldowns(){
   });
   document.querySelectorAll('[data-special-cd]').forEach(el=>{
     const id=el.dataset.specialCd;
+    if(id==='muscle'){
+      // 穿肌肉装必须靠近大胖虎（6 米内）；已经穿着时随时可以脱
+      const nearTiger=Math.hypot(player.root.position.x-tigerState.x,player.root.position.z-tigerState.z)<=6;
+      const show=!!combat.muscleSuit||nearTiger;
+      const disp=show?'':'none';
+      if(el.style.display!==disp) el.style.display=disp;
+    }
     const left=Math.max(0,((SPECIAL_AT[id]||0)-now)/ (SPECIAL_CD_MS[id]||5000));
     el.style.setProperty('--cd', Math.min(1,left).toFixed(3));
     const lbl=el.querySelector('.spLabel');
-    if(lbl) lbl.textContent = left>0 ? Math.ceil(left*(SPECIAL_CD_MS[id]||5000)/1000)+'秒' : (SPECIAL_SKILLS[id]?.name||'特殊');
+    if(lbl) lbl.textContent = left>0 ? Math.ceil(left*(SPECIAL_CD_MS[id]||5000)/1000)+'秒' : (id==='muscle'&&combat.muscleSuit?'脱肌肉装':(SPECIAL_SKILLS[id]?.name||'特殊'));
   });
   document.getElementById('abPotion').style.setProperty('--cd', '0');
   document.getElementById('abJump').style.setProperty('--cd', '0');
@@ -5904,6 +5911,8 @@ function useSpecial(skillId){
   const mine = combat.mySpecials || [];
   const id = skillId && mine.includes(skillId) ? skillId : (mine[0] || '');
   if(!id)return showToast('当前角色没有特殊技能');
+  if(id==='muscle'&&!combat.muscleSuit&&Math.hypot(player.root.position.x-tigerState.x,player.root.position.z-tigerState.z)>6)
+    return showToast('请靠近大胖虎再穿肌肉装');
   if(performance.now()<combat.stunUntil)return showToast('被定住了，动不了');
   if(performance.now()<(combat.sleepUntil||0))return showToast('💤 睡眠中，动不了');
   if((SPECIAL_AT[id]||0)>performance.now())return showToast('特殊技能冷却中');
