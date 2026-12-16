@@ -1222,7 +1222,7 @@ const trackBackdrop={props:[]};
 }
 
 /* ---------- 浮岛地面 ---------- */
-const WORLD_R = 216;
+const WORLD_R = 340;
 {
   const grass=decorate(scene,mulberry32(47));
   const island = new THREE.Mesh(
@@ -2287,44 +2287,132 @@ function nearShop(){
   for(const [lx,lz,r] of [[-5.5,-3.5,1.7],[5.5,-3.5,1.6],[0,-9.5,.7],[6.9,-2,1.1],[-6.7,-1.9,1.2],[-7.5,-4.3,1.1]]){ const [wx,wz]=toWorld(lx,lz); addObstacle(wx,wz,r,9); }
 }
 
-/* ---------- 野外机场（正北远郊）：双跑道 + 停车场 + 航站楼（CC0 素材 grab3d） ---------- */
+/* ---------- 野外机场：真实比例航站楼 + 双跑道 + 停车场 + 自主起降客机 ---------- */
+const AIRPORT = { x: 0, z: -190, runwayZ: -300, runwayZ2: -322, rwLen: 220 };
 {
-  const AX=40, AZ=-148;
-  const g=new THREE.Group(); g.position.set(AX,0,AZ); scene.add(g);
-  const asphalt=new THREE.MeshLambertMaterial({color:0x4a4f57});
-  const concrete=new THREE.MeshLambertMaterial({color:0x8d9299});
-  const paint=new THREE.MeshLambertMaterial({color:0xf2f0e4});
-  const add=(geo,mat,x,y,z)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.receiveShadow=true; g.add(m); return m; };
-  // 停机坪（航站楼脚下）
-  add(new THREE.BoxGeometry(120,.12,44), concrete, 0, .02, 0);
-  // 两条跑道（东西向）+ 中线与跑道头标线
-  for(const [rz,len,w] of [[-30,84,16],[-50,84,13]]){
-    add(new THREE.BoxGeometry(len,.14,w), asphalt, 0, .08, rz);
-    for(let i=-4;i<=4;i++) add(new THREE.BoxGeometry(6,.02,.9), paint, i*9.2, .16, rz);
-    for(const ex of [-1,1]) for(let k=-2;k<=2;k++) add(new THREE.BoxGeometry(2.6,.02,1.1), paint, ex*(len/2-6), .16, rz+k*(w/6));
+  const g = new THREE.Group(); g.position.set(AIRPORT.x, 0, AIRPORT.z); scene.add(g);
+  const asphalt = new THREE.MeshLambertMaterial({ color: 0x4a4f57 });
+  const concrete = new THREE.MeshLambertMaterial({ color: 0x8d9299 });
+  const paint = new THREE.MeshLambertMaterial({ color: 0xf2f0e4 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; g.add(m); return m; };
+
+  // 停机坪（航站楼与指廊脚下） + 滑行道
+  add(new THREE.BoxGeometry(250, .12, 96), concrete, 0, .02, -52);
+  add(new THREE.BoxGeometry(220, .12, 26), concrete, 0, .03, -84);
+  // 两条跑道（东西向，北侧）
+  for (const [rz, len, w] of [[-110, 220, 20], [-132, 190, 16]]) {
+    add(new THREE.BoxGeometry(len, .14, w), asphalt, 0, .08, rz);
+    for (let i = -9; i <= 9; i++) add(new THREE.BoxGeometry(7, .02, 1.1), paint, i * 11, .16, rz);
+    for (const ex of [-1, 1]) for (let k = -2; k <= 2; k++) add(new THREE.BoxGeometry(3, .02, 1.3), paint, ex * (len / 2 - 7), .16, rz + k * (w / 6));
   }
-  // 滑行道
-  add(new THREE.BoxGeometry(18,.12,16), asphalt, 0, .06, -22);
-  // 停车场：地坪 + 车位线 + 三辆静态车
-  add(new THREE.BoxGeometry(50,.12,24), asphalt, 0, .06, 34);
-  for(let i=-5;i<=5;i++) add(new THREE.BoxGeometry(.28,.02,10), paint, i*4.2, .14, 36);
-  for(const [px,col] of [[-8.4,0x2f6fd0],[0,0xc23b6e],[8.4,0xf2e3b8]]){
-    add(new THREE.BoxGeometry(3.6,.8,1.7), new THREE.MeshLambertMaterial({color:col}), px, .58, 38);
-    add(new THREE.BoxGeometry(2,.62,1.55), new THREE.MeshLambertMaterial({color:0x2b2f36}), px-.2, 1.28, 38);
-    for(const [wx,wz] of [[-1.2,-.85],[1.2,-.85],[-1.2,.85],[1.2,.85]]){
-      const wheel=add(new THREE.CylinderGeometry(.3,.3,.24,10), new THREE.MeshLambertMaterial({color:0x1b1d22}), px+wx, .34, 38+wz);
-      wheel.rotation.x=Math.PI/2;
+  // 停车场（航站楼东南侧）+ 车位线
+  add(new THREE.BoxGeometry(96, .12, 34), asphalt, 52, .06, 50);
+  for (let i = -11; i <= 11; i++) add(new THREE.BoxGeometry(.3, .02, 15), paint, 52 + i * 4, .14, 52);
+
+  // 航站楼（Sculta 生成，真实比例 210×110×59 含塔台）
+  import('/vendor/three/examples/jsm/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
+    const loader = new GLTFLoader();
+    const term = await loader.loadAsync('/airport/terminal-real.glb').catch(() => null);
+    if (term) { term.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.add(term.scene); }
+
+    // 停车场：Sculta 真车，5 款 × 多色
+    const CAR_MODELS = ['sedan', 'hatch', 'suv', 'van', 'pickup'];
+    const CAR_COLORS = [0x2f6fd0, 0xc23b6e, 0xf2e3b8, 0x2b2f36, 0x9aa4b0, 0x14665c, 0xb03a30, 0x6d4fa3];
+    const carScenes = await Promise.all(CAR_MODELS.map(m => loader.loadAsync(`/airport/car-${m}.glb`).then(x => x.scene).catch(() => null)));
+    let slot = 0;
+    for (let row = 0; row < 2; row++) for (let col = 0; col < 9; col++) {
+      const model = carScenes[slot % carScenes.length];
+      if (!model) { slot++; continue; }
+      const car = model.clone(true);
+      const color = CAR_COLORS[slot % CAR_COLORS.length];
+      car.traverse(o => {
+        if (o.isMesh && o.material) {
+          o.material = o.material.clone();
+          if (o.material.name === 'paint') o.material.color.setHex(color);
+        }
+      });
+      car.position.set(52 - 40 + col * 4, .08, 46 + row * 8);
+      car.rotation.y = row ? Math.PI : 0;
+      g.add(car);
+      slot++;
     }
-  }
-  // 航站楼模型（含塔台与登机桥）：异步加载，失败就只留地坪
-  import('/vendor/three/examples/jsm/loaders/GLTFLoader.js').then(async({GLTFLoader})=>{
-    const gltf=await new GLTFLoader().loadAsync('/airport/terminal.glb');
-    const t=gltf.scene;
-    t.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
-    g.add(t);
-  }).catch(()=>{});
-  // 碰撞只挡航站楼主体，停车场地坪照常可走
-  for(let lx=-15;lx<=15;lx+=6) for(let lz=-15;lz<=15;lz+=6) addObstacle(AX+lx, AZ+lz, 3.4, 9);
+
+    // 三架客机：C919 / A320 / B787，自主滑出—起飞—爬升—盘旋—进近—落地
+    const PLANES = [
+      { file: 'c919', gate: -46, cruiseY: 72, speed: 62 },
+      { file: 'a320', gate: 0, cruiseY: 78, speed: 66 },
+      { file: 'b787', gate: 46, cruiseY: 88, speed: 74 },
+    ];
+    const fleet = [];
+    for (const conf of PLANES) {
+      const gltf = await loader.loadAsync(`/airport/plane-${conf.file}.glb`).catch(() => null);
+      if (!gltf) continue;
+      gltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      const holder = new THREE.Group(); holder.add(gltf.scene); g.add(holder);
+      fleet.push({ holder, conf, state: 'parked', t: Math.random() * 12, x: conf.gate, z: -88, y: 0, rot: Math.PI, speed: 0, laps: 0 });
+    }
+
+    const RW = { x0: -110, x1: 110, z: -110 };
+    const CIRCLE = { cx: 0, cz: -40, r: 95 };   // 局部坐标（加到机场组上）
+    const setPlane = (pl, x, z, y, rot) => {
+      pl.x = x; pl.z = z; pl.y = y; pl.rot = rot;
+      pl.holder.position.set(x, y, z); pl.holder.rotation.y = rot;
+    };
+    window.__airportTick = (dt) => {
+      for (const pl of fleet) {
+        pl.t += dt;
+        if (pl.state === 'parked') {
+          if (pl.t > 14) { pl.state = 'taxiOut'; pl.t = 0; }
+        } else if (pl.state === 'taxiOut') {
+          // 从停机位滑到跑道入口
+          const k = Math.min(1, pl.t / 9);
+          setPlane(pl, pl.conf.gate * (1 - k) + RW.x0 * k, -88 + (-110 + 88) * k, 0, Math.PI / 2 * 0 + 0);
+          pl.holder.rotation.y = Math.PI / 2;
+          if (k >= 1) { pl.state = 'roll'; pl.t = 0; pl.speed = 6; }
+        } else if (pl.state === 'roll') {
+          pl.speed = Math.min(pl.conf.speed, pl.speed + 12 * dt);
+          const nx = pl.x + pl.speed * dt;
+          setPlane(pl, nx, -110, 0, 0); pl.holder.rotation.y = Math.PI / 2;
+          if (nx > 55) { pl.state = 'climb'; pl.t = 0; }
+        } else if (pl.state === 'climb') {
+          const climbRate = 11;
+          setPlane(pl, pl.x + pl.speed * dt, pl.z, Math.min(pl.conf.cruiseY, pl.y + climbRate * dt), 0);
+          pl.holder.rotation.y = Math.PI / 2;
+          pl.holder.rotation.z = -0.18 * Math.sin(Math.min(1, pl.t / 6) * Math.PI / 2);
+          if (pl.y >= pl.conf.cruiseY) { pl.state = 'circuit'; pl.t = 0; pl.holder.rotation.z = 0; pl.laps = 0; pl.angle = 0; }
+        } else if (pl.state === 'circuit') {
+          pl.angle += dt * (pl.conf.speed / CIRCLE.r) * 0.85;
+          const cx = CIRCLE.cx + Math.cos(pl.angle) * CIRCLE.r;
+          const cz = CIRCLE.cz + Math.sin(pl.angle) * CIRCLE.r;
+          setPlane(pl, cx, cz, pl.conf.cruiseY, 0);
+          pl.holder.rotation.y = -pl.angle + Math.PI / 2;
+          pl.holder.rotation.z = -0.22;
+          if (pl.angle > Math.PI * 2) { pl.state = 'approach'; pl.t = 0; pl.holder.rotation.z = 0; }
+        } else if (pl.state === 'approach') {
+          const k = Math.min(1, pl.t / 14);
+          const nx = -180 + (110 + 180) * k;
+          setPlane(pl, nx, -110, Math.max(0, pl.conf.cruiseY * (1 - k)), 0);
+          pl.holder.rotation.y = Math.PI / 2;
+          if (k >= 1) { pl.state = 'rollout'; pl.t = 0; pl.speed = pl.conf.speed * 0.8; }
+        } else if (pl.state === 'rollout') {
+          pl.speed = Math.max(0, pl.speed - 16 * dt);
+          setPlane(pl, pl.x + pl.speed * dt, -110, 0, 0);
+          pl.holder.rotation.y = Math.PI / 2;
+          if (pl.speed <= 0.1) { pl.state = 'taxiIn'; pl.t = 0; }
+        } else if (pl.state === 'taxiIn') {
+          const k = Math.min(1, pl.t / 10);
+          setPlane(pl, pl.x * (1 - k) + pl.conf.gate * k, -110 + (-88 + 110) * k, 0, 0);
+          pl.holder.rotation.y = Math.PI * (1 - k) + Math.PI / 2 * 0.0;
+          pl.holder.rotation.y = Math.PI / 2 * (1 - k) + Math.PI * k;
+          if (k >= 1) { pl.state = 'parked'; pl.t = -6; }
+        }
+      }
+    };
+  }).catch(() => {});
+
+  // 碰撞：航站楼主体 + 指廊，停车场地坪可走
+  for (let lx = -100; lx <= 100; lx += 12) for (let lz = -28; lz <= 28; lz += 12) addObstacle(AIRPORT.x + lx, AIRPORT.z + lz, 6.2, 9);
+  for (let lx = -70; lx <= 70; lx += 14) for (let lz = -60; lz <= -30; lz += 12) addObstacle(AIRPORT.x + lx, AIRPORT.z + lz, 6.2, 9);
 }
 
 /* ---------- 造梦工厂：奥莱店面（方形黑标 + 侧招） ---------- */
@@ -4945,14 +5033,14 @@ const LANDMARKS_MINI=[
   {x:0,z:-68,t:'城堡',c:'#7ab8ff'},{x:0,z:68,t:'奥莱',c:'#ffd76a'},
   {x:44,z:-34,t:'营地',c:'#7ee787'},{x:-38,z:42,t:'剧场',c:'#c9a4ff'},
   {x:125,z:-125,t:'祭坛',c:'#ffe6b0'},{x:-64,z:0,t:'庆典',c:'#ff8aa0'},
-  {x:40,z:-66,t:'停车',c:'#9fb6cc'},{x:40,z:-160,t:'机场',c:'#9fe8ff'},{x:88,z:24,t:'印厂',c:'#ffb27a'},{x:128,z:92,t:'菜市',c:'#ffd76a'},
+  {x:40,z:-66,t:'停车',c:'#9fb6cc'},{x:0,z:-230,t:'机场',c:'#9fe8ff'},{x:88,z:24,t:'印厂',c:'#ffb27a'},{x:128,z:92,t:'菜市',c:'#ffd76a'},
   {x:-20,z:150,t:'农场',c:'#a7f2b0'},{x:-150,z:45,t:'草甸',c:'#9fe8ff'},{x:-35,z:-150,t:'后山',c:'#cfd8ff'},
 ];
 function updateMinimap(nowMs){
   if(!mctx || inHall || !mmap) return;
   if(nowMs-lastMapDraw<130) return;
   lastMapDraw=nowMs;
-  const S=mmap.width, C=S/2, scale=C/95;
+  const S=mmap.width, C=S/2, scale=C/175;
   const P=player.root.position;
   const px=x=>C+(x-P.x)*scale, py=z=>C+(z-P.z)*scale;
   const g=mctx;
@@ -9084,6 +9172,7 @@ function animate(now){
     updateMinimap(performance.now());
     updateActionCooldowns();
     updateWorld(dt, t);
+  if(window.__airportTick && !inHall) window.__airportTick(Math.min(dt, .05));
     autoClosePanels();
     renderer.render(scene, camera);
     updateBubbles();

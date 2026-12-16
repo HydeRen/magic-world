@@ -1,0 +1,34 @@
+# hatch — Sculta 生成的车辆（游戏用低模）
+paint = union([
+  box(1.74, 0.5, 3.96) | bevel(vertical, 0.12) | move(0, 0.600, 0),
+  box(1.688, 0.30, 2.772) | bevel(vertical, 0.08) | move(0, 0.950, 0.119),
+  box(1.496, 0.07, 1.766) | bevel(vertical, 0.03) | move(0, 1.500, -0.340),
+]) | mat("paint", color=(0.86, 0.87, 0.90), metallic=0.55, roughness=0.28)
+
+glass = union([
+  box(1.531, 0.460, 1.920) | bevel(vertical, 0.06) | move(0, 1.200, -0.340),
+]) | mat("glass", color=(0.10, 0.13, 0.19), metallic=0.25, roughness=0.12)
+
+tire = union([
+  cyl(0.31, 0.24, segs=14) | rot(0, 90, 0) | move(-0.820, 0.310, -1.210),
+  cyl(0.31, 0.24, segs=14) | rot(0, 90, 0) | move(-0.820, 0.310, 1.210),
+  cyl(0.31, 0.24, segs=14) | rot(0, 90, 0) | move(0.820, 0.310, -1.210),
+  cyl(0.31, 0.24, segs=14) | rot(0, 90, 0) | move(0.820, 0.310, 1.210),
+]) | mat("tire", color=(0.05, 0.05, 0.06), roughness=0.92)
+
+hub = union([
+  cyl(0.174, 0.26, segs=12) | rot(0, 90, 0) | move(-0.820, 0.310, -1.210),
+  cyl(0.174, 0.26, segs=12) | rot(0, 90, 0) | move(-0.820, 0.310, 1.210),
+  cyl(0.174, 0.26, segs=12) | rot(0, 90, 0) | move(0.820, 0.310, -1.210),
+  cyl(0.174, 0.26, segs=12) | rot(0, 90, 0) | move(0.820, 0.310, 1.210),
+]) | mat("hub", color=(0.76, 0.79, 0.84), metallic=0.85, roughness=0.28)
+
+head = union([
+  box(0.40, 0.15, 0.07) | move(-0.530, 0.830, 1.950),
+  box(0.40, 0.15, 0.07) | move(0.530, 0.830, 1.950),
+]) | mat("head", color=(1.0, 0.96, 0.86), emissive=(1.0, 0.86, 0.62), roughness=0.25)
+
+tail = union([
+  box(0.38, 0.13, 0.07) | move(-0.540, 0.830, -1.950),
+  box(0.38, 0.13, 0.07) | move(0.540, 0.830, -1.950),
+]) | mat("tail", color=(0.80, 0.10, 0.12), emissive=(0.75, 0.06, 0.08), roughness=0.30)
