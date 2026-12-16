@@ -116,7 +116,11 @@ function petDropApply(st, mob) {
   return {box,candy};
 }
 // 肌肉装特殊技能：当前只有「大寿本寿小云朵朵」（胖虎本人）登录自动拥有，之后可给其他人授予同一技能。
-const MUSCLE_SUIT_OWNER = 'ad1ca52a-4fdc-44c6-b308-8b295bc63fc1';
+// 寿星账号（换号后新旧都认）：旧「大寿本寿小云朵朵」+ 新「大寿本寿」
+const MUSCLE_SUIT_OWNERS = new Set([
+  'ad1ca52a-4fdc-44c6-b308-8b295bc63fc1',
+  process.env.MUSCLE_SUIT_OWNER_2 || 'e6b71360-5863-4b79-ae53-da0dece3cab0',
+]);
 const CLOTH_FRONT = { x: -15, z: 63 };
 // 资深硬币玩家：用金币换银币（行走/摩根）。银币是背包资产，死亡只掉金币、不掉银币。
 const COIN_TRADER = { id: 'coin-player', name: '资深硬币玩家', x: 8.2, z: 60.5, range: 5.5 };
@@ -1236,7 +1240,7 @@ function handleHello(session, msg) {
       ch.mySpecials = [...new Set([...parseSpecialSkills(ch.mySpecials), 'aforce'])];
       ch.specialDirty = true;
     }
-    if (identity.id === MUSCLE_SUIT_OWNER && !parseSpecialSkills(ch.mySpecials).includes('muscle')) {
+    if (MUSCLE_SUIT_OWNERS.has(identity.id) && !parseSpecialSkills(ch.mySpecials).includes('muscle')) {
       ch.mySpecials = [...new Set([...parseSpecialSkills(ch.mySpecials), 'muscle'])];
       ch.specialDirty = true;
     }
@@ -3750,7 +3754,7 @@ STATIC_FILES['/cardspirit/tuck-preview.png'] = 'media/cardspirit/tuck-preview.pn
 STATIC_FILES['/cardspirit/red-tuck.glb'] = 'media/cardspirit/red-tuck.glb';
 STATIC_FILES['/castle-ai.glb'] = 'media/castle-ai.glb';
 STATIC_FILES['/airport/terminal-real.glb'] = 'media/airport/terminal-real.glb';
-for (const n of ['sedan','hatch','suv','van','pickup']) STATIC_FILES['/airport/car-'+n+'.glb'] = 'media/airport/car-'+n+'.glb';
+for (const n of ['sedan','hatch','suv','van','pickup','ambulance']) STATIC_FILES['/airport/car-'+n+'.glb'] = 'media/airport/car-'+n+'.glb';
 for (const n of ['c919','a320','b787']) STATIC_FILES['/airport/plane-'+n+'.glb'] = 'media/airport/plane-'+n+'.glb';
 STATIC_FILES['/vendor/three/examples/jsm/loaders/GLTFLoader.js'] = 'vendor/three/examples/jsm/loaders/GLTFLoader.js';
 STATIC_FILES['/vendor/three/examples/jsm/utils/BufferGeometryUtils.js'] = 'vendor/three/examples/jsm/utils/BufferGeometryUtils.js';

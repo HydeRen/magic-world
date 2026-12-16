@@ -1,0 +1,50 @@
+# ambulance — Sculta 车辆（轮子独立成节点，供游戏转动）
+paint = union([
+  box(2.06, 0.7, 5.3) | bevel(vertical, 0.12) | move(0, 0.700, 0),
+  box(1.998, 0.30, 3.710) | bevel(vertical, 0.08) | move(0, 1.150, 0.159),
+  box(1.772, 0.07, 3.128) | bevel(vertical, 0.03) | move(0, 2.000, -0.420),
+  box(0.06, 0.06, 2.720) | move(-0.700, 2.065, -0.420),
+  box(0.06, 0.06, 2.720) | move(0.700, 2.065, -0.420),
+]) | mat("paint", color=(0.86, 0.87, 0.90), metallic=0.55, roughness=0.28)
+
+glass = box(1.813, 0.860, 3.400) | bevel(vertical, 0.06) | move(0, 1.500, -0.420) | mat("glass", color=(0.10, 0.13, 0.19), metallic=0.25, roughness=0.12)
+
+head = union([
+  box(0.40, 0.15, 0.07) | move(-0.690, 1.030, 2.620),
+  box(0.40, 0.15, 0.07) | move(0.690, 1.030, 2.620),
+]) | mat("head", color=(1.0, 0.96, 0.86), emissive=(1.0, 0.86, 0.62), roughness=0.25)
+
+tail = union([
+  box(0.38, 0.13, 0.07) | move(-0.700, 1.030, -2.620),
+  box(0.38, 0.13, 0.07) | move(0.700, 1.030, -2.620),
+]) | mat("tail", color=(0.80, 0.10, 0.12), emissive=(0.75, 0.06, 0.08), roughness=0.30)
+
+wheel_fl = union([
+  cyl(0.37, 0.24, segs=14) | rot(0, 90, 0) | move(-0.980, 0.370, 1.600),
+  cyl(0.207, 0.26, segs=12) | rot(0, 90, 0) | move(-0.980, 0.370, 1.600)
+]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
+
+wheel_fr = union([
+  cyl(0.37, 0.24, segs=14) | rot(0, 90, 0) | move(0.980, 0.370, 1.600),
+  cyl(0.207, 0.26, segs=12) | rot(0, 90, 0) | move(0.980, 0.370, 1.600)
+]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
+
+wheel_rl = union([
+  cyl(0.37, 0.24, segs=14) | rot(0, 90, 0) | move(-0.980, 0.370, -1.600),
+  cyl(0.207, 0.26, segs=12) | rot(0, 90, 0) | move(-0.980, 0.370, -1.600)
+]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
+
+wheel_rr = union([
+  cyl(0.37, 0.24, segs=14) | rot(0, 90, 0) | move(0.980, 0.370, -1.600),
+  cyl(0.207, 0.26, segs=12) | rot(0, 90, 0) | move(0.980, 0.370, -1.600)
+]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
+
+stripe = union([
+  box(2.08, 0.30, 3.29) | move(0, 0.784, -0.106),
+  box(1.28, 0.26, 0.53) | move(0, 2.065, 0.180)
+]) | mat("stripe", color=(0.78, 0.10, 0.12), metallic=0.2, roughness=0.55)
+
+beacon = union([
+  box(0.34, 0.16, 0.26) | move(-0.45, 2.125, 0.130),
+  box(0.34, 0.16, 0.26) | move(0.45, 2.125, 0.130)
+]) | mat("beacon", color=(0.85, 0.12, 0.14), emissive=(0.9, 0.15, 0.12), roughness=0.35)

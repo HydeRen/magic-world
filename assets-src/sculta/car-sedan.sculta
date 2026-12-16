@@ -1,27 +1,11 @@
-# sedan — Sculta 生成的车辆（游戏用低模）
+# sedan — Sculta 车辆（轮子独立成节点，供游戏转动）
 paint = union([
   box(1.82, 0.52, 4.62) | bevel(vertical, 0.12) | move(0, 0.610, 0),
   box(1.765, 0.30, 3.234) | bevel(vertical, 0.08) | move(0, 0.970, 0.139),
   box(1.565, 0.07, 1.932) | bevel(vertical, 0.03) | move(0, 1.490, -0.100),
 ]) | mat("paint", color=(0.86, 0.87, 0.90), metallic=0.55, roughness=0.28)
 
-glass = union([
-  box(1.602, 0.440, 2.100) | bevel(vertical, 0.06) | move(0, 1.200, -0.100),
-]) | mat("glass", color=(0.10, 0.13, 0.19), metallic=0.25, roughness=0.12)
-
-tire = union([
-  cyl(0.33, 0.24, segs=14) | rot(0, 90, 0) | move(-0.860, 0.330, -1.360),
-  cyl(0.33, 0.24, segs=14) | rot(0, 90, 0) | move(-0.860, 0.330, 1.360),
-  cyl(0.33, 0.24, segs=14) | rot(0, 90, 0) | move(0.860, 0.330, -1.360),
-  cyl(0.33, 0.24, segs=14) | rot(0, 90, 0) | move(0.860, 0.330, 1.360),
-]) | mat("tire", color=(0.05, 0.05, 0.06), roughness=0.92)
-
-hub = union([
-  cyl(0.185, 0.26, segs=12) | rot(0, 90, 0) | move(-0.860, 0.330, -1.360),
-  cyl(0.185, 0.26, segs=12) | rot(0, 90, 0) | move(-0.860, 0.330, 1.360),
-  cyl(0.185, 0.26, segs=12) | rot(0, 90, 0) | move(0.860, 0.330, -1.360),
-  cyl(0.185, 0.26, segs=12) | rot(0, 90, 0) | move(0.860, 0.330, 1.360),
-]) | mat("hub", color=(0.76, 0.79, 0.84), metallic=0.85, roughness=0.28)
+glass = box(1.602, 0.440, 2.100) | bevel(vertical, 0.06) | move(0, 1.200, -0.100) | mat("glass", color=(0.10, 0.13, 0.19), metallic=0.25, roughness=0.12)
 
 head = union([
   box(0.40, 0.15, 0.07) | move(-0.570, 0.850, 2.280),
@@ -32,3 +16,23 @@ tail = union([
   box(0.38, 0.13, 0.07) | move(-0.580, 0.850, -2.280),
   box(0.38, 0.13, 0.07) | move(0.580, 0.850, -2.280),
 ]) | mat("tail", color=(0.80, 0.10, 0.12), emissive=(0.75, 0.06, 0.08), roughness=0.30)
+
+wheel_fl = union([
+  cyl(0.33, 0.24, segs=14) | rot(0, 90, 0) | move(-0.860, 0.330, 1.360),
+  cyl(0.185, 0.26, segs=12) | rot(0, 90, 0) | move(-0.860, 0.330, 1.360)
+]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
+
+wheel_fr = union([
+  cyl(0.33, 0.24, segs=14) | rot(0, 90, 0) | move(0.860, 0.330, 1.360),
+  cyl(0.185, 0.26, segs=12) | rot(0, 90, 0) | move(0.860, 0.330, 1.360)
+]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
+
+wheel_rl = union([
+  cyl(0.33, 0.24, segs=14) | rot(0, 90, 0) | move(-0.860, 0.330, -1.360),
+  cyl(0.185, 0.26, segs=12) | rot(0, 90, 0) | move(-0.860, 0.330, -1.360)
+]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)
+
+wheel_rr = union([
+  cyl(0.33, 0.24, segs=14) | rot(0, 90, 0) | move(0.860, 0.330, -1.360),
+  cyl(0.185, 0.26, segs=12) | rot(0, 90, 0) | move(0.860, 0.330, -1.360)
+]) | mat("wheel", color=(0.10, 0.10, 0.12), metallic=0.45, roughness=0.62)

@@ -1113,7 +1113,7 @@ const app = document.getElementById('app');
 const mobilePointer=matchMedia('(pointer:coarse)');
 const phoneLike=mobilePointer.matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 const qualitySelect=document.getElementById('quality');
-const defaultQuality='balanced';
+const defaultQuality='high';
 try{qualitySelect.value=localStorage.getItem('mw-quality')||defaultQuality;}catch{}
 if(!qualitySelect.value)qualitySelect.value=defaultQuality;
 const qualityLevels={
@@ -2352,62 +2352,64 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -300, runwayZ2: -322, rwLen: 220 };
       fleet.push({ holder, conf, state: 'parked', t: Math.random() * 12, x: conf.gate, z: -88, y: 0, rot: Math.PI, speed: 0, laps: 0 });
     }
 
-    const RW = { x0: -110, x1: 110, z: -110 };
-    const CIRCLE = { cx: 0, cz: -40, r: 95 };   // 局部坐标（加到机场组上）
-    const setPlane = (pl, x, z, y, rot) => {
-      pl.x = x; pl.z = z; pl.y = y; pl.rot = rot;
-      pl.holder.position.set(x, y, z); pl.holder.rotation.y = rot;
+    // 飞行循环：全部限制在机场附近，避免飞出 340 米世界边界
+    const RW = { x0: -105, x1: 105, z: -110 };
+    const CIRCLE = { cx: 0, cz: -40, r: 95, y: 0 };
+    const setPlane = (pl, x, z, y, rotY, bank) => {
+      pl.x = x; pl.z = z; pl.y = y;
+      pl.holder.position.set(x, y, z);
+      pl.holder.rotation.y = rotY;
+      pl.holder.rotation.z = bank || 0;
     };
+    const lerp = (a, b, k) => a + (b - a) * k;
     window.__airportTick = (dt) => {
       for (const pl of fleet) {
+        const conf = pl.conf;
         pl.t += dt;
         if (pl.state === 'parked') {
-          if (pl.t > 14) { pl.state = 'taxiOut'; pl.t = 0; }
+          if (pl.t > 16) { pl.state = 'taxiOut'; pl.t = 0; }
         } else if (pl.state === 'taxiOut') {
-          // 从停机位滑到跑道入口
-          const k = Math.min(1, pl.t / 9);
-          setPlane(pl, pl.conf.gate * (1 - k) + RW.x0 * k, -88 + (-110 + 88) * k, 0, Math.PI / 2 * 0 + 0);
-          pl.holder.rotation.y = Math.PI / 2;
-          if (k >= 1) { pl.state = 'roll'; pl.t = 0; pl.speed = 6; }
+          const k = Math.min(1, pl.t / 10);
+          setPlane(pl, lerp(conf.gate, RW.x0, k), lerp(-88, RW.z, k), 0, Math.PI / 2, 0);
+          if (k >= 1) { pl.state = 'roll'; pl.t = 0; pl.speed = 8; }
         } else if (pl.state === 'roll') {
-          pl.speed = Math.min(pl.conf.speed, pl.speed + 12 * dt);
-          const nx = pl.x + pl.speed * dt;
-          setPlane(pl, nx, -110, 0, 0); pl.holder.rotation.y = Math.PI / 2;
-          if (nx > 55) { pl.state = 'climb'; pl.t = 0; }
+          pl.speed = Math.min(conf.speed, pl.speed + 14 * dt);
+          const nx = Math.min(RW.x1, pl.x + pl.speed * dt);
+          setPlane(pl, nx, RW.z, 0, Math.PI / 2, 0);
+          if (nx >= 45) { pl.state = 'climb'; pl.t = 0; pl.vy = 0; }
         } else if (pl.state === 'climb') {
-          const climbRate = 11;
-          setPlane(pl, pl.x + pl.speed * dt, pl.z, Math.min(pl.conf.cruiseY, pl.y + climbRate * dt), 0);
-          pl.holder.rotation.y = Math.PI / 2;
-          pl.holder.rotation.z = -0.18 * Math.sin(Math.min(1, pl.t / 6) * Math.PI / 2);
-          if (pl.y >= pl.conf.cruiseY) { pl.state = 'circuit'; pl.t = 0; pl.holder.rotation.z = 0; pl.laps = 0; pl.angle = 0; }
+          // 爬升段限制在 x ≤ 115，避免越界；同时开始右转
+          pl.vy = Math.min(12, (pl.vy || 0) + 6 * dt);
+          const ny = Math.min(conf.cruiseY, pl.y + pl.vy * dt);
+          const nx = Math.min(115, pl.x + pl.speed * 0.75 * dt);
+          setPlane(pl, nx, RW.z, ny, Math.PI / 2 - Math.min(0.5, pl.t * 0.12), -0.16 * Math.min(1, pl.t / 2));
+          if (ny >= conf.cruiseY) {
+            pl.state = 'circuit'; pl.t = 0; pl.angle = Math.atan2(RW.z - CIRCLE.cz, pl.x - CIRCLE.cx);
+            pl.laps = 0;
+          }
         } else if (pl.state === 'circuit') {
-          pl.angle += dt * (pl.conf.speed / CIRCLE.r) * 0.85;
+          pl.angle += dt * (conf.speed / CIRCLE.r) * 0.8;
           const cx = CIRCLE.cx + Math.cos(pl.angle) * CIRCLE.r;
           const cz = CIRCLE.cz + Math.sin(pl.angle) * CIRCLE.r;
-          setPlane(pl, cx, cz, pl.conf.cruiseY, 0);
-          pl.holder.rotation.y = -pl.angle + Math.PI / 2;
-          pl.holder.rotation.z = -0.22;
-          if (pl.angle > Math.PI * 2) { pl.state = 'approach'; pl.t = 0; pl.holder.rotation.z = 0; }
+          setPlane(pl, cx, cz, conf.cruiseY, -pl.angle + Math.PI / 2, -0.22);
+          if (pl.angle > Math.PI * 2 * 1.15) { pl.state = 'approach'; pl.t = 0; pl.from = { x: cx, z: cz, y: conf.cruiseY }; }
         } else if (pl.state === 'approach') {
-          const k = Math.min(1, pl.t / 14);
-          const nx = -180 + (110 + 180) * k;
-          setPlane(pl, nx, -110, Math.max(0, pl.conf.cruiseY * (1 - k)), 0);
-          pl.holder.rotation.y = Math.PI / 2;
-          if (k >= 1) { pl.state = 'rollout'; pl.t = 0; pl.speed = pl.conf.speed * 0.8; }
+          const k = Math.min(1, pl.t / 13);
+          setPlane(pl, lerp(pl.from.x, RW.x0, k), lerp(pl.from.z, RW.z, k), lerp(pl.from.y, 0, k), Math.PI / 2, 0.06 * (1 - k));
+          if (k >= 1) { pl.state = 'rollout'; pl.t = 0; pl.speed = conf.speed * 0.7; }
         } else if (pl.state === 'rollout') {
-          pl.speed = Math.max(0, pl.speed - 16 * dt);
-          setPlane(pl, pl.x + pl.speed * dt, -110, 0, 0);
-          pl.holder.rotation.y = Math.PI / 2;
-          if (pl.speed <= 0.1) { pl.state = 'taxiIn'; pl.t = 0; }
+          pl.speed = Math.max(0, pl.speed - 18 * dt);
+          const nx = Math.min(RW.x1, pl.x + pl.speed * dt);
+          setPlane(pl, nx, RW.z, 0, Math.PI / 2, 0);
+          if (pl.speed <= 0.2) { pl.state = 'taxiIn'; pl.t = 0; }
         } else if (pl.state === 'taxiIn') {
-          const k = Math.min(1, pl.t / 10);
-          setPlane(pl, pl.x * (1 - k) + pl.conf.gate * k, -110 + (-88 + 110) * k, 0, 0);
-          pl.holder.rotation.y = Math.PI * (1 - k) + Math.PI / 2 * 0.0;
-          pl.holder.rotation.y = Math.PI / 2 * (1 - k) + Math.PI * k;
-          if (k >= 1) { pl.state = 'parked'; pl.t = -6; }
+          const k = Math.min(1, pl.t / 11);
+          setPlane(pl, lerp(pl.x, conf.gate, k), lerp(pl.x === conf.gate ? -88 : RW.z, -88, k), 0, lerp(Math.PI / 2, Math.PI, Math.min(1, k * 1.6)), 0);
+          if (k >= 1) { pl.state = 'parked'; pl.t = -8; }
         }
       }
     };
+
   }).catch(() => {});
 
   // 碰撞：航站楼主体 + 指廊，停车场地坪可走
@@ -3338,8 +3340,48 @@ for(const [id,kind,name,x,z,color,rot] of [
   view.car.add(detail);
   outside.add(view.car);
   view.setDetail=makeWorldLod(detail,26,108,.18);
+  view.detail=detail; view.kind=kind; view.color=color;
   carViews.set(id,{...view,state:{id,name,x,z,rot:rot||0,driver:null}});
 }
+// 用 Sculta 车模替换旧代码车身（失败则保留原车），轮子按包围盒重心归位后可旋转
+(async()=>{
+  try{
+    const {GLTFLoader}=await import('/vendor/three/examples/jsm/loaders/GLTFLoader.js');
+    const loader=new GLTFLoader();
+    const MAP={audi:'sedan',bmw:'sedan',wagon:'hatch',ambulance:'ambulance'};
+    const RADIUS={sedan:.33,hatch:.31,suv:.38,van:.35,pickup:.37,ambulance:.37};
+    const cache=new Map();
+    const load=k=>{ if(!cache.has(k)) cache.set(k, loader.loadAsync(`/airport/car-${k}.glb`).then(g=>g.scene).catch(()=>null)); return cache.get(k); };
+    for(const [,view] of carViews){
+      const mk=MAP[view.kind]||'sedan';
+      const model=await load(mk);
+      if(!model||!view.detail) continue;
+      const inst=model.clone(true);
+      const col=view.color ?? (view.kind==='bmw'?0xf2f3f5:view.kind==='wagon'?0xb03a30:view.kind==='ambulance'?0xf2f4f6:0x229fe7);
+      inst.traverse(o=>{
+        if(o.isMesh&&o.material){
+          o.material=o.material.clone();
+          if(o.material.name==='paint')o.material.color.setHex(col);
+          o.castShadow=true;
+        }
+      });
+      const wheels=[];
+      for(const n of ['wheel_fl','wheel_fr','wheel_rl','wheel_rr']){
+        const w=inst.getObjectByName(n);
+        if(!w||!w.geometry)continue;
+        w.geometry.computeBoundingBox();
+        const c=new THREE.Vector3(); w.geometry.boundingBox.getCenter(c);
+        w.geometry.translate(-c.x,-c.y,-c.z);   // 重心归零，原地旋转
+        w.position.copy(c);
+        wheels.push(w);
+      }
+      view.detail.clear();
+      view.detail.add(inst);
+      if(wheels.length)view.wheels=wheels;
+      view.wheelRadius=RADIUS[mk]||.34;
+    }
+  }catch(_){}
+})();
 const parkingLabel=makeNameSprite('P · 停车场');
 parkingLabel.position.set(40,4,-61);parkingLabel.scale.set(5,1.25,1);outside.add(parkingLabel);
 const rideBtn=document.getElementById('rideBtn'),brake=document.getElementById('brake');
@@ -9197,7 +9239,7 @@ function animate(now){
     updateBubbles();
   }
   // 手机自适应：持续掉帧就再降一点分辨率，回到流畅再慢慢加回来
-  if(!track.active&&quality!==qualityLevels.high){
+  if(!track.active){   // 高画质也允许自动降分辨率，避免弱机卡死
     perfFrames++;
     if(!perfStart) perfStart=now;
     if(now-perfStart>2500){
