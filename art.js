@@ -635,9 +635,11 @@ export function decorate(scene,random){
     for(const [f,col] of [[0,'#100e39'],[.3,'#26205e'],[.45,'#624a98'],[.52,'#ec99ac'],[.65,'#54397d'],[1,'#181636']]) grad.addColorStop(f,col);
     c.fillStyle=grad; c.fillRect(0,0,8,256);
   });
-  const dome=new T.Mesh(new T.SphereGeometry(520,24,24),basic(sky));
+  const dome=new T.Mesh(new T.SphereGeometry(260,24,24),basic(sky));
   dome.material.side=T.BackSide; dome.material.fog=false;
-  scene.add(dome);
+  dome.material.depthWrite=false; dome.material.depthTest=false;
+  dome.renderOrder=-1000; dome.frustumCulled=false;
+  scene.add(dome); scene.userData.skyDome=dome;
   const grass=paint(256,256,c=>{
     c.fillStyle='#397b70'; c.fillRect(0,0,256,256);
     for(let i=0;i<32;i++){

@@ -1191,14 +1191,15 @@ const trackBackdrop={props:[]};
 {
   const n = 1100, pos = new Float32Array(n*3);
   for(let i=0;i<n;i++){
-    const th = rand()*Math.PI*2, ph = Math.acos(rand()*0.85), r = 360;
+    const th = rand()*Math.PI*2, ph = Math.acos(rand()*0.85), r = 240;
     pos[i*3]   = r*Math.sin(ph)*Math.cos(th);
     pos[i*3+1] = r*Math.cos(ph)+6;
     pos[i*3+2] = r*Math.sin(ph)*Math.sin(th);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
-  scene.add(trackBackdrop.stars=new THREE.Points(geo, new THREE.PointsMaterial({ color:0xcdd6ff, size:1.1, sizeAttenuation:false, transparent:true, opacity:0.9, fog:false })));
+  const stars=new THREE.Points(geo, new THREE.PointsMaterial({ color:0xcdd6ff, size:1.1, sizeAttenuation:false, transparent:true, opacity:0.9, fog:false }));
+  scene.add(trackBackdrop.stars=stars); scene.userData.skyStars=stars;
   const moon = new THREE.Mesh(new THREE.SphereGeometry(6,24,24),
     new THREE.MeshBasicMaterial({ color:0xf3ead0, fog:false }));
   moon.position.set(-120, 80, -260); scene.add(moon);
@@ -9618,6 +9619,8 @@ function animate(now){
   if(window.__airportMaybeLoad && !inHall){ const ap=player.root.position; window.__airportMaybeLoad(ap.x,ap.z); }
   if(window.__airportTick && !inHall) window.__airportTick(Math.min(dt, .05));
     autoClosePanels();
+    if(scene.userData.skyDome) scene.userData.skyDome.position.copy(camera.position);
+    if(scene.userData.skyStars) scene.userData.skyStars.position.copy(camera.position);
     renderer.render(scene, camera);
     updateBubbles();
   }
