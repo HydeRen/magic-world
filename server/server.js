@@ -3749,6 +3749,7 @@ STATIC_FILES['/cardspirit/box.webp'] = 'media/cardspirit/box.webp';
 STATIC_FILES['/cardspirit/tuck-preview.png'] = 'media/cardspirit/tuck-preview.png';
 STATIC_FILES['/cardspirit/red-tuck.glb'] = 'media/cardspirit/red-tuck.glb';
 STATIC_FILES['/castle-ai.glb'] = 'media/castle-ai.glb';
+STATIC_FILES['/airport/terminal.glb'] = 'media/airport/terminal.glb';
 STATIC_FILES['/vendor/three/examples/jsm/loaders/GLTFLoader.js'] = 'vendor/three/examples/jsm/loaders/GLTFLoader.js';
 STATIC_FILES['/vendor/three/examples/jsm/utils/BufferGeometryUtils.js'] = 'vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
 for (const f of ['card-mysteries.txt', 'modern-magic.txt', 'magicians-own-book.txt', 'hoffmann-tricks-with-cards.txt', 'erdnase-artifice-ruse-and-subterfuge.txt', 'downs-art-of-magic.txt', 'robert-houdin-memoirs.txt', 'hanky-panky.txt', 'indian-conjuring.txt'])

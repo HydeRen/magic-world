@@ -2287,6 +2287,46 @@ function nearShop(){
   for(const [lx,lz,r] of [[-5.5,-3.5,1.7],[5.5,-3.5,1.6],[0,-9.5,.7],[6.9,-2,1.1],[-6.7,-1.9,1.2],[-7.5,-4.3,1.1]]){ const [wx,wz]=toWorld(lx,lz); addObstacle(wx,wz,r,9); }
 }
 
+/* ---------- 野外机场（正北远郊）：双跑道 + 停车场 + 航站楼（CC0 素材 grab3d） ---------- */
+{
+  const AX=40, AZ=-148;
+  const g=new THREE.Group(); g.position.set(AX,0,AZ); scene.add(g);
+  const asphalt=new THREE.MeshLambertMaterial({color:0x4a4f57});
+  const concrete=new THREE.MeshLambertMaterial({color:0x8d9299});
+  const paint=new THREE.MeshLambertMaterial({color:0xf2f0e4});
+  const add=(geo,mat,x,y,z)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.receiveShadow=true; g.add(m); return m; };
+  // 停机坪（航站楼脚下）
+  add(new THREE.BoxGeometry(120,.12,44), concrete, 0, .02, 0);
+  // 两条跑道（东西向）+ 中线与跑道头标线
+  for(const [rz,len,w] of [[-30,84,16],[-50,84,13]]){
+    add(new THREE.BoxGeometry(len,.14,w), asphalt, 0, .08, rz);
+    for(let i=-4;i<=4;i++) add(new THREE.BoxGeometry(6,.02,.9), paint, i*9.2, .16, rz);
+    for(const ex of [-1,1]) for(let k=-2;k<=2;k++) add(new THREE.BoxGeometry(2.6,.02,1.1), paint, ex*(len/2-6), .16, rz+k*(w/6));
+  }
+  // 滑行道
+  add(new THREE.BoxGeometry(18,.12,16), asphalt, 0, .06, -22);
+  // 停车场：地坪 + 车位线 + 三辆静态车
+  add(new THREE.BoxGeometry(50,.12,24), asphalt, 0, .06, 34);
+  for(let i=-5;i<=5;i++) add(new THREE.BoxGeometry(.28,.02,10), paint, i*4.2, .14, 36);
+  for(const [px,col] of [[-8.4,0x2f6fd0],[0,0xc23b6e],[8.4,0xf2e3b8]]){
+    add(new THREE.BoxGeometry(3.6,.8,1.7), new THREE.MeshLambertMaterial({color:col}), px, .58, 38);
+    add(new THREE.BoxGeometry(2,.62,1.55), new THREE.MeshLambertMaterial({color:0x2b2f36}), px-.2, 1.28, 38);
+    for(const [wx,wz] of [[-1.2,-.85],[1.2,-.85],[-1.2,.85],[1.2,.85]]){
+      const wheel=add(new THREE.CylinderGeometry(.3,.3,.24,10), new THREE.MeshLambertMaterial({color:0x1b1d22}), px+wx, .34, 38+wz);
+      wheel.rotation.x=Math.PI/2;
+    }
+  }
+  // 航站楼模型（含塔台与登机桥）：异步加载，失败就只留地坪
+  import('/vendor/three/examples/jsm/loaders/GLTFLoader.js').then(async({GLTFLoader})=>{
+    const gltf=await new GLTFLoader().loadAsync('/airport/terminal.glb');
+    const t=gltf.scene;
+    t.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
+    g.add(t);
+  }).catch(()=>{});
+  // 碰撞只挡航站楼主体，停车场地坪照常可走
+  for(let lx=-15;lx<=15;lx+=6) for(let lz=-15;lz<=15;lz+=6) addObstacle(AX+lx, AZ+lz, 3.4, 9);
+}
+
 /* ---------- 造梦工厂：奥莱店面（方形黑标 + 侧招） ---------- */
 {
   // 产品介绍牌：买之前就能在店门口看到啊Force的介绍
@@ -4905,7 +4945,7 @@ const LANDMARKS_MINI=[
   {x:0,z:-68,t:'城堡',c:'#7ab8ff'},{x:0,z:68,t:'奥莱',c:'#ffd76a'},
   {x:44,z:-34,t:'营地',c:'#7ee787'},{x:-38,z:42,t:'剧场',c:'#c9a4ff'},
   {x:125,z:-125,t:'祭坛',c:'#ffe6b0'},{x:-64,z:0,t:'庆典',c:'#ff8aa0'},
-  {x:40,z:-66,t:'停车',c:'#9fb6cc'},{x:88,z:24,t:'印厂',c:'#ffb27a'},{x:128,z:92,t:'菜市',c:'#ffd76a'},
+  {x:40,z:-66,t:'停车',c:'#9fb6cc'},{x:40,z:-160,t:'机场',c:'#9fe8ff'},{x:88,z:24,t:'印厂',c:'#ffb27a'},{x:128,z:92,t:'菜市',c:'#ffd76a'},
   {x:-20,z:150,t:'农场',c:'#a7f2b0'},{x:-150,z:45,t:'草甸',c:'#9fe8ff'},{x:-35,z:-150,t:'后山',c:'#cfd8ff'},
 ];
 function updateMinimap(nowMs){
