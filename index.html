@@ -2337,11 +2337,11 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -300, runwayZ2: -322, rwLen: 220 };
       slot++;
     }
 
-    // 三架客机：C919 / A320 / B787，自主滑出—起飞—爬升—盘旋—进近—落地
+    // 三架客机：C919 / A320 / B787，错峰起降（同一时间只飞一架，落地后冷却）
     const PLANES = [
-      { file: 'c919', gate: -46, cruiseY: 72, speed: 62 },
-      { file: 'a320', gate: 0, cruiseY: 78, speed: 66 },
-      { file: 'b787', gate: 46, cruiseY: 88, speed: 74 },
+      { file: 'c919', gate: -46, cruiseY: 72, speed: 40, wait: 12, parkFor: 120 },
+      { file: 'a320', gate: 0, cruiseY: 78, speed: 42, wait: 95, parkFor: 120 },
+      { file: 'b787', gate: 46, cruiseY: 88, speed: 48, wait: 190, parkFor: 120 },
     ];
     const fleet = [];
     for (const conf of PLANES) {
@@ -2349,12 +2349,14 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -300, runwayZ2: -322, rwLen: 220 };
       if (!gltf) continue;
       gltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       const holder = new THREE.Group(); holder.add(gltf.scene); g.add(holder);
-      fleet.push({ holder, conf, state: 'parked', t: Math.random() * 12, x: conf.gate, z: -88, y: 0, rot: Math.PI, speed: 0, laps: 0 });
+      holder.position.set(conf.gate, 0, -88);
+      holder.rotation.y = Math.PI;
+      fleet.push({ holder, conf, state: 'parked', t: 0, wait: conf.wait, x: conf.gate, z: -88, y: 0, rot: Math.PI, speed: 0, laps: 0 });
     }
 
-    // 飞行循环：全部限制在机场附近，避免飞出 340 米世界边界
     const RW = { x0: -105, x1: 105, z: -110 };
     const CIRCLE = { cx: 0, cz: -40, r: 95, y: 0 };
+    let departCooldown = 0;          // 落地后冷却秒数，避免连续起降
     const setPlane = (pl, x, z, y, rotY, bank) => {
       pl.x = x; pl.z = z; pl.y = y;
       pl.holder.position.set(x, y, z);
@@ -2363,29 +2365,33 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -300, runwayZ2: -322, rwLen: 220 };
     };
     const lerp = (a, b, k) => a + (b - a) * k;
     window.__airportTick = (dt) => {
+      if (departCooldown > 0) departCooldown = Math.max(0, departCooldown - dt);
       for (const pl of fleet) {
         const conf = pl.conf;
         pl.t += dt;
         if (pl.state === 'parked') {
-          if (pl.t > 16) { pl.state = 'taxiOut'; pl.t = 0; }
+          if (pl.wait > 0) pl.wait = Math.max(0, pl.wait - dt);
+          setPlane(pl, conf.gate, -88, 0, Math.PI, 0);
+          const othersFlying = fleet.some(o => o !== pl && o.state !== 'parked');
+          if (pl.wait <= 0 && departCooldown <= 0 && !othersFlying) {
+            pl.state = 'taxiOut'; pl.t = 0; pl.wait = 0;
+          }
         } else if (pl.state === 'taxiOut') {
-          const k = Math.min(1, pl.t / 10);
+          const k = Math.min(1, pl.t / 11);
           setPlane(pl, lerp(conf.gate, RW.x0, k), lerp(-88, RW.z, k), 0, Math.PI / 2, 0);
-          if (k >= 1) { pl.state = 'roll'; pl.t = 0; pl.speed = 8; }
+          if (k >= 1) { pl.state = 'roll'; pl.t = 0; pl.speed = 6; }
         } else if (pl.state === 'roll') {
-          pl.speed = Math.min(conf.speed, pl.speed + 14 * dt);
+          pl.speed = Math.min(conf.speed, pl.speed + 9 * dt);
           const nx = Math.min(RW.x1, pl.x + pl.speed * dt);
           setPlane(pl, nx, RW.z, 0, Math.PI / 2, 0);
           if (nx >= 45) { pl.state = 'climb'; pl.t = 0; pl.vy = 0; }
         } else if (pl.state === 'climb') {
-          // 爬升段限制在 x ≤ 115，避免越界；同时开始右转
-          pl.vy = Math.min(12, (pl.vy || 0) + 6 * dt);
+          pl.vy = Math.min(11, (pl.vy || 0) + 5 * dt);
           const ny = Math.min(conf.cruiseY, pl.y + pl.vy * dt);
           const nx = Math.min(115, pl.x + pl.speed * 0.75 * dt);
           setPlane(pl, nx, RW.z, ny, Math.PI / 2 - Math.min(0.5, pl.t * 0.12), -0.16 * Math.min(1, pl.t / 2));
           if (ny >= conf.cruiseY) {
             pl.state = 'circuit'; pl.t = 0; pl.angle = Math.atan2(RW.z - CIRCLE.cz, pl.x - CIRCLE.cx);
-            pl.laps = 0;
           }
         } else if (pl.state === 'circuit') {
           pl.angle += dt * (conf.speed / CIRCLE.r) * 0.8;
@@ -2394,18 +2400,22 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -300, runwayZ2: -322, rwLen: 220 };
           setPlane(pl, cx, cz, conf.cruiseY, -pl.angle + Math.PI / 2, -0.22);
           if (pl.angle > Math.PI * 2 * 1.15) { pl.state = 'approach'; pl.t = 0; pl.from = { x: cx, z: cz, y: conf.cruiseY }; }
         } else if (pl.state === 'approach') {
-          const k = Math.min(1, pl.t / 13);
+          const k = Math.min(1, pl.t / 14);
           setPlane(pl, lerp(pl.from.x, RW.x0, k), lerp(pl.from.z, RW.z, k), lerp(pl.from.y, 0, k), Math.PI / 2, 0.06 * (1 - k));
           if (k >= 1) { pl.state = 'rollout'; pl.t = 0; pl.speed = conf.speed * 0.7; }
         } else if (pl.state === 'rollout') {
-          pl.speed = Math.max(0, pl.speed - 18 * dt);
+          pl.speed = Math.max(0, pl.speed - 13 * dt);
           const nx = Math.min(RW.x1, pl.x + pl.speed * dt);
           setPlane(pl, nx, RW.z, 0, Math.PI / 2, 0);
           if (pl.speed <= 0.2) { pl.state = 'taxiIn'; pl.t = 0; }
         } else if (pl.state === 'taxiIn') {
-          const k = Math.min(1, pl.t / 11);
-          setPlane(pl, lerp(pl.x, conf.gate, k), lerp(pl.x === conf.gate ? -88 : RW.z, -88, k), 0, lerp(Math.PI / 2, Math.PI, Math.min(1, k * 1.6)), 0);
-          if (k >= 1) { pl.state = 'parked'; pl.t = -8; }
+          const k = Math.min(1, pl.t / 12);
+          setPlane(pl, lerp(pl.x, conf.gate, k), lerp(RW.z, -88, k), 0, lerp(Math.PI / 2, Math.PI, Math.min(1, k * 1.6)), 0);
+          if (k >= 1) {
+            pl.state = 'parked'; pl.t = 0;
+            pl.wait = conf.parkFor;
+            departCooldown = 45;       // 落地后 45 秒内不起飞下一架
+          }
         }
       }
     };
