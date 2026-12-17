@@ -8793,11 +8793,12 @@ function setNpcs(items){
         wizard=createWizard(robeColor,displayName,false);
         const outfitId=data.modelKind==='shadowBoss' ? 'shadowBoss' : data.id==='side-usher' ? 'usher' : (data.rank||looks[data.id]||(String(data.id).startsWith('party-thief')?'thief':'keeper'));
         outfit(wizard,outfitId,data.gender);
+        wizard._outfitId=outfitId;
       }
       if(!wizard.root.parent) scene.add(wizard.root);
       if(!wizard.label){
         wizard.label=makeNameSprite(displayName);
-        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:data.modelKind==='sunzheng'?2.85:data.modelKind==='shill'?2.65:(data.modelKind==='wangzhe'||data.modelKind==='hongtaoqi'||data.modelKind==='daxing')?2.8:2.6;
+        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:data.modelKind==='sunzheng'?2.85:data.modelKind==='shill'?2.65:(data.modelKind==='wangzhe'||data.modelKind==='hongtaoqi'||data.modelKind==='daxing')?2.8:(wizard._outfitId==='stage'||wizard._outfitId==='shadowBoss')?3.2:2.6;
         wizard.root.add(wizard.label);
       }
       wizard.label.material.color.setHex(color);
