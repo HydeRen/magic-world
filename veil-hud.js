@@ -208,7 +208,7 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
       $(id).style.setProperty('--cd', Math.min(1, rest / R.attackMs(R.classes[me.classId])));
   }
   const ctx = $('minimap').getContext('2d');
-  function route({ aim, place, tip, msg, p, mobs, actors, angle }) {
+  function route({ aim, me, place, tip, msg, p, mobs, actors, angle }) {
     text('qHead', place);
     text('questDesc', tip);
     $('interactPrompt').hidden = !msg;
@@ -218,10 +218,17 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
     $('targetFrame').hidden = !aim;
     if (aim) {
       text('tfRank', ['普通', '精英', '领主', '首领'][aim.rank]);
-      text('tfName', aim.title);
+      text('tfName', aim.name.replace(/^Lv\.\d+ (?:领主 · |精英 · )?/, ''));
+      $('tfName').title = aim.title;
       text('tfHpText', aim.hp + '/' + aim.max);
       $('tfHpBar').style.width = (100 * aim.hp) / aim.max + '%';
-      text('tfStatus', Math.ceil(R.range(p, aim)) + ' 米' + (aim.cast ? ' · 注意躲避' : ''));
+      text(
+        'tfStatus',
+        Math.ceil(R.range(p, aim)) +
+          ' 米' +
+          (aim.status || aim.trait ? ' · ' + (aim.status || aim.trait) : '') +
+          (aim.cast ? ' · 注意躲避' : R.range(p, aim) > R.basicRange(me.classId) ? ' · 超出普攻距离' : '')
+      );
     }
     ctx.fillStyle = Veil.safe(p) ? '#24483b' : '#283b4d';
     ctx.fillRect(0, 0, 264, 264);

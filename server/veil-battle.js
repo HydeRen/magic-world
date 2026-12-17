@@ -18,6 +18,66 @@ const branch = (p, id) => {
   const s = p.vbag.skills[id];
   return !s ? 0 : s.path ? -s.lv : s.lv;
 };
+// Stable positions across restarts. Zone is the loot tier; habitat controls the model mix.
+function population() {
+  const spots = [];
+  let seed = 17635;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const regions = C.zones.slice(1);
+  const pools = [
+    [0, 1, 0, 2],
+    [3, 4, 0, 3],
+    [2, 2, 1, 4],
+    [1, 5, 1, 3],
+    [5, 4, 3, 5],
+  ];
+  function add(x, z, rank, area, habitat) {
+    if (
+      !C.free(x, z) ||
+      Math.max(Math.abs(x), Math.abs(z)) < 49 ||
+      Math.hypot(x + 239, z + 60) < 13 ||
+      spots.some((a) => Math.hypot(x - a.x, z - a.z) < 11)
+    )
+      return;
+    const distance = Math.hypot(x, z);
+    const tier =
+      area || (distance < 105 ? 1 : distance < 145 ? 2 : distance < 180 ? 3 : distance < 218 ? 4 : 5);
+    const edge = distance >= 300 ? 2 : distance >= 250 ? 1 : 0;
+    const biome = habitat || tier;
+    const pool = pools[biome - 1];
+    const k = rank === 2 ? (edge ? 6 : [0, 3, 5, 2, 4, 6][tier]) : pool[Math.floor(rand() * pool.length)];
+    spots.push({ x, z, rank, tier, edge, k });
+  }
+  // A pair on the grassland road gives companions a second target when one is asleep.
+  add(60, 0, 0, 1, 1);
+  add(71.5, 0, 0, 1, 1);
+  for (const [index, camp] of [...regions, ...C.frontiers].entries()) {
+    const tier = camp.id || 5,
+      habitat = camp.id || [5, 2, 3, 4][index - regions.length];
+    add(camp.x + 8, camp.z, 2, tier, habitat);
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.4,
+        d = 17 + ((i * 13) % 29);
+      add(camp.x + Math.cos(a) * d, camp.z + Math.sin(a) * d, i % 5 === 0 ? 1 : 0, tier, habitat);
+    }
+  }
+  // One spawn per staggered field cell, keeping a quiet approach to the four town gates.
+  for (let i = -12; i <= 12; i++)
+    for (let j = -12; j <= 12; j++) {
+      let x = i * 25 + (rand() - 0.5) * 9,
+        z = j * 25 + (rand() - 0.5) * 9;
+      if (Math.max(Math.abs(i), Math.abs(j)) === 2) {
+        if (Math.abs(i) === 2) x = Math.sign(i) * 53;
+        if (Math.abs(j) === 2) z = Math.sign(j) * 53;
+      }
+      const d = Math.hypot(x, z),
+        near = regions.find((a) => Math.hypot(x - a.x, z - a.z) < 49);
+      const biome = d < 104 ? 1 : z < -90 ? (x < 0 ? 5 : 2) : z > 95 ? (x < 0 ? 3 : 4) : x < 0 ? 5 : 2;
+      add(x, z, d > 95 && rand() < (d >= 250 ? 0.19 : 0.09) ? 1 : 0, near?.id, near?.id || biome);
+    }
+  return spots;
+}
+
 function create({ players, pack, store, view, send, note, here, recalc, scatter, makeItem, slots }) {
   const mobs = [],
     fields = [],
@@ -26,15 +86,10 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
     frame = 0,
     nextBoss = Math.ceil(Date.now() / period) * period,
     announced = false;
-  function spawn(z, x, y, rank = 0, add = false) {
-    const id = ++seq,
-      k =
-        rank === 3
-          ? 6
-          : rank === 2
-            ? [0, 3, 5, 2, 4, 6][z]
-            : [0, id % 2, 3 + (id % 2), 2, id % 2 ? 5 : 1, id % 2 ? 4 : 5][z];
-    const max = [260 + z * 205, 1500 + z * 350, 7000 + z * 1350, 30000][rank];
+  function spawn(z, x, y, rank = 0, add = false, k = rank === 3 ? 6 : 0, edge = 0) {
+    const id = ++seq;
+    const max = round([260 + z * 205, 1500 + z * 350, 7000 + z * 1350, 30000][rank] * (1 + 0.16 * edge));
+    const level = rank === 3 ? 20 : Math.min(20, 9 + z * 2 + edge + rank);
     const m = {
       id,
       x,
@@ -43,12 +98,21 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
       oz: y,
       k,
       zone: z,
+      edge,
       rank,
       add,
       hp: max,
       max,
-      atk: [22 + z * 6, 40 + z * 7, 66 + z * 9, 122][rank],
-      name: rank === 3 ? '失控的魔术之神' : (rank === 2 ? '领主 · ' : rank ? '精英 · ' : '') + models[k],
+      atk: round([22 + z * 6, 40 + z * 7, 66 + z * 9, 122][rank] * (1 + 0.09 * edge)),
+      name:
+        rank === 3
+          ? '失控的魔术之神'
+          : 'Lv.' +
+            level +
+            ' ' +
+            (rank === 2 ? '领主 · ' : rank ? '精英 · ' : '') +
+            ['', '边境', '深境'][edge] +
+            models[k],
       trait: rank ? traits[(id + z) % 8] : '',
       credit: new Map(),
       next: 0,
@@ -56,19 +120,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
     mobs.push(m);
     return m;
   }
-  for (const z of C.zones.slice(1)) {
-    for (let i = 0; i < 36; i++) {
-      const a = i * 2.4,
-        d = 12 + ((i * 17) % 42);
-      spawn(z.id, z.x + Math.cos(a) * d, z.z + Math.sin(a) * d, i % 9 === 0 ? 1 : 0);
-    }
-    spawn(z.id, z.x + 8, z.z, 2);
-  }
-  for (let i = 1; i < 6; i++) {
-    const z = C.zones[i],
-      d = Math.hypot(z.x, z.z);
-    for (let j = 52; j < d - 38; j += 21) spawn(i, (z.x * j) / d, (z.z * j) / d);
-  }
+  for (const a of population()) spawn(a.tier, a.x, a.z, a.rank, false, a.k, a.edge);
   function fx(p, tag, target, n = 0, size = 1) {
     for (const q of party())
       if (D(q, target) < 55)
@@ -87,6 +139,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
   function reward(m, killer) {
     const t = Date.now();
     const loot = Progress.killLoot(m.rank, m.zone);
+    if (m.edge) loot.xp = round(loot.xp * (1 + m.edge * 0.2));
     const equipment = [];
     for (const [p, at] of m.credit) {
       if (!live(p) || !here(p) || players.get(p.identityId) !== p || t - at > 45000 || D(p, m) > 52) continue;
@@ -161,7 +214,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
   function summon(m, t) {
     if (mobs.filter((a) => a.add && a.hp > 0 && D(a, m) < 30).length >= 6) return;
     for (const s of [-1, 1]) {
-      const a = spawn(m.zone, m.x + s * 2, m.z, 0, true);
+      const a = spawn(m.zone, m.x + s * 2, m.z, 0, true, 1);
       a.until = t + 25000;
       a.hp = a.max = 240;
     }
@@ -189,7 +242,9 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
     }
   }
   function nearby(p, d) {
-    return mobs.filter((m) => m.hp > 0 && D(m, p) <= d).sort((a, b) => D(p, a) - D(p, b));
+    return mobs
+      .filter((m) => m.hp > 0 && Math.abs(m.x - p.x) <= d && Math.abs(m.z - p.z) <= d && D(m, p) <= d)
+      .sort((a, b) => D(p, a) - D(p, b));
   }
   function detach(p) {
     for (const m of mobs) m.credit.delete(p);
@@ -261,7 +316,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
       a = branch(p, id),
       lv = Math.abs(a);
     const list = nearby(p, basic ? R.basicRange(p.classId) : 30),
-      m = list.find((u) => u.id === msg.target) || list[0];
+      m = msg.target === undefined ? list[0] : list.find((u) => u.id === msg.target);
     p.skillCdMs ||= {};
     if (basic ? p.attackUntil > t : p.gcdUntil > t || p.skillCdMs[id] > t) return;
     if (basic || ['fan', 'pull', 'dove', 'bonfire', 'snowfall', 'ribbon', 'hypnosis'].includes(id)) {
@@ -520,6 +575,8 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
         continue;
       }
       if (m.stun > t || m.sleep > t) continue;
+      // No AI work or temporary arrays for distant idle spawns.
+      if (!m.engaged && !active.some((q) => Math.abs(q.x - m.x) < 35 && Math.abs(q.z - m.z) < 35)) continue;
       const close = active.filter((q) => D(q, m) < 35);
       const p = close
         .filter((q) => D(q, m) < (m.rank === 3 ? 19 : 8) || m.credit.get(q) > t - 10000)
@@ -564,7 +621,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
     if (++frame % 2) return;
     for (const p of ps) {
       const list = mobs
-        .filter((m) => m.hp > 0 && D(p, m) < 51)
+        .filter((m) => m.hp > 0 && Math.abs(p.x - m.x) < 51 && Math.abs(p.z - m.z) < 51 && D(p, m) < 51)
         .map((m) => [
           m.id,
           m.k,
@@ -588,6 +645,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
                     ? '破甲'
                     : '',
           m.cast > t ? [m.tx, m.tz, m.rad] : null,
+          m.edge,
         ]);
       send(p.ws, {
         type: 'veilFrame',
@@ -618,3 +676,4 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
   return { tick, act, detach };
 }
 module.exports = create;
+module.exports.population = population;

@@ -1,12 +1,12 @@
-import { createHUD } from './veil-hud.js?v=31';
+import { createHUD } from './veil-hud.js?v=33';
 import { makeBolts } from './bolts.js?v=31';
 import { allies } from './veil-allies.js?v=31';
 import { itemArt } from './item-icons.js?v=31';
 import * as T from 'three';
 import { GLTFLoader } from '/vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from '/skeleton.js';
-import { build, label } from './veil-map.js';
-import { createUI } from './veil-ui.js?v=31';
+import { build, label } from './veil-map.js?v=33';
+import { createUI } from './veil-ui.js?v=33';
 import { dress, performer } from './wardrobe.js?v=12-quality';
 import { styleActor, dropStyle } from './regalia.js?v=22';
 import { cardView } from './flying-card.js?v=4';
@@ -232,7 +232,13 @@ function detail(m) {
     a.traverse((n) => {
       if (n.isMesh && !Array.isArray(n.material) && n.material.color) {
         n.material = n.material.clone();
-        n.material.color.setHex([0xffffff, 0xffb8cc, 0xded2ff, 0xaaffee, 0x92beff, 0xe8a5ff][m.zone]);
+        n.material.color.setHex(
+          m.edge === 2
+            ? 0xff8666
+            : m.edge === 1
+              ? 0x87d6ff
+              : [0xffffff, 0xffb8cc, 0xded2ff, 0xaaffee, 0x92beff, 0xe8a5ff][m.zone]
+        );
         if (m.rank) n.material.emissive.setHex([0, 0x4c2200, 0x4a0c40, 0x640021][m.rank]);
         n.userData.tint = true;
       }
@@ -248,7 +254,7 @@ function detail(m) {
 }
 function sync(frame) {
   const ids = new Set();
-  for (const [id, k, name, x, z, hp, max, rank, zone, trait, status, cast] of frame.list) {
+  for (const [id, k, name, x, z, hp, max, rank, zone, trait, status, cast, edge] of frame.list) {
     ids.add(id);
     let m = mobs.get(id);
     const title = (status ? status + ' · ' : '') + name + (trait ? ' · ' + trait : '');
@@ -264,17 +270,17 @@ function sync(frame) {
       node.scale.setScalar([1, 1.2, 1.65, 2.1][rank]);
       node.position.set(x, ground(x, z), z);
       scene.add(node);
-      m = { id, k, node, small, rank, zone };
+      m = { id, k, node, small, rank, zone, edge };
       mobs.set(id, m);
     }
     if (m.title !== title) {
       if (m.lab) freeLabel(m.lab);
       m.title = title;
-      m.lab = label(title, rank ? '#ffe689' : '#ffbbb9', 1.2);
+      m.lab = label(title, rank ? '#ffe689' : '#ffbbb9', 1.02 / m.node.scale.x);
       m.lab.position.y = 3.1;
       m.node.add(m.lab);
     }
-    Object.assign(m, { x, z, hp, max, cast });
+    Object.assign(m, { x, z, hp, max, cast, name, trait, status });
   }
   for (const [id, m] of mobs)
     if (!ids.has(id)) {
@@ -484,14 +490,30 @@ function rings() {
   }
   for (const m of mobs.values()) if (m.cast) circle(...m.cast, 0xff283a);
   for (const [x, z, s, red] of frame.fields || []) circle(x, z, s, red ? 0xff2742 : 0xffa433);
-  if (aim) circle(aim.x, aim.z, 1, 0xffe66a);
+  if (aim)
+    circle(
+      aim.node.position.x,
+      aim.node.position.z,
+      aim.node.scale.x,
+      D(p, aim) <= R.basicRange(me.classId) ? 0xffbf58 : 0xa7defe
+    );
   for (let i = count; i < ranges.length; i++) ranges[i].visible = false;
 }
 function route() {
-  const places = [...C.zones].sort((a, b) => D(p, a) - D(p, b)),
+  const places = [...C.zones, ...C.frontiers].sort((a, b) => D(p, a) - D(p, b)),
     z = C.safe(p) ? C.zones[0] : places[0];
   const place =
-    (z.id ? z.name : C.safe(p) ? z.name : '旷野') + '  ·  ' + Math.round(p.x) + ', ' + Math.round(p.z);
+    (z.id === undefined && D(z, p) < 65
+      ? z.name
+      : Math.hypot(p.x, p.z) >= 250
+        ? '边境荒野'
+        : z.id || C.safe(p)
+          ? z.name
+          : '旷野') +
+    '  ·  ' +
+    Math.round(p.x) +
+    ', ' +
+    Math.round(p.z);
   const b = C.houses.filter((b) => b.role && Math.hypot(b.nx - p.x, b.nz - p.z) < 4.7)[0];
   let msg = '';
   if (b) {
@@ -547,7 +569,7 @@ function route() {
   }
   if (nearby.length && !g) tip = '他人掉落 · 保护中';
   if (clock.elapsedTime < recentLoot.until) tip = '+' + recentLoot.xp + ' 经验 · ' + tip;
-  hud.route({ aim, place, tip, msg, p, mobs, actors, angle });
+  hud.route({ aim, me, place, tip, msg, p, mobs, actors, angle });
 }
 function touchLoot() {
   if (!ui.drops.length || frame.down || blocked()) return;
@@ -585,8 +607,8 @@ function attack(id) {
       b.setAttribute('aria-pressed', String(b.dataset.order === ['', 'attack', 'follow', 'stop'][mode]));
     return orders.showModal();
   }
-  if (!id && aim && D(p, aim) <= R.basicRange(me.classId)) lockedTarget = aim.id;
-  ui.issue(id ? 'skill' : 'hit', { id, target: aim?.id });
+  if (!id && (!aim || D(p, aim) > R.basicRange(me.classId))) return;
+  ui.issue(id ? 'skill' : 'hit', { id, target: aim?.id ?? null });
 }
 function leap() {
   if (jump === 0) {
@@ -625,19 +647,30 @@ $('land').onpointerdown = (e) => {
 };
 $('land').onpointermove = (e) => {
   if (turn !== e.pointerId) return;
+  if (tapped && Math.hypot(tapped[0] - e.clientX, tapped[1] - e.clientY) > 8) {
+    lockedTarget = null;
+    tapped = null;
+  }
   angle -= (e.clientX - dx) * 0.008;
   pitch = Math.max(0.14, Math.min(1.22, pitch + (e.clientY - dy) * 0.007));
   dx = e.clientX;
   dy = e.clientY;
 };
 $('land').onpointerup = (e) => {
-  if (!tapped || Math.hypot(tapped[0] - e.clientX, tapped[1] - e.clientY) > 8) return;
+  if (
+    turn !== e.pointerId ||
+    e.button === 2 ||
+    !tapped ||
+    Math.hypot(tapped[0] - e.clientX, tapped[1] - e.clientY) > 8
+  )
+    return;
   let nearest = 48;
   for (const w of actors.values()) {
     if (!w.root.visible || D(p, w.target) > 5) continue;
     const v = w.root.position.clone();
     v.y += 1.5;
     v.project(cam);
+    if (Math.abs(v.z) > 1) continue;
     if (
       Math.hypot(((v.x + 1) * innerWidth) / 2 - e.clientX, ((1 - v.y) * innerHeight) / 2 - e.clientY) < 55
     ) {
@@ -645,19 +678,70 @@ $('land').onpointerup = (e) => {
       return;
     }
   }
+  lockedTarget = null;
   for (const m of mobs.values()) {
-    if (!m.node.visible || D(p, m) > 30) continue;
-    const v = m.node.position.clone();
-    v.y += 1.3;
-    v.project(cam);
-    const d = Math.hypot(((v.x + 1) * innerWidth) / 2 - e.clientX, ((1 - v.y) * innerHeight) / 2 - e.clientY);
+    if (!projectMob(m)) continue;
+    const d = Math.hypot(
+      ((screenPoint.x + 1) * innerWidth) / 2 - e.clientX,
+      ((1 - screenPoint.y) * innerHeight) / 2 - e.clientY
+    );
     if (d < nearest) {
       lockedTarget = m.id;
-      aim = m;
       nearest = d;
     }
   }
+  updateAim();
 };
+const reticle = $('aim'),
+  screenPoint = new T.Vector3();
+function projectMob(m) {
+  if (!m?.node.visible || !m.hp || D(p, m) > 30) return false;
+  screenPoint.copy(m.node.position);
+  screenPoint.y += m.node.scale.x * 1.05;
+  screenPoint.project(cam);
+  return Math.abs(screenPoint.z) <= 1 && Math.abs(screenPoint.x) <= 1 && Math.abs(screenPoint.y) <= 1;
+}
+function updateAim() {
+  const prev = aim;
+  aim = null;
+  const hidden = !!frame.down || C.safe(p);
+  reticle.toggleAttribute('hidden', hidden);
+  const pinned = mobs.get(lockedTarget);
+  if (!hidden && projectMob(pinned)) {
+    aim = pinned;
+    reticle.style.left = (screenPoint.x + 1) * 50 + '%';
+    reticle.style.top = (1 - screenPoint.y) * 50 + '%';
+  } else {
+    lockedTarget = null;
+    reticle.style.left = reticle.style.top = '';
+    let best = Infinity;
+    if (!hidden)
+      for (const m of mobs.values()) {
+        if (!projectMob(m)) continue;
+        const dx = m.x - p.x,
+          dz = m.z - p.z,
+          forward = -dx * Math.sin(angle) - dz * Math.cos(angle);
+        if (forward < 0) continue;
+        const x = screenPoint.x * cam.aspect,
+          y = screenPoint.y;
+        if (Math.abs(x) > 0.22 || Math.abs(y) > 0.52) continue;
+        // Favor the center line, allowing close melee targets below the reticle.
+        const score = x * x + 0.35 * y * y + forward * 0.00022 - (prev === m ? 0.001 : 0);
+        if (score < best) {
+          aim = m;
+          best = score;
+        }
+      }
+  }
+  const ready = !!aim && D(p, aim) <= R.basicRange(me.classId);
+  reticle.classList.toggle('lock', ready);
+  reticle.classList.toggle('far', !!aim && !ready);
+  if (prev !== aim) {
+    if (prev?.lab) prev.lab.material.depthTest = true;
+    lastRoute = -Infinity;
+  }
+  if (aim?.lab) aim.lab.material.depthTest = false;
+}
 $('land').onlostpointercapture = () => {
   turn = null;
 };
@@ -698,7 +782,12 @@ addEventListener('keydown', (e) => {
   const k = e.code;
   keys.add(k);
   if (k === 'Enter') $('btnChat').click();
-  if (k === 'KeyQ') attack(R.skills[me.classId][0].id);
+  // A short tap can start and end between animation frames.
+  if (k === 'KeyF') {
+    lastHit = performance.now();
+    attack();
+  }
+  if (k === 'KeyQ' && me) attack(R.skills[me.classId][0].id);
   if (k === 'KeyE') interact?.();
   if (k === 'Space') leap();
   if (k === 'KeyR' && !e.repeat && !$('btnPotion').disabled) ui.issue('potion');
@@ -750,10 +839,6 @@ function animate(ms) {
     sent = ms;
     ui.issue('move', { ...p, moving });
   }
-  if ((keys.has('KeyF') || held) && ms - lastHit > 150) {
-    lastHit = ms;
-    attack();
-  }
   const airborne = jump > 0;
   vy -= dt * 19;
   jump = Math.max(0, jump + dt * vy);
@@ -773,12 +858,14 @@ function animate(ms) {
       dist = Math.max(8, r - 0.5);
       break;
     }
+  // Keep the player below the sight line, including at the nearest zoom.
+  const focusY = y + 1.55 + Math.min(2.85, Math.max(1.75, dist * 0.19));
   cam.position.set(
     p.x + s * dist * Math.cos(pitch),
-    y + 1.8 + dist * Math.sin(pitch),
+    Math.max(focusY + dist * 0.06, y + 1.8 + dist * Math.sin(pitch)),
     p.z + c * dist * Math.cos(pitch)
   );
-  cam.lookAt(p.x, y + 1.5, p.z);
+  cam.lookAt(p.x, focusY, p.z);
   cam.updateMatrixWorld();
   frustum.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   const visible = (o) => {
@@ -804,7 +891,6 @@ function animate(ms) {
       }
     }
   }
-  aim = null;
   for (const m of mobs.values()) {
     const d = D(m, p),
       o = m.node;
@@ -818,11 +904,12 @@ function animate(ms) {
       m.model.visible = d <= 18;
       if (m.model.visible && m.mixer) m.mixer.update(dt);
     }
-    if (d < 30 && (!aim || d < D(p, aim))) aim = m;
   }
-  const keep = mobs.get(lockedTarget);
-  if (keep && keep.node.visible && keep.hp && D(p, keep) <= R.basicRange(me.classId)) aim = keep;
-  else lockedTarget = null;
+  updateAim();
+  if ((keys.has('KeyF') || held) && ms - lastHit > 150) {
+    lastHit = ms;
+    attack();
+  }
   if (ms - lastRoute > 200) {
     lastRoute = ms;
     route();

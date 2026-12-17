@@ -83,7 +83,7 @@ run(async () => {
     page.setDefaultTimeout(12000);
     await page.addInitScript((token) => localStorage.setItem('mw_device_token_v1', token), key);
     const shot = async (name) => {
-      if (process.env.VEIL_PREVIEWS) await page.screenshot({ path: 'backups/' + name + '31.png' });
+      if (process.env.VEIL_PREVIEWS) await page.screenshot({ path: 'backups/' + name + '32.png' });
     };
     const click = async (sel) => page.locator(sel).first().click();
     const button = async (name) => page.getByRole('button', { name, exact: true }).first().click();
@@ -133,7 +133,22 @@ run(async () => {
     await click('#btnBag');
     await page.locator('.vslots img').first().waitFor();
     await shot('gear');
-    await button('随身行囊');
+    await button('外观');
+    await click('[data-look=ace]');
+    await page.getByText(/牌灵 .*♠1\/13/).waitFor();
+    await shot('limited');
+    await button('称号');
+    await click('[data-look=archmage]');
+    await button('光环');
+    await click('[data-look=aurora]');
+    await button('拖尾');
+    await click('[data-look=rainbow]');
+    await page.waitForTimeout(550);
+    await shot('looks');
+    await button('强化');
+    await click('[data-slot=robe]');
+    await shot('enhance');
+    await button('背包');
     await shot('bag');
     assert.equal(await page.locator('.vInventory .vTile').count(), 48);
     assert.equal(await page.locator('.vInventory img').count(), 11);

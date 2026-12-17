@@ -3913,13 +3913,15 @@ function handleBpccSell(session,msg){
   send(p.ws,{type:'notice',text:`卖出一副${BPCC_DECKS[kind].name}，+${BPCC_DECKS[kind].sell} 金。`});
 }
 function handleGetBpcc(session){ const p=session.player; if(p)sendBpccState(p); }
+function fashionCatalog(p) {
+  return Array.from(FASHIONS, ([id,suits])=>({
+    id,price:FASHION_PRICE,owned:(p.fashionOwned||[]).includes(id),requirements:fashionProgress(p,suits),
+  }));
+}
 function sendGearState(p) {
   send(p.ws, {
     type: 'gearState',
-    fashions: Array.from(FASHIONS, ([id,suits])=>({
-      id, price:FASHION_PRICE, owned:(p.fashionOwned||[]).includes(id),
-      requirements:fashionProgress(p,suits),
-    })),
+    fashions: fashionCatalog(p),
     items: GEAR_LIST.map(it => ({
       ...it,
       quality: Rules.quality(it.tier),
@@ -3965,7 +3967,7 @@ function handleGearEquip(session, msg) {
     if (!it || it.slot !== slot || !(p.gearOwned || []).includes(itemId)) return sendError(session.ws, '还没有这件装备。', 'gear');
     p[field] = itemId;
   }
-  if (slot === 'robe') applyRobeHp(p);
+  if (slot === 'robe' && p.room !== 'veil') applyRobeHp(p);
   saveCharacter(p);
   sendCombat(p);
   sendGearState(p);
@@ -4720,7 +4722,7 @@ const club=require('./club')({db,players,send,broadcast,stmt,saveCharacter});
 const {PROTECT,create:createSquad}=require('./squad');
 const squad=createSquad({players,send,now});
 const veil=require('./veil').create({db,squad,save:saveCharacter,players,publicCharacter,send,combat:sendCombat,
-  driving:drivenCar,spirits,baseHP:derivedMaxHp,equip:handleGearEquip,fashion:handleFashion});
+  glory,fashionCatalog,driving:drivenCar,spirits,baseHP:derivedMaxHp,equip:handleGearEquip,fashion:handleFashion});
 const manage=require('./admin')({db,players,send,keyFile:DB_PATH===':memory:'?null:DB_PATH+'.admin-key'});
 // 祭坛 AI 之神：密钥只从服务器环境/run/oracle.env 读取，浏览器拿不到。
 function loadEnvFile(file) {
