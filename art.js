@@ -1705,10 +1705,14 @@ export function makeSunzhengCreature() {
   add(new T.CylinderGeometry(.11,.115,.07,8),shirt,0,-.52,0,offArm);
   add(new T.SphereGeometry(.09,8,6),skin,0,-.59,.02,offArm);
   offArm.rotation.z=.18;
-  // 头、黑色短发、五官
+  // 头、黑色短发、五官：发帽完整盖住头顶和后脑，前额留发际线，不能露出秃顶
   add(new T.SphereGeometry(.31,16,14),skin,0,1.88,0);
-  add(new T.SphereGeometry(.325,16,12),black,0,2.0,-.04).scale.set(1,.55,1.02);
-  add(new T.BoxGeometry(.5,.16,.12),black,0,2.06,-.08);
+  add(new T.SphereGeometry(.335,16,12),black,0,1.92,-.05).scale.set(1.01,.9,1);
+  add(new T.BoxGeometry(.46,.11,.16),black,0,2.12,.14);
+  for(const s of [-1,1]){
+    const sideHair=add(new T.BoxGeometry(.075,.19,.13),black,s*.285,1.98,.06);
+    sideHair.rotation.z=s*.08;
+  }
   for(const s of [-1,1])add(new T.SphereGeometry(.1,10,8),skin,s*.3,1.86,0);
   for(const s of [-1,1]){
     add(new T.SphereGeometry(.04,8,6),eyeMat,s*.11,1.9,.28);
@@ -1752,14 +1756,12 @@ export function makeShillCreature(variant='a') {
   add(new T.CylinderGeometry(.08,.095,.42,8),skin,0,-.48,0,offArm);
   add(new T.SphereGeometry(.085,8,6),skin,0,-.72,.01,offArm);
   offArm.rotation.z=.16;
-  // 头与不同发型
+  // 头与不同发型（发帽完整覆盖头顶，避免秃顶）
   add(new T.SphereGeometry(.3,16,14),skin,0,1.88,0);
+  add(new T.SphereGeometry(.325,14,12),hair,0,1.92,-.05).scale.set(1.01,.88,1);
+  add(new T.BoxGeometry(.44,.1,.15),hair,0,2.1,.13);
   if(variant==='b'){
-    add(new T.SphereGeometry(.315,14,12),hair,0,1.99,-.05).scale.set(1,.56,1.05);
-    add(new T.SphereGeometry(.13,10,8),hair,0,2.16,-.16);
-  }else{
-    add(new T.SphereGeometry(.315,14,12),hair,0,2.0,-.04).scale.set(1,.52,1.02);
-    add(new T.BoxGeometry(.48,.15,.12),hair,0,2.09,-.06);
+    add(new T.SphereGeometry(.13,10,8),hair,0,2.18,-.16);
   }
   for(const s of [-1,1])add(new T.SphereGeometry(.095,10,8),skin,s*.29,1.86,0);
   for(const s of [-1,1]){
