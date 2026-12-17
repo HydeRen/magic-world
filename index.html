@@ -2282,13 +2282,13 @@ function nearShop(){
   lot.position.set(70,.02,57); lot.receiveShadow=true; scene.add(lot);
   // 正规车位：北排与南排各 8 个（深5.8米，整车能停进位），中间留行车道；西侧入口进场
   for(const rowZ of [51.3, 66.9]){
-    for(let i=0;i<=8;i++){
+    for(let i=0;i<=11;i++){
       const div=new THREE.Mesh(new THREE.BoxGeometry(.12,.02,5.8), OM.paint);
       div.position.set(52.8+i*3.4,.05,rowZ); scene.add(div);
     }
     for(const endZ of [rowZ-2.9,rowZ+2.9]){
-      const endLine=new THREE.Mesh(new THREE.BoxGeometry(27.2,.02,.12), OM.paint);
-      endLine.position.set(66.4,.05,endZ); scene.add(endLine);
+      const endLine=new THREE.Mesh(new THREE.BoxGeometry(37.6,.02,.12), OM.paint);
+      endLine.position.set(70.4,.05,endZ); scene.add(endLine);
     }
     for(let i=0;i<8;i++){
       const stop=new THREE.Mesh(new THREE.BoxGeometry(1.1,.18,.18), OM.stoneLight);
@@ -3252,7 +3252,7 @@ function mceLogoTexture(){
   add(new THREE.CylinderGeometry(.42,.5,1,12), std(0x7a5a40), 6.6,.5,-2.4);
   // 小路：停车场南下到营地，再往东南接祭坛入口大道
   const pathMat=std(0xa08a6a);
-  const pathSegs=[[44,-58,44,-37],[44,-31,58,-12]];
+  const pathSegs=[[44,-58,44,-37],[44,-31,58,-12],[58,-12,72,-48],[72,-48,82,-82]]; // 营地小路补齐：营地 → 祭坛路起点
   for(const [x1,z1,x2,z2] of pathSegs){
     const len=Math.hypot(x2-x1,z2-z1);
     const seg=new THREE.Mesh(new THREE.BoxGeometry(2.2,.06,len), pathMat);
@@ -3520,9 +3520,9 @@ lantern(-6.8, -12, true); lantern(6.8, -26, true); lantern(-6.8, -40, false); la
 /* ---------- 核心区美化：东西大道、灯笼、长椅、花丛与灌木 ---------- */
 {
   const roadMat2 = std(0x4a3a63);
-  const ew = new THREE.Mesh(new THREE.BoxGeometry(196, .05, 4.2), roadMat2);
+  const ew = new THREE.Mesh(new THREE.BoxGeometry(196, .05, 7), roadMat2);
   ew.position.set(0, .032, 0); ew.receiveShadow = true; scene.add(ew);
-  for (const sz of [-2.25, 2.25]) {
+  for (const sz of [-3.65, 3.65]) {
     const edge = new THREE.Mesh(new THREE.BoxGeometry(196, .075, .22), std(0xd9b36a));
     edge.position.set(0, .045, sz); edge.receiveShadow = true; scene.add(edge);
   }
@@ -4307,6 +4307,13 @@ for(const [id,kind,name,x,z,color,rot] of [
   view.detail=detail; view.kind=kind; view.color=color;
   carViews.set(id,{...view,state:{id,name,x,z,rot:rot||0,driver:null}});
 }
+// P3 停车楼装饰车（静态展示，不可驾驶）：让停车楼看起来有人用
+for(const [kind,x,z,rot,col] of [['sedan',56,-149,0,0x8a94a6],['hatch',80,-149,0,0xb5324c],['suv',62,-117.5,Math.PI,0x3a6ea6],['pickup',84,-117.5,Math.PI,0x6d7a52]]){
+  const v=makeCar(kind,{color:col});
+  v.car.position.set(x,0,z); v.car.rotation.y=rot;
+  outside.add(v.car);
+  addObstacle(x,z,1.5,3.5);
+}
 // 用 CC0 真实车型替换旧代码车身（失败保留旧车）；按车长真实比例缩放
 (async()=>{
   try{
@@ -4820,11 +4827,11 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
     return g;
   }
   // 加宽后的放射道路：连接核心区与各新区
-  road(38, 58, 118, 90, 7);        // 奥莱大道 / 菜市场路
-  road(-2.5, 72, -20, 146, 7);    // 农场路（起点对准服饰店与培根魔术之间的巷口）
-  road(-82, 0, -146, 42, 7);       // 草甸路
-  road(0, -82, 0, -116, 7);        // 后山路（接北环）
-  road(82, -82, 125, -125, 6.5);   // 祭坛路
+  const radials=[[38,58,130,92,7],[-2.5,72,-20,146,7],[-82,0,-146,42,7],[0,-82,0,-116,7],[82,-82,125,-125,6.5]];
+  for(const [x1,z1,x2,z2,w] of radials) road(x1,z1,x2,z2,w);
+  road(140, 92, 142, -90, 7);      // 东纵路：菜市场 → 环路东外侧（避开东侧缓丘）
+  road(142, -90, 104, -104, 7);    // 东纵路南段：汇入祭坛路
+  road(-146, 42, -168, -104, 7);   // 西纵路：草甸 → 后山
   // 一环路：加宽到 12m（半径110–122）
   {
     const ringRoad = new THREE.Mesh(new THREE.RingGeometry(110, 122, 128), std(0x4a3a63));
@@ -4835,6 +4842,19 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
     }
     const center = new THREE.Mesh(new THREE.RingGeometry(115.82,116.14,128), new THREE.MeshBasicMaterial({ color:0xf0e3bf, transparent:true, opacity:.42, depthWrite:false }));
     center.rotation.x=-Math.PI/2; center.position.y=.062; outer.add(center);
+    // 放射路 × 环路交汇口铺装：盖住叠交接缝
+    {
+      const apronMat=std(0x4a3a63);
+      for(const [x1,z1,x2,z2] of radials){
+        const dx=x2-x1,dz=z2-z1,a=dx*dx+dz*dz,b=2*(x1*dx+z1*dz),c=x1*x1+z1*z1-116*116;
+        const disc=b*b-4*a*c; if(disc<0)continue;
+        for(const t of [(-b+Math.sqrt(disc))/(2*a),(-b-Math.sqrt(disc))/(2*a)]){
+          if(t<0||t>1)continue;
+          const ap=new THREE.Mesh(new THREE.CircleGeometry(6.4,28),apronMat);
+          ap.rotation.x=-Math.PI/2; ap.position.set(x1+dx*t,.07,z1+dz*t); ap.receiveShadow=true; outer.add(ap);
+        }
+      }
+    }
     for (let i = 0; i < 16; i++) {
       const a = i / 16 * Math.PI * 2 + .2, lx = Math.cos(a) * 123.7, lz = Math.sin(a) * 123.7;
       const post = new THREE.Mesh(new THREE.CylinderGeometry(.06, .075, 3.0, 8), std(0x3c3848));
@@ -4851,6 +4871,8 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
     outerSign('一环路 · 首都机场 ↖', 28, -99, 3.8, 0x9fe8ff);
     outerSign('一环路 · 祭坛 ↗', 90, -90, 3.8, 0xffe6b0);
     outerSign('奥莱大道', 75, 80, 3.4, 0xffe1a5);
+    outerSign('东纵路 · 菜市场—祭坛', 138, 20, 3.8, 0xffe1a5);
+    outerSign('西纵路 · 草甸—后山', -162, -30, 3.8, 0x9fe8ff);
     outerSign('农场路', -10, 137, 3.4, 0xa7f2b0);
     outerSign('草甸路', -138, 32, 3.4, 0x9fe8ff);
     outerSign('后山路', -8, -100, 3.2, 0xcfd8ff);
