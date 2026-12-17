@@ -2,6 +2,7 @@
 const { randomUUID: uuid, randomInt: roll } = require('node:crypto');
 const R = require('../combat'),
   C = require('../veil-core');
+const { forge } = require('./glory');
 const { PROTECT } = require('./squad');
 const { range } = R,
   here = (p) => p?.room === 'veil',
@@ -54,6 +55,8 @@ function create({
   baseHP,
   equip,
   fashion,
+  glory,
+  fashionCatalog,
 }) {
   db.exec(`CREATE TABLE IF NOT EXISTS veil_pack(owner TEXT,ver INTEGER,json TEXT NOT NULL,PRIMARY KEY(owner,ver));
  CREATE TABLE IF NOT EXISTS veil_exchange(id TEXT PRIMARY KEY,at INTEGER,payload TEXT);
@@ -83,6 +86,7 @@ function create({
         tonic: 0,
       };
     let b = p.vbag;
+    b.enhance ??= {};
     if (b.day !== day()) {
       b.day = day();
       b.done = [0, 0, 0];
@@ -91,12 +95,25 @@ function create({
     }
     return b;
   }
+  function level(p, slot) {
+    const n = slot === 'wand' ? p.glory.plus : pack(p).enhance[slot];
+    return Number.isInteger(n) ? Math.max(0, Math.min(forge.length, n)) : 0;
+  }
+  function equipped(p, slot) {
+    if (['wand', 'hat', 'robe'].includes(slot)) return R.gearById[p[slot + 'Id']]?.slot === slot;
+    return pack(p).gear.some((i) => i.slot === slot && i.id === p.vbag.wear[slot]);
+  }
   function stats(p) {
     const b = pack(p),
       s = { atk: 0, def: 0, hp: 0, speed: 0, cd: 0, crit: 0, skill: 0 };
     if (here(p))
       for (const i of b.gear)
         if (b.wear[i.slot] === i.id) for (const k of Object.keys(i.stats)) s[k] += i.stats[k];
+    if (here(p)) {
+      for (const [slot, [stat, step]] of Object.entries(C.upgrades)) {
+        if (slot !== 'wand' && equipped(p, slot)) s[stat] += level(p, slot) * step;
+      }
+    }
     s.speed = Math.min(s.speed, 15);
     s.cd = Math.min(s.cd, 25);
     s.crit = Math.min(s.crit, 15);
@@ -104,11 +121,7 @@ function create({
     s.hp += baseHP(p) + 10 * extra;
     s.atk += extra;
     s.def += 2 * extra;
-    s.atk += R.power(
-      R.classes[p.classId],
-      p.level,
-      (R.gearById[p.wandId]?.atk || 0) + 2 * (p.glory.plus || 0)
-    );
+    s.atk += R.power(R.classes[p.classId], p.level, (R.gearById[p.wandId]?.atk || 0) + 2 * level(p, 'wand'));
     s.def += R.armorFor(p.level, R.gearById[p.hatId]?.def || 0);
     return s;
   }
@@ -121,10 +134,11 @@ function create({
     put.run(p.identityId, p.version || 1, JSON.stringify(pack(p)));
     save(p);
   }
-  function view(p) {
+  function view(p, catalog = false) {
     const b = pack(p);
     send(p.ws, {
       type: 'veilPack',
+      ...(catalog && glory ? { catalog: { ...glory.catalog(p), fashions: fashionCatalog(p) } } : {}),
       b,
       gold: p.gold,
       stamps: p.glory.stamps,
@@ -504,11 +518,16 @@ function create({
   }
   function handle(p, m) {
     try {
-      if (!p || players.get(p.identityId) !== p || !['world', 'veil'].includes(p.room)) return;
+      if (!p || players.get(p.identityId) !== p) return;
+      if (!['world', 'veil'].includes(p.room)) {
+        if (!['hall', 'theater'].includes(p.room)) return;
+        if (m.op === 'get') return view(p, true);
+        if (!['base', 'fashion'].includes(m.op)) return note(p, '此操作需要回到室外');
+      }
       const op = m.op;
       if (op === 'cancel') return deal(p, m);
       if (op === 'get') {
-        view(p);
+        view(p, true);
         around(p);
         if (deals.has(p)) tell(deals.get(p));
         return;
@@ -518,17 +537,53 @@ function create({
       if (here(p) && ['move', 'hit', 'skill', 'potion', 'chat'].includes(op)) return fight.act(p, m);
       check(!deals.has(p), '交易中，请先取消交易');
       if (op === 'travel') return travel(p, !here(p));
+      if (op === 'appearance') {
+        check(calm(p), '需要脱战 5 秒');
+        check(['buy', 'wear', 'clear'].includes(m.action));
+        if (m.action === 'buy') check(!here(p), '请到主岛魔术服饰店或英灵祭坛兑换');
+        glory.handle(p, { action: m.action, id: m.id, slot: m.slot });
+        return view(p, true);
+      }
+      if (op === 'buyFashion') {
+        check(!here(p), '请到主岛奥莱魔术服饰店购买');
+        fashion(p.session, { type: 'buyFashion', fashionId: m.id });
+        return view(p, true);
+      }
       if (op === 'base' || op === 'fashion') {
         if (here(p)) check(calm(p), '需要脱战 5 秒');
         if (op === 'base') equip(p.session, { slot: m.slot, itemId: m.id });
         else fashion(p.session, { fashionId: m.id });
         recalc(p);
         save(p);
-        view(p);
+        combat(p);
+        view(p, true);
         return;
       }
       const d = draft(p),
         b = d.vbag;
+      if (op === 'enhance') {
+        const slot = m.slot;
+        check(typeof slot === 'string' && Object.hasOwn(C.upgrades, slot));
+        check(here(p) || slot === 'wand', '主岛只能强化武器');
+        check(calm(p), '需要脱战 5 秒');
+        if (here(p))
+          check(
+            C.houses.some((h) => h.role === 'forge' && Math.hypot(h.nx - p.x, h.nz - p.z) <= 5),
+            '请靠近幻术大陆铁匠铺'
+          );
+        else check(glory.catalog(p).smith, '请到培根魔术或魔术服饰店强化');
+        check(slot === 'wand' || equipped(p, slot), '请先穿戴该部位装备');
+        const lv = level(p, slot);
+        check(lv === m.level, '强化等级已变化，请重新确认');
+        check(lv < forge.length, '该部位已满级');
+        charge(d, ...forge[lv]);
+        if (slot === 'wand') d.glory.plus = lv + 1;
+        else b.enhance[slot] = lv + 1;
+        commit(p, d);
+        combat(p);
+        view(p, true);
+        return note(p, C.slots[slot] + '已强化至 +' + (lv + 1));
+      }
       if (op === 'drop' || op === 'take') {
         if (op === 'drop' || !ground.get(m.id)?.wild) check(calm(p), '需要脱战 5 秒');
         return groundAction(p, m, d);
@@ -572,6 +627,7 @@ function create({
           near('shop');
           check(['archmage', 'aurora'].includes(m.id));
           const slot = m.id === 'archmage' ? 'title' : 'ring';
+          if (m.buy) check(!d.glory.bought.includes(m.id), '已经兑换过了');
           if (!d.glory.bought.includes(m.id)) {
             charge(d, 0, m.id === 'archmage' ? 60 : 40);
             d.glory.bought.push(m.id);
@@ -628,7 +684,10 @@ function create({
         }
       }
       commit(p, d);
-      update(p);
+      if (op === 'style') {
+        combat(p);
+        view(p, true);
+      } else update(p);
       note(p, '已保存');
     } catch (e) {
       if (!(e instanceof RangeError)) console.error('veil', e);

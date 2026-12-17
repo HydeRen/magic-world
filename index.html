@@ -328,13 +328,13 @@
   .gearRow button{min-width:104px;min-height:40px;border-radius:10px;background:#14665c;color:#eafffb;border:1px solid #7fe8d8;font-weight:700;cursor:pointer;white-space:nowrap;flex:none}
 
 
-  #dreamShop,#dreamPlayer,#accountDialog,#clothShop,#bagDialog,#coinShop,#bpccPanel{width:min(94vw,460px);max-height:88dvh;padding:0;color:#ffefd2;background:linear-gradient(165deg,#241a12,#120c08);border:1px solid #d9ab4f;border-radius:18px;overflow:hidden}
-  #clothShop[open],#bagDialog[open],#tigerShop[open],#coinShop[open]{overflow:hidden;display:flex;flex-direction:column;max-height:92svh;max-height:92dvh;touch-action:pan-y}
-  #clothShop[open],#bagDialog[open],#tigerShop[open],#coinShop[open]{position:fixed;inset:0;margin:auto}
+  #dreamShop,#dreamPlayer,#accountDialog,#clothShop,#coinShop,#bpccPanel{width:min(94vw,460px);max-height:88dvh;padding:0;color:#ffefd2;background:linear-gradient(165deg,#241a12,#120c08);border:1px solid #d9ab4f;border-radius:18px;overflow:hidden}
+  #clothShop[open],#tigerShop[open],#coinShop[open]{overflow:hidden;display:flex;flex-direction:column;max-height:92svh;max-height:92dvh;touch-action:pan-y}
+  #clothShop[open],#tigerShop[open],#coinShop[open]{position:fixed;inset:0;margin:auto}
   /* 面板本身要能接点击（否则挂在 pointer-events:none 的 #hud 下会穿透） */
   dialog{pointer-events:auto}
-  #clothShop .dreamBody,#bagDialog .dreamBody,#tigerShop .dreamBody,#coinShop .dreamBody{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;min-height:0}
-  #dreamShop::backdrop,#dreamPlayer::backdrop,#accountDialog::backdrop,#clothShop::backdrop,#bagDialog::backdrop,#coinShop::backdrop,#bpccPanel::backdrop{background:#08030f99}
+  #clothShop .dreamBody,#tigerShop .dreamBody,#coinShop .dreamBody{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;min-height:0}
+  #dreamShop::backdrop,#dreamPlayer::backdrop,#accountDialog::backdrop,#clothShop::backdrop,#coinShop::backdrop,#bpccPanel::backdrop{background:#08030f99}
   .coinCard{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #5b4a2f;color:#ffefd2}
   .coinCard img{flex:none;width:104px;height:104px;object-fit:cover;border-radius:50%;border:3px solid #b9974f;background:#f3e9d2}
   .coinCard .info{flex:1;min-width:0}
@@ -349,9 +349,9 @@
   .bagTabs button{flex:1;min-height:42px;border-radius:11px;background:#2a1c3d;color:#d9c8ff;border:1px solid #7b5e9f;font:bold 14px system-ui;cursor:pointer}
   .bagTabs button.active{background:#6a4720;color:#ffe6b0;border-color:#d9ab4f}
   #accountDialog{overflow:auto}
-  #dreamShop header,#dreamPlayer header,#accountDialog header,#clothShop header,#bagDialog header,#coinShop header,#bpccPanel header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:linear-gradient(90deg,#17121f,#241a12)}
-  #dreamShop header b,#dreamPlayer header b,#accountDialog header b,#clothShop header b,#bagDialog header b,#coinShop header b,#bpccPanel header b{font-size:16px;color:#ffd98a}
-  #dreamShop header small,#dreamPlayer header small,#accountDialog header small,#clothShop header small,#bagDialog header small,#coinShop header small{display:block;font-size:11px;color:#c9b6e6;font-weight:400}
+  #dreamShop header,#dreamPlayer header,#accountDialog header,#clothShop header,#coinShop header,#bpccPanel header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:linear-gradient(90deg,#17121f,#241a12)}
+  #dreamShop header b,#dreamPlayer header b,#accountDialog header b,#clothShop header b,#coinShop header b,#bpccPanel header b{font-size:16px;color:#ffd98a}
+  #dreamShop header small,#dreamPlayer header small,#accountDialog header small,#clothShop header small,#coinShop header small{display:block;font-size:11px;color:#c9b6e6;font-weight:400}
   #closeDreamShop,#closeDreamPlayer,#closeAccount,#closeClothShop,#closeBag,#closeCoinShop{min-width:38px;height:38px;border-radius:11px;background:#4b3520;color:#ffe6b0;border:1px solid #c79a4a}
   .dreamBody{padding:16px}
   .dreamBody h3{margin:0 0 6px;color:#ffd98a;font-size:19px}
@@ -628,7 +628,6 @@
   #drinkDialog header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:linear-gradient(90deg,#17121f,#241a12)}
   #drinkDialog header b{color:#ffd98a}
   #drinkDialog .dreamBody{padding:10px 12px}
-  #bagCollection{margin-top:10px;padding-top:8px;border-top:1px solid #5c4177}
   .colGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
   .colCell{background:#2a1c3d;border:1px solid #5c4177;border-radius:10px;padding:8px 6px;color:#d9c8ff;font-size:12px;text-align:center;cursor:pointer}
   .colCell.owned{color:#ffe6b0;border-color:#d9ab4f;background:#4a3014}
@@ -879,23 +878,6 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div class="dreamBody">
     <div class="bagTabs" id="shopTabs"><button data-cloth="gear" class="active">装备</button><button data-cloth="looks">时装</button><button id="shopStyle">特效</button><button id="shopForge">强化</button></div>
     <div id="gearList"></div><div id="shopLooks" hidden></div>
-  </div>
-</dialog>
-<dialog id="bagDialog">
-  <header><div><b>随身行囊</b><small id="bagStats">装备 · 消耗品</small></div><button id="closeBag" aria-label="关闭背包">✕</button></header>
-  <div class="dreamBody">
-    <div class="bagTabs">
-      <button data-bagtab="gear" class="active">装备</button>
-      <button data-bagtab="looks">时装</button>
-      <button id="bagStyle">特效</button><button id="bagForge">强化</button>
-      <button data-bagtab="items">消耗品</button>
-      <button data-bagtab="coins">银币</button>
-    </div>
-    <div id="bagGearList"></div>
-    <div id="bagCollection" hidden></div>
-    <div id="bagLooks" hidden></div>
-    <div id="bagItems" hidden></div>
-    <div id="bagCoins" hidden></div>
   </div>
 </dialog>
 <dialog id="tigerShop">
@@ -1158,8 +1140,8 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="specialBtns"></div>
 </div>
 
-<!--shared:actions--><link rel="stylesheet" href="/veil.css?v=31">
-<script src="/veil-core.js"></script>
+<!--shared:actions--><link rel="stylesheet" href="/veil.css?v=33">
+<script src="/veil-core.js?v=33"></script>
 <script src="/combat.js?v=29-level"></script>
 <script src="/sounds.js?v=18"></script>
 <script type="importmap">
@@ -1170,10 +1152,10 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 import * as THREE from 'three';
 import {gate as veilGate,label as veilLabel} from '/veil-map.js';
 import {createSquad} from '/team-ui.js';
-import {createUI as veilUI} from '/veil-ui.js?v=31';
+import {createUI as veilUI} from '/veil-ui.js?v=33';
 import {circuit} from '/circuit.js?v=15';
 import {machine} from '/stack-machine.js?v=21';
-import {encoreUI} from '/encore.js?v=20';
+import {encoreUI} from '/encore.js?v=32';
 import {styleActor,dropStyle,enhanceBolt} from '/regalia.js?v=22';
 let inEncore=false;
 import {starParty,prepareStars} from '/star-party.js?v=17';
@@ -5917,7 +5899,7 @@ function applyServerCharacter(ch, opts = {}){
   if(opts.applyPosition){
     closet.clear();
     closet.update([]);boutique.update([]);
-    if(bagDialog.open||clothShop.open)Multiplayer.sendEvent({type:'getGear'});
+    if(clothShop.open)Multiplayer.sendEvent({type:'getGear'});
   }
   identity = { fashionId:ch.fashionId||'', magicBunny:ch.magicBunny===true, name: ch.name, color: ch.color, classId: ch.classId, gender: ch.gender === 'female' ? 'female' : 'male', mySpecials: ch.mySpecials || [] };
   pendingColor = ch.color;
@@ -5976,7 +5958,7 @@ function applyServerCharacter(ch, opts = {}){
   applyIdentityToPlayer();
   applyGearVisual(player, { fashionId:identity.fashionId,magicBunny:identity.magicBunny,classId: ch.classId, gender:identity.gender, robeId: ch.robeId || '', hatId: ch.hatId || '', wandId: ch.wandId || '', robeColor: ch.color });
   updateCombatHUD(); renderShop();
-  if(bagDialog?.open) renderBag();
+  veilMenu.refreshBag();
   if(clothShop.open)renderGearList();
 }
 function resetCombatForNewCharacter(ch){
@@ -7939,6 +7921,7 @@ const boutique=fashionPanel({
 });
 function clearGearPreview(){closet.clear();boutique.reset();}
 document.querySelectorAll('[data-cloth]').forEach(b=>b.onclick=()=>{
+  if(b.dataset.cloth==='looks'){clothShop.close();sendPosition();veilMenu.open('looks');return;}
   clearGearPreview();clothTab=b.dataset.cloth;renderGearList();
 });
 function renderGearList(){
@@ -7949,8 +7932,6 @@ function renderGearList(){
     equipment.hidden=clothTab!=='gear';panel.hidden=!equipment.hidden;
     if(!panel.hidden)boutique.render(panel,true);
     else closet.render(equipment,true);
-  }else if(bagDialog.open&&bagTab==='gear'){
-    closet.render(document.getElementById('bagGearList'),false);
   }
 }
 function openClothShop(tab='gear'){
@@ -7962,8 +7943,6 @@ function openClothShop(tab='gear'){
   Multiplayer.sendEvent({type:'getGear'});
 }
 clothBtn.onclick=openClothShop;
-const bagDialog=document.getElementById('bagDialog');
-let bagTab='gear';
 const coinShop=document.getElementById('coinShop'), coinBtn=document.getElementById('coinBtn');
 const COIN_DEFS=[
   { id:'walking', name:'行走', fullName:'行走自由女神半美元', basePrice:400, img:'/walking-coin.jpg', desc:'自由女神全身走向旭日，1916–1947 年半美元。' },
@@ -8008,8 +7987,7 @@ function openCoinTrader(){
 }
 if(coinBtn) coinBtn.onclick=openCoinTrader;
 document.getElementById('closeCoinShop').onclick=()=>coinShop.close();
-function renderBagItems(){
-  const box=document.getElementById('bagItems'); box.replaceChildren();
+function renderBagItems(box){ box.replaceChildren();
   const nowMs=Date.now()+serverClockOffset;
   const recallLeft=Math.max(0,Math.ceil(((combat.recallUntil||0)-nowMs)/1000));
   const dvd=Math.max(0,Math.floor(Number(combat.inventory?.dvd||0)||0));
@@ -8048,8 +8026,7 @@ function renderBagItems(){
   note.textContent='品质：灰=垃圾 · 白=普通 · 绿=优秀 · 蓝=精良 · 紫=史诗。在装备栏换法杖，普攻特效也会跟着变。';
   box.append(note);
 }
-function renderBagCoins(){
-  const box=document.getElementById('bagCoins'); if(!box) return;
+function renderBagCoins(box){ if(!box) return;
   box.replaceChildren();
   for(const def of COIN_DEFS){
     const count=silverCount(def.id), price=coinPrice(def.id);
@@ -8068,8 +8045,7 @@ function renderBagCoins(){
   box.append(note);
 }
 let collectionSel='f1';
-function renderBagCollection(){
-  const box=document.getElementById('bagCollection');
+function renderBagCollection(box){
   if(!box)return;
   const c=combat.collection||{};
   const cells=[['f1','碎片一',!!c.f1],['f2','碎片二',!!c.f2],['f3','碎片三',!!c.f3],['f4','碎片四',!!c.f4],['book','整书',!!c.book],['bear','泰迪熊',!!c.bear]];
@@ -8086,42 +8062,15 @@ function renderBagCollection(){
     bear:`巨型泰迪熊：${c.bear?'已拥有':'未拥有'}，售价 5000 金币，在红桃七处购买。${c.bear?'点动作条 🧸 按钮可凭空放出/收回，进室内会自动收起。':'它比人稍微小一点，放出来后会跟着你走。'}`,
   }[collectionSel]||'';
   detail.textContent=text;
-  box.querySelectorAll('[data-col]').forEach(b=>b.onclick=()=>{collectionSel=b.dataset.col;renderBagCollection();});
-}
-function renderBag(){
-  const st=document.getElementById('bagStats');
-  const stats=combat.stats;
-  if(st) st.textContent=`Lv.${combat.level||1}　攻 ${stats?.attack??'-'}　甲 ${stats?.armor??'-'}（减伤 ${stats?Math.round((stats.armorDR||0)*100):'-'}%）　暴击 ${stats?.crit??'-'}%　${combat.gold.toLocaleString('en-US')} 金币`;
-  document.querySelectorAll('[data-bagtab]').forEach(b=>b.classList.toggle('active',b.dataset.bagtab===bagTab));
-  document.getElementById('bagGearList').hidden=bagTab!=='gear';
-  document.getElementById('bagItems').hidden=bagTab!=='items';
-  document.getElementById('bagCoins').hidden=bagTab!=='coins';
-  const colBox=document.getElementById('bagCollection');
-  if(colBox)colBox.hidden=bagTab!=='gear';
-  const panel=document.getElementById('bagLooks');
-  panel.hidden=bagTab!=='looks';
-  if(!panel.hidden)boutique.render(panel,false);
-  if(bagTab==='gear'){ renderGearList(); renderBagCollection(); }
-  if(bagTab==='items') renderBagItems();
-  if(bagTab==='coins') renderBagCoins();
+  box.querySelectorAll('[data-col]').forEach(b=>b.onclick=()=>{collectionSel=b.dataset.col;renderBagCollection(box);});
 }
 function openBag(){
-  if(inHall||sessionStatus!=='alive'||driving)return legacyBag();
+  if(sessionStatus!=='alive'||driving||inEncore)return showToast('请在角色存活、下车并离开副本后打开装备');
   resetGameInput();sendPosition();closeOtherPanels();veilMenu.open();
 }
-function legacyBag(){
-  resetGameInput();bagTab='gear';clearGearPreview();
-  closeOtherPanels(bagDialog);
-  if(!bagDialog.open)bagDialog.showModal();
-  renderBag();
-  Multiplayer.sendEvent({type:'getGear'});
-}
-function closeBag(){ clearGearPreview(); bagDialog.close(); }
+function closeBag(){ if(veilMenu.active)veilMenu.close();clearGearPreview(); }
 document.getElementById('btnBag')?.addEventListener('click',openBag);
 document.getElementById('btnBagProfile')?.addEventListener('click',()=>{ profile.close(); openBag(); });
-document.getElementById('closeBag').onclick=closeBag;
-bagDialog.addEventListener('close',()=>{if(!clothShop.open)clearGearPreview();});
-document.querySelectorAll('[data-bagtab]').forEach(b=>b.addEventListener('click',()=>{ clearGearPreview();bagTab=b.dataset.bagtab; renderBag(); }));
 rentBtn.onclick=()=>showToast('🏪 招商中，敬请期待——奥莱大道虚位以待！');
 inviteBtn.onclick=()=>{
   if(combat.invite){
@@ -8133,7 +8082,7 @@ inviteBtn.onclick=()=>{
   else Multiplayer.sendEvent({type:'exchangeInvite'});
 };
 document.getElementById('closeClothShop').onclick=()=>{ clearGearPreview(); clothShop.close(); };
-clothShop.addEventListener('close',()=>{if(!bagDialog.open)clearGearPreview();});
+clothShop.addEventListener('close',()=>{clearGearPreview();});
 document.getElementById('btnCloth')?.addEventListener('click',()=>{
   if(!nearClothPos()){ showToast('👕 沿喷泉南侧小径走到西边奥莱街的魔术服饰店门口'); return; }
   profile.close(); openClothShop();
@@ -8142,7 +8091,7 @@ document.getElementById('btnCloth')?.addEventListener('click',()=>{
 addEventListener('keydown', e=>{
   if(stack.blocked||quizOpen||track.modal||encore.blocked) return;
   if(track.active && !['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))return;
-  if(gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||(questLog.open||document.getElementById('birthdayCurtain').open)||document.getElementById('sealedDialog').open)return;
+  if(gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||veilMenu.active||tigerShop.open||tigerPlayer.open||coinShop.open||(questLog.open||document.getElementById('birthdayCurtain').open)||document.getElementById('sealedDialog').open)return;
   if(chatBox.open || e.isComposing || e.target.tagName==='INPUT') return;
   if(e.code==='KeyE'&&!e.repeat&&!document.getElementById('raceNear').hidden&&!document.querySelector('dialog[open]')){document.getElementById('raceNear').click();return;}
   if(e.code==='KeyE'&&!e.repeat&&activeInteract?.key?.startsWith('q-')){activeInteract.action();return;}
@@ -8390,7 +8339,7 @@ function updatePlayer(dt, t){
   if(keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
   move.add(fwd.clone().multiplyScalar(-joyVec.y));
   move.add(right.clone().multiplyScalar(joyVec.x));
-  const blocked = stack.blocked || encore.blocked || (inEncore&&combat.hp<=0) || track.modal || quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || bagDialog.open || coinShop.open || (questLog.open||document.getElementById('birthdayCurtain').open) || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
+  const blocked = stack.blocked || encore.blocked || (inEncore&&combat.hp<=0) || track.modal || quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || veilMenu.active || coinShop.open || (questLog.open||document.getElementById('birthdayCurtain').open) || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
   if(blocked) move.set(0, 0, 0);
   const mag = move.length();
   const running = runMode || keys['ShiftLeft'] || keys['ShiftRight'];
@@ -9285,7 +9234,7 @@ import {communityPanels} from '/community.js?v=31';
 const community=communityPanels({send:m=>Multiplayer.sendEvent(m),myId:()=>Multiplayer.myId,clock:()=>Date.now()+serverClockOffset,showToast,
   onPets:(data)=>{
     combat.pets=data.state;
-    if((bagDialog.open&&bagTab==='looks')||(clothShop.open&&clothTab==='looks'))Multiplayer.sendEvent({type:'getGear'});
+    if(clothShop.open&&clothTab==='looks')Multiplayer.sendEvent({type:'getGear'});
   }});
 /* 图书馆阅读器：书目懒加载、章节跳转、分页翻页、字号切换（进度存本地） */
 const LIB_BOOKS=[
@@ -9822,10 +9771,10 @@ function updateNpcs(t,dt){
   const nearCoinTrader=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&Math.hypot(p.x-24,p.z-69)<5.5;
   const bpccNearBase=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving;
   const bpccDStore=Math.hypot(p.x-84.5,p.z-18.5), bpccDPress=Math.hypot(p.x-84.5,p.z-29.5), bpccDBoss=Math.hypot(p.x-83.5,p.z-24);
-  if(coinBtn) coinBtn.hidden=!nearCoinTrader||shopOpen||chatBox.open||profile.open||oracle.open||clothShop.open||coinShop.open||bagDialog.open||creationOpen;
+  if(coinBtn) coinBtn.hidden=!nearCoinTrader||shopOpen||chatBox.open||profile.open||oracle.open||clothShop.open||coinShop.open||veilMenu.active||creationOpen;
   const nearGatekeeperPrompt=sessionStatus==='alive'&&!combat.dead&&!creationOpen&&!inHall&&!driving&&Math.hypot(p.x-2,p.z+60)<4.6;
   const promptBlocked=veilMenu.active||stack.blocked||encore.blocked||quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
-    gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||bpccPanel.open||(questLog.open||document.getElementById('birthdayCurtain').open)||chatBox.open||document.getElementById('sealedDialog').open;
+    gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||veilMenu.active||tigerShop.open||tigerPlayer.open||coinShop.open||bpccPanel.open||(questLog.open||document.getElementById('birthdayCurtain').open)||chatBox.open||document.getElementById('sealedDialog').open;
   let topKey='';
   if(promptBlocked){
     hideInteractPrompt();
@@ -9871,7 +9820,7 @@ function updateNpcs(t,dt){
   updateQuestDistance();
 }
 /* 面板互斥 + 离开范围自动关：同一时刻只允许一个摊位/店铺面板，走开就收 */
-const SHOP_PANEL_IDS=['dreamShop','dreamPlayer','clothShop','bagDialog','tigerShop','tigerPlayer','sealedDialog','coinShop','questLog','bpccPanel','drinkDialog','sevenPanel','fitnessDialog'];
+const SHOP_PANEL_IDS=['dreamShop','dreamPlayer','clothShop','tigerShop','tigerPlayer','sealedDialog','coinShop','questLog','bpccPanel','drinkDialog','sevenPanel','fitnessDialog'];
 function closeOtherPanels(keep){
   for(const id of SHOP_PANEL_IDS){
     const d=document.getElementById(id);
@@ -9884,13 +9833,13 @@ function outsideDialog(d,e){
   const r=d.getBoundingClientRect();
   return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;
 }
-// 全局：任何时刻只允许一个对话框开着，后开的立刻把旧的关掉（杜绝叠层把 ✕ 挡住）
+// 装备确认框保留它的底层面板，其他独立对话框仍互斥。
 document.addEventListener('toggle',e=>{
   const d=e.target;
   if(!d||d.tagName!=='DIALOG'||!d.open) return;
   for(const other of document.querySelectorAll('dialog[open]')){
-    if(other===d) continue;
-    if(other.id==='clothShop'||other.id==='bagDialog'){ try{clearGearPreview()}catch(_){} }
+    if(other===d || (d.matches('.vQuestion')&&other.matches('.vpanel:not(.vQuestion)'))) continue;
+    if(other.id==='clothShop'){ try{clearGearPreview()}catch(_){} }
     other.close();
   }
 },true);
@@ -9901,7 +9850,7 @@ for(const id of SHOP_PANEL_IDS){
 document.addEventListener('pointerdown',e=>{
   const d=e.target;
   if(!d||d.tagName!=='DIALOG'||!outsideDialog(d,e)) return;
-  if(d.id==='clothShop'||d.id==='bagDialog'){ try{clearGearPreview()}catch(_){} }
+  if(d.id==='clothShop'){ try{clearGearPreview()}catch(_){} }
   d.close();
 },true);
 function autoClosePanels(){
@@ -9936,9 +9885,9 @@ function autoClosePanels(){
 setInterval(autoClosePanels,600);
 // 任何面板都能一键关：✕、Esc、点面板外面，三条路都通
 addEventListener('keydown',e=>{
-  if(e.key!=='Escape')return;
+  if(e.key!=='Escape'||document.querySelector('.vQuestion[open]'))return;
   for(const d of document.querySelectorAll('dialog[open]')){
-    if(d.id==='clothShop'||d.id==='bagDialog'){ try{clearGearPreview()}catch(_){} }
+    if(d.id==='clothShop'){ try{clearGearPreview()}catch(_){} }
     d.close();
   }
 },true);
@@ -9947,7 +9896,7 @@ document.addEventListener('click',e=>{
   if(!btn)return;
   const d=btn.closest('dialog');
   if(!d)return;
-  if(d.id==='clothShop'||d.id==='bagDialog'){ try{clearGearPreview()}catch(_){} }
+  if(d.id==='clothShop'){ try{clearGearPreview()}catch(_){} }
   if(d.open)d.close();
 },true);
 const hallObstacles=[{x:0,z:0,r:2.3},...(hall.room.userData.extraObstacles||[])];
@@ -10196,14 +10145,14 @@ const Multiplayer = {
     if(data.type==='gearState'){
       boutique.update(data.fashions||[]);
       closet.update(data.items||[]);renderGearList();
-      if(typeof bagDialog!=='undefined' && bagDialog.open) renderBag();
+      veilMenu.refreshBag();
       return;
     }
     if(data.type==='coinState'){
       coinTraderState=data;
       if(data.silver) combat.silver={walking:Math.max(0,data.silver.walking||0),morgan:Math.max(0,data.silver.morgan||0)};
       renderCoinTrader();
-      if(typeof bagDialog!=='undefined' && bagDialog.open) renderBag();
+      veilMenu.refreshBag();
       return;
     }
     if(community.receive(data))return;
@@ -10296,18 +10245,18 @@ const Multiplayer = {
       if(inHall) switchMap('world');
       if(data.character) applyServerCharacter(data.character,{applyPosition:true});
       combat.recallUntil=Number(data.cooldownUntil||0);
-      if(bagDialog.open) renderBag();
+      veilMenu.refreshBag();
       return;
     }
     if(data.type==='dvdSold'){
-      if(bagDialog.open)renderBag();
+      veilMenu.refreshBag();
       return;
     }
     if(data.type==='fragmentGot'){
       showToast('📜 '+data.text);
       burst(player.root.position.clone().add(new THREE.Vector3(0,1.2,0)),0xc9a4ff,32,3.4,.85,.4,1.6);
       sfx.play('coin',.55);
-      if(bagDialog.open)renderBag();
+      veilMenu.refreshBag();
       if(sevenPanel.open)Multiplayer.sendEvent({type:'seven',action:'state'});
       return;
     }
@@ -10316,7 +10265,7 @@ const Multiplayer = {
       if(data.collection)combat.collection=data.collection;
       if(sevenPanel.open)renderSeven();
       renderSpecialBtns();
-      if(bagDialog.open)renderBag();
+      veilMenu.refreshBag();
       if(data.exchanged&&data.token)showToast('📖 兑换成功！验证码：'+data.token);
       return;
     }
@@ -10820,7 +10769,7 @@ function updateSkyBodies(hour){
 }
 /* ---------- 主循环 ---------- */
 const islandTeam=createSquad({send:m=>Multiplayer.sendEvent(m),notice:showToast,interrupt:()=>{resetGameInput();sendPosition();closeOtherPanels()}});
-const veilMenu=veilUI({world:true,send:m=>Multiplayer.sendEvent(m),notice:showToast,oldBag:legacyBag});
+const veilMenu=veilUI({world:true,send:m=>Multiplayer.sendEvent(m),notice:showToast,islandBag:(id,host)=>({supply:renderBagItems,coins:renderBagCoins,collection:renderBagCollection})[id](host)});
 const veilArch=veilGate(scene,-168,terrainHeight(-168,-111),-111);
 const parcels=new Map();
 function refreshParcels(){
@@ -10834,15 +10783,13 @@ function refreshParcels(){
 const stack=machine({outside,reset:resetGameInput,toast:showToast,click:()=>sfx.play('click'),
   send:m=>Multiplayer.sendRaw(m),position:()=>player.root.position,
   allowed:()=>roomId==='world'&&!driving&&!track.active&&!starView&&!combat.dead&&sessionStatus==='alive'});
-const encore=encoreUI({hero:player,send:m=>Multiplayer.sendEvent(m),reset:resetGameInput,toast:showToast,
-  shop:()=>({forge:nearShop()||nearClothPos(),buy:nearClothPos()||!inHall&&Math.hypot(player.root.position.x-125,player.root.position.z+125)<=6}),
-  create:()=>createWizard(pendingColor,'',false,true),
-  wear:w=>applyGearVisual(w,{...player.styleGear,robeColor:pendingColor})});
-for(const id of ['bagStyle','bagForge','shopStyle','shopForge','forgeOpen']){
+const encore=encoreUI({catalog:()=>{sendPosition();veilMenu.open('looks','ring')},hero:player,send:m=>Multiplayer.sendEvent(m),reset:resetGameInput,toast:showToast,
+});
+for(const id of ['shopStyle','shopForge','forgeOpen']){
   document.getElementById(id).onclick=()=>{
     if(inHall||driving||combat.dead)return showToast('回到小岛步行时打开荣耀衣橱');
-    bagDialog.close();clothShop.close();setShopOpen(false);sendPosition();
-    encore.wardrobe(id.endsWith('Style')?'title':'forge');
+    clothShop.close();setShopOpen(false);sendPosition();
+    veilMenu.open(id.endsWith('Style')?'looks':'enhance',id.endsWith('Style')?'ring':'wand');
   };
 }
 const clock = new THREE.Clock();

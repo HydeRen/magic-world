@@ -87,6 +87,11 @@ function create({db,stmt,save,send,combat,nearShop,nearCloth,fullDeck}){
     save({...p,glory:next,gold:p.gold-gold});
     p.gold-=gold;p.glory=next;refresh=0;update(Date.now());combat(p);reply(message,true);
   }
-  return {look,handle,update};
+  function catalog(p){
+    return {items,owned:items.filter(i=>owns(p,i.id)).map(i=>i.id),forge,
+      smith:nearShop(p)||nearCloth(p),cloth:nearCloth(p),
+      altar:Math.hypot(p.x-125,p.z+125)<=6};
+  }
+  return {look,handle,update,catalog};
 }
-module.exports={read,create};
+module.exports={read,create,forge};

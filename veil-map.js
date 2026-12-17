@@ -157,7 +157,8 @@ export function build(scene) {
   for (const [x, z, w, d] of C.walls.slice(C.houses.length)) {
     box(x, 1.2, z, w * 2, 2.4, d * 2, stone);
     box(x, 2.34, z, w * 2 + 0.22, 0.25, d * 2 + 0.22, 0xc4afab);
-    for (let j = -14; j <= 14; j += 2) box(x + (w > 2 ? j : 0), 2.75, z + (d > 2 ? j : 0), 0.97, 0.73, 0.97, stone);
+    for (let j = -14; j <= 14; j += 2)
+      box(x + (w > 2 ? j : 0), 2.75, z + (d > 2 ? j : 0), 0.97, 0.73, 0.97, stone);
   }
   for (let s of [-1, 1])
     for (let t of [-1, 1])
@@ -304,6 +305,19 @@ export function build(scene) {
       }
     const l = label(z.name, '#fff1a7', 2.1);
     l.position.set(x, C.height(x, y) + 10, y);
+    scene.add(l);
+    labels.push(l);
+  }
+  for (const q of C.frontiers) {
+    const y = C.height(q.x, q.z);
+    place(q.x, y, q.z);
+    for (const side of [-1, 1]) {
+      piece(2, side * 4, 2, 0, 1.3, 5, 1.3, stone);
+      piece(3, side * 4, 5, 0, 2, 2, 2, 0xfc805e);
+    }
+    box(0, 4, 0, 9, 0.7, 1.2, stone);
+    const l = label(q.name + ' · Lv.20', '#ffcc88', 2.1);
+    l.position.set(q.x, y + 8, q.z);
     scene.add(l);
     labels.push(l);
   }

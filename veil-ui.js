@@ -1,29 +1,31 @@
 import { itemArt } from './item-icons.js?v=31';
 import * as T from 'three';
 import { performer, dress } from './wardrobe.js?v=12-quality';
+import { styleActor, dropStyle } from './regalia.js?v=22';
 import { looks } from './fashions.js?v=6';
 const C = globalThis.Veil,
   R = globalThis.MagicCombat;
 const names = {
-  bag: '随身行囊',
+  bag: '背包',
   gear: '装备',
   skill: '魔法学院',
   forge: '铁匠铺',
   sell: '交易所',
   shop: '神秘商店',
   quest: '每日悬赏',
-  trade: '玩家交易',
+  trade: '交易',
   deal: '面对面交易',
   map: '大陆地图',
-  looks: '时装',
+  looks: '外观',
+  enhance: '强化',
 };
 const fmt = (i) =>
   i.name +
   ' · ' +
   Object.entries(i.stats)
-    .map(([k, n]) => C.stats[k] + ' +' + n)
+    .map(([k, n]) => C.stats[k].replace('%', '') + ' +' + n + (C.stats[k].includes('%') ? '%' : ''))
     .join('  ');
-export function createUI({ send, notice, world = false, onPack = () => {}, guide, oldBag }) {
+export function createUI({ send, notice, world = false, onPack = () => {}, guide, islandBag }) {
   const dlg = document.createElement('dialog');
   dlg.className = 'vpanel';
   document.body.append(dlg);
@@ -39,6 +41,22 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     renderer,
     wizard,
     angle = 0.24;
+  let section = 'items',
+    category = 'fashion',
+    scope = 0,
+    fitting = {},
+    rankSlot = 'wand',
+    frame = 0;
+  const stopPreview = () => {
+    cancelAnimationFrame(frame);
+    dropStyle(wizard);
+  };
+  dlg.addEventListener('close', () => {
+    if (!dlg.open) {
+      stopPreview();
+      fitting = {};
+    }
+  });
   function close() {
     if (t) issue('cancel', { id: t.id });
     dlg.close();
@@ -63,8 +81,78 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     x.onclick = fn;
     return x;
   }
-  function open(name = 'gear') {
+  // Keep the question outside the panel that network updates repaint.
+  const question = el(document.body, 'dialog', null, 'vpanel vQuestion');
+  question.setAttribute('aria-labelledby', 'vQuestionTitle');
+  question.onkeydown = (e) => e.stopPropagation();
+  question.onpointerdown = (e) => e.stopPropagation();
+  const dismiss = () => {
+    if (question.open) question.close();
+    question.replaceChildren();
+  };
+  question.oncancel = (e) => {
+    e.preventDefault();
+    dismiss();
+  };
+  dlg.addEventListener('close', dismiss);
+  function ask(message, accept, quantity) {
+    if (question.open || !dlg.open) return;
+    const title = el(question, 'header');
+    el(title, 'b', quantity ? '丢弃物品' : '确认操作').id = 'vQuestionTitle';
+    btn(title, '×', dismiss).setAttribute('aria-label', '关闭确认');
+    const form = el(question, 'form');
+    el(form, 'p', message);
+    let input;
+    if (quantity) {
+      const label = el(form, 'label', '丢弃' + quantity.name + '的数量（最多 ' + quantity.max + '）');
+      input = el(label, 'input');
+      input.type = 'text';
+      input.inputMode = 'numeric';
+      input.value = '1';
+      input.maxLength = 16;
+    }
+    const error = el(form, 'small');
+    error.setAttribute('role', 'alert');
+    if (input)
+      input.oninput = () => {
+        error.textContent = '';
+      };
+    const actions = el(form, 'div', '', 'vrow');
+    const cancel = btn(actions, '取消', dismiss);
+    const ok = el(actions, 'button', quantity ? '确认丢弃' : '确认', 'sel');
+    ok.type = 'submit';
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (!question.open || !dlg.open || ok.disabled) return;
+      let n;
+      if (input) {
+        n = Number(input.value);
+        if (!/^[0-9]+$/.test(input.value) || !Number.isSafeInteger(n) || n < 1 || n > quantity.max) {
+          error.textContent = '请输入 1 到 ' + quantity.max + ' 之间的整数';
+          return;
+        }
+      }
+      ok.disabled = true;
+      dismiss();
+      accept(n);
+    };
+    question.showModal();
+    if (input) {
+      input.focus();
+      input.select();
+    } else cancel.focus();
+  }
+  function open(name = 'gear', focus) {
+    if (!dlg.open) fitting = {};
+    if (name === 'looks') {
+      category = focus || 'fashion';
+      scope = 0;
+    }
+    if (name === 'enhance') rankSlot = focus || 'wand';
+    if (name === 'bag') section = 'items';
     main.scrollTop = 0;
+    const note = main.querySelector('.vnotice');
+    if (note) note.textContent = '';
     tab = t ? 'deal' : name;
     pick = filter = '';
     selected.clear();
@@ -76,10 +164,10 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     if (!renderer) {
       const scene = new T.Scene(),
         cam = new T.PerspectiveCamera(31, 1, 0.1, 16);
-      cam.position.set(0, 1.84, 6.25);
-      cam.lookAt(0, 1.48, 0);
+      cam.position.set(0, 3.55, 8.1);
+      cam.lookAt(0, 1.78, 0);
       renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
-      renderer.setSize(240, 240, false);
+      renderer.setSize(400, 400, false);
       const l = new T.DirectionalLight(0xffe4c7, 2.2);
       l.position.set(3, 5, 4);
       scene.add(new T.HemisphereLight(0xffefff, 0x9590dc, 2), l);
@@ -87,6 +175,7 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
       scene.add(wizard.root);
       renderer.paint = () => {
         wizard.root.rotation.y = angle;
+        styleActor(wizard, scene, performance.now() / 1000, 1, true, false, true);
         renderer.render(scene, cam);
       };
       const c = renderer.domElement;
@@ -98,13 +187,35 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
         }
       };
     }
+    wizard.glory = { ...me.glory };
+    wizard.effectKey = R.effectFor(me.classId, me.wandId);
     dress(wizard, { ...me, robeColor: me.color });
     host.append(renderer.domElement);
     renderer.paint();
+    let last = performance.now();
+    function tick(tickTime) {
+      if (!dlg.open || !host.isConnected) return;
+      if (tickTime - last >= 50) {
+        (wizard.fashion || wizard.bunny)?.tick(
+          Math.min(0.1, (tickTime - last) / 1000),
+          false,
+          false,
+          false,
+          false
+        );
+        renderer.paint();
+        last = tickTime;
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    if (tab === 'looks' || tab === 'enhance') frame = requestAnimationFrame(tick);
   }
   function render() {
     if (!dlg.open) return;
+    cancelAnimationFrame(frame);
     const top = main.scrollTop;
+    const status = dlg.querySelector('.vnotice')?.textContent || '';
+    if (tab !== 'gear' && tab !== 'looks' && tab !== 'enhance') dropStyle(wizard);
     dlg.replaceChildren();
     main.replaceChildren();
     const header = el(dlg, 'header');
@@ -113,13 +224,9 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     btn(header, '×', close);
     const tabs = el(dlg, 'nav');
     if (!t)
-      for (const id of ['gear', 'bag', 'looks', 'trade', ...(world ? [] : ['map'])])
+      for (const id of ['gear', 'bag', 'looks', 'enhance', 'trade'])
         btn(tabs, names[id], () => open(id), id === tab ? 'sel' : '');
-    if (oldBag && !t)
-      btn(tabs, '原装备 / 强化 / 收藏', () => {
-        close();
-        oldBag();
-      });
+    else tabs.remove();
     dlg.append(main);
     if (!data) {
       el(main, 'p', '正在读取行囊…');
@@ -128,8 +235,18 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     const { b, stats, me, materials } = data,
       grid = () => el(main, 'div', null, 'vgrid');
     const row = () => el(main, 'div', null, 'vrow');
-    const ask = (s, fn) => {
-      if (confirm(s)) fn();
+    const inside = ['hall', 'theater'].includes(me.room);
+    const current = (slot) =>
+      b.gear.find((i) => i.slot === slot && i.id === b.wear[slot]) || R.gearById[me[slot + 'Id']];
+    const rank = (slot) => (slot === 'wand' ? me.glory.plus : b.enhance?.[slot] || 0);
+    const at = (role) => C.houses.find((h) => h.role === role);
+    const nearby = (role) => !world && Math.hypot(at(role).nx - me.x, at(role).nz - me.z) <= 5;
+    const navigate = (r, role) => {
+      const h = at(role);
+      btn(r, '前往' + h.name, () => {
+        guide({ name: h.name, x: h.nx, z: h.nz });
+        close();
+      });
     };
     function tile(n, slot, i, wear = false) {
       const q = i?.q ?? (i?.tier ? i.tier - 1 : 0);
@@ -144,6 +261,7 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
         for (const [j, word] of i.name.split('·').entries()) el(title, 'span', (j ? '·' : '') + word);
         el(n, 'small', i.tier ? i.tier + '阶' : C.quality[q], 'vGrade');
         if (i.lock || (!wear && b.wear[slot] === i.id)) el(n, 'small', i.lock ? '锁' : '穿', 'vMark');
+        if (wear && current(slot)?.id === i.id && rank(slot)) el(n, 'strong', '+' + rank(slot), 'vPlus');
         n.title = i.stats ? fmt(i) : i.name;
         n.setAttribute(
           'aria-label',
@@ -208,7 +326,9 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
           )
         );
     }
-    if (tab === 'gear') {
+    if (inside && tab === 'trade') {
+      el(main, 'p', '请回到室外再发起交易。');
+    } else if (tab === 'gear') {
       const slots = el(main, 'div', null, 'vslots');
       for (const slot of ['neck', 'hat', 'charm', 'wand', 'preview', 'left', 'feet', 'robe', 'right']) {
         if (slot === 'preview') {
@@ -234,68 +354,347 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
           if (b.gear.find((i) => i.id === id)?.slot === slot) issue('wear', { id });
         };
       }
-      el(
-        main,
-        'p',
-        Object.entries(stats)
-          .map(([k, n]) => C.stats[k] + ' ' + n)
-          .join('   ·   ')
-      );
+      const sheet = el(main, 'div', '', 'vStatSheet');
+      for (const [k, n] of Object.entries(stats)) {
+        const cell = el(sheet, 'span', C.stats[k].replace('%', ''));
+        el(cell, 'b', n + (C.stats[k].includes('%') ? '%' : ''));
+      }
       if (world) el(main, 'small', '新饰品与技能分支仅在幻术大陆生效。10 级可前往城堡后山（−168，−111）。');
+      if (filter) {
+        const r = row();
+        el(r, 'b', C.slots[filter] + ' +' + rank(filter));
+        btn(r, '查看强化', () => open('enhance', filter));
+      }
       if (['wand', 'hat', 'robe'].includes(filter)) {
+        const active = current(filter);
+        const stat = C.upgrades[filter][0];
+        const bonus = (i) => i?.[stat] || 0;
+        el(
+          main,
+          'small',
+          '已装备 ' + (active?.name || '无') + ' · ' + C.stats[stat] + ' +' + bonus(active) + '（基础）'
+        );
         const g = grid();
         g.classList.add('vInventory');
         for (const id of data.gear) {
           const i = R.gearById[id];
-          if (i?.slot === filter)
+          if (i?.slot === filter) {
             tile(
               btn(g, '', () => issue('base', { id, slot: filter }), me[filter + 'Id'] === id ? 'sel' : ''),
               filter,
               i,
               true
             );
+            const delta = bonus(i) - bonus(active);
+            el(
+              g.lastChild,
+              'small',
+              active === i ? '已穿戴' : C.stats[stat] + (delta >= 0 ? '+' : '') + delta,
+              'vCompare'
+            );
+          }
         }
         btn(g, '卸下', () => issue('base', { slot: filter, id: 'none' }));
       } else {
         detail();
         showItems();
       }
-    } else if (tab === 'looks') {
-      preview(el(main, 'div', null, 'vhero'), me);
-      const g = grid();
-      btn(g, '原本形象', () => issue('fashion', { id: '' }));
-      for (const l of looks)
-        if (data.looks.includes(l.id))
-          btn(g, l.name, () => issue('fashion', { id: l.id }), me.fashionId === l.id ? 'sel' : '');
-      el(main, 'p', '在奥莱魔术服饰店购买新时装。');
-    } else if (tab === 'bag') {
-      const head = row();
-      el(head, 'b', '装备 ' + b.gear.length + ' / 48');
-      if (pick)
-        btn(head, '取消选择', () => {
-          pick = '';
-          render();
-        });
-      const mats = el(main, 'div', '', 'vMaterials');
-      for (const [k, title] of Object.entries(materials)) {
-        const cell = btn(mats, '', () => drop(k, b[k]));
-        cell.disabled = !b[k];
-        cell.title = '丢弃' + title;
-        const icon = el(cell, 'img');
-        icon.src = itemArt(k, 2).url;
-        icon.alt = '';
-        el(cell, 'span', title);
-        el(cell, 'b', '×' + b[k]);
+    } else if (tab === 'looks' && data.catalog) {
+      const cat = data.catalog,
+        labels = { fashion: '时装', title: '称号', ring: '光环', trail: '拖尾' };
+      const list =
+        category === 'fashion'
+          ? cat.fashions.map((f) => ({
+              ...f,
+              name: looks.find((l) => l.id === f.id)?.name || f.id,
+              gold: f.price,
+            }))
+          : cat.items
+              .filter((i) => i.slot === category)
+              .map((i) => ({ ...i, owned: cat.owned.includes(i.id) }));
+      const currentId = category === 'fashion' ? me.fashionId : me.glory[category];
+      const options = list.filter((i) => !scope || i.owned === (scope === 1));
+      const choice = options.find((i) => i.id === (fitting[category] ?? currentId));
+      const bar = el(main, 'div', '', 'vSwitch');
+      for (const [key, name] of Object.entries(labels))
+        btn(
+          bar,
+          name,
+          () => {
+            category = key;
+            scope = 0;
+            render();
+          },
+          category === key ? 'sel' : ''
+        );
+      const stage = el(main, 'div', '', 'vStage');
+      const { fashion, ...extras } = fitting;
+      preview(el(stage, 'div', '', 'vhero'), {
+        ...me,
+        fashionId: fashion ?? me.fashionId,
+        glory: { ...me.glory, ...extras },
+      });
+      const desc = el(stage, 'div', '', 'vSummary');
+      const trying = Object.keys(fitting).filter(
+        (k) => fitting[k] !== (k === 'fashion' ? me.fashionId : me.glory[k])
+      );
+      if (trying.length) el(desc, 'small', '试穿中 · ' + trying.map((k) => labels[k]).join(' / '));
+      const clear = () => {
+        delete fitting[category];
+        if (category === 'fashion') issue('fashion', { id: '' });
+        else issue('appearance', { action: 'clear', slot: category });
+      };
+      if (choice) {
+        const i = choice,
+          id = i.id,
+          special = { archmage: 60, aurora: 40 }[id],
+          fashionItem = category === 'fashion';
+        el(desc, 'b', i.name);
+        const cost = [
+          i.gold && i.gold.toLocaleString() + ' 金',
+          (special || i.stamps) && (special || i.stamps) + ' 印章',
+        ]
+          .filter(Boolean)
+          .join(' + ');
+        if (i.owned) {
+          el(desc, 'small', id === currentId ? '已穿戴' : '已拥有');
+          if (id === currentId) btn(desc, '卸下', clear);
+          else
+            btn(
+              desc,
+              '穿戴',
+              () => (fashionItem ? issue('fashion', { id }) : issue('appearance', { action: 'wear', id })),
+              'sel'
+            );
+        } else {
+          if (cost) el(desc, 'strong', cost);
+          const req = i.requirements || [],
+            suit = { H: '♥', D: '♦', S: '♠', C: '♣' };
+          if (req.length)
+            el(desc, 'small', '牌灵 ' + req.map((r) => suit[r.suit] + r.count + '/' + r.total).join(' '));
+          if (special) {
+            if (world) el(desc, 'small', '幻术大陆 · 神秘商店');
+            else if (!nearby('shop')) navigate(desc, 'shop');
+            else
+              btn(
+                desc,
+                '兑换并穿戴',
+                () =>
+                  ask('花费 ' + cost + ' 兑换并穿戴「' + i.name + '」？', () =>
+                    issue('style', { id, buy: true })
+                  ),
+                'sel'
+              );
+          } else if (i.gold) {
+            if (req.some((r) => r.count < r.total)) el(desc, 'small', '集齐以上牌灵后可购买');
+            else if (world && (cat.cloth || (!fashionItem && cat.altar)))
+              btn(
+                desc,
+                fashionItem ? '购买' : '兑换并穿戴',
+                () =>
+                  ask('花费 ' + cost + ' 购入「' + i.name + '」？', () =>
+                    fashionItem ? issue('buyFashion', { id }) : issue('appearance', { action: 'buy', id })
+                  ),
+                'sel'
+              );
+            else el(desc, 'small', fashionItem ? '主岛 · 奥莱魔术服饰店' : '主岛 · 魔术服饰店或英灵祭坛');
+          } else el(desc, 'small', i.rule);
+        }
+      } else el(desc, 'b', options.length ? '点选下方试穿' : '暂无此类外观');
+      if (currentId && currentId !== choice?.id) btn(desc, '卸下当前' + labels[category], clear);
+      btn(desc, '还原试穿', () => {
+        fitting = {};
+        scope = 0;
+        render();
+      });
+      const f = el(main, 'div', '', 'vSwitch vScope');
+      ['全部', '已拥有', '未解锁'].forEach((name, n) =>
+        btn(
+          f,
+          name,
+          () => {
+            scope = n;
+            render();
+          },
+          scope === n ? 'sel' : ''
+        )
+      );
+      const g = el(main, 'div', '', 'vLookGrid');
+      for (const i of options) {
+        const x = btn(
+          g,
+          i.name,
+          () => {
+            fitting[category] = i.id;
+            render();
+            main.scrollTop = 0;
+          },
+          i === choice ? 'sel' : ''
+        );
+        x.dataset.look = i.id;
+        el(
+          x,
+          'small',
+          i.id === currentId
+            ? '穿戴中'
+            : i.owned
+              ? '已拥有'
+              : i.gold
+                ? i.gold.toLocaleString() + ' 金'
+                : i.id === 'archmage'
+                  ? '60 印章'
+                  : i.id === 'aurora'
+                    ? '40 印章'
+                    : '条件解锁'
+        );
       }
-      btn(head, '丢弃金币', () => drop('gold', data.gold));
-      detail();
-      showItems();
-      function drop(k, max) {
-        const n = Number(prompt('请输入丢弃数量，上限 ' + max, '1'));
-        if (n > 0 && n <= max)
-          ask('队友可直接捡，30 秒后公开，3 分钟后消失。确认丢弃？', () =>
-            issue('drop', k === 'gold' ? { gold: n } : { qty: { [k]: n } })
+    } else if (tab === 'enhance' && data.catalog) {
+      const slot = rankSlot,
+        lv = rank(slot),
+        cost = data.catalog.forge[lv],
+        active = current(slot);
+      const [key, step] = C.upgrades[slot],
+        label = C.stats[key].replace('%', ''),
+        unit = C.stats[key].includes('%') ? '%' : '';
+      const g = el(main, 'div', '', 'vRanks');
+      for (const k of Object.keys(C.upgrades)) {
+        const x = btn(
+          g,
+          '',
+          () => {
+            rankSlot = k;
+            render();
+          },
+          slot === k ? 'sel' : ''
+        );
+        const img = el(x, 'img');
+        img.src = itemArt(k, current(k)?.q ?? 2).url;
+        img.alt = '';
+        el(x, 'span', C.slots[k] + ' +' + rank(k));
+        x.dataset.slot = k;
+      }
+      const stage = el(main, 'div', '', 'vStage');
+      preview(
+        el(stage, 'div', '', 'vhero'),
+        slot === 'wand' && cost ? { ...me, glory: { ...me.glory, plus: lv + 1 } } : me
+      );
+      const d = el(stage, 'div', '', 'vSummary');
+      el(d, 'b', (active?.name || (slot === 'wand' ? '基础武器' : '空位')) + ' +' + lv);
+      el(
+        d,
+        'strong',
+        label + ' +' + step * lv + unit + (cost ? ' → +' + step * (lv + 1) + unit : ' · 已满级')
+      );
+      if (['crit', 'speed'].includes(key))
+        el(d, 'small', !world && stats[key] >= 15 ? '已达 15% 上限，当前配装无额外收益' : '装备合计上限 15%');
+      if (cost) {
+        const bill = cost[0].toLocaleString() + ' 金 + ' + cost[1] + ' 印章';
+        el(d, 'small', bill);
+        if (inside) el(d, 'small', '请返回室外强化');
+        else if (world && slot !== 'wand') el(d, 'small', '此部位在幻术大陆开放');
+        else if (!active && slot !== 'wand') el(d, 'small', '请先穿戴' + C.slots[slot]);
+        else if (world && !data.catalog.smith) el(d, 'small', '请前往培根魔术或魔术服饰店');
+        else if (!world && !nearby('forge')) navigate(d, 'forge');
+        else {
+          const short = data.gold < cost[0] || data.stamps < cost[1];
+          btn(
+            d,
+            short ? '金币或印章不足' : '强化至 +' + (lv + 1),
+            () =>
+              ask('消耗 ' + bill + '，将' + C.slots[slot] + '栏强化到 +' + (lv + 1) + '？', () =>
+                issue('enhance', { slot, level: lv })
+              ),
+            'sel'
+          ).disabled = short;
+        }
+        if (slot === 'wand') el(d, 'small', '正在预览下一级武器特效');
+      }
+      el(main, 'p', '强化保留在部位上，换装不重置。武器两地通用，其余部位需穿戴并在幻术大陆生效。');
+      if (!world) {
+        if (nearby('forge')) btn(row(), '锻造 / 重铸 / 分解', () => open('forge'));
+        else if (slot === 'wand' && !cost) navigate(row(), 'forge');
+      }
+    } else if (tab === 'looks' || tab === 'enhance') {
+      el(main, 'p', '正在读取装备资料…');
+    } else if (tab === 'bag') {
+      const bar = el(main, 'div', '', 'vSwitch');
+      for (const [id, name] of Object.entries({
+        items: '装备材料',
+        supply: '道具',
+        coins: '银币',
+        collection: '收藏',
+      }))
+        btn(
+          bar,
+          name,
+          () => {
+            section = id;
+            render();
+            main.scrollTop = 0;
+          },
+          section === id ? 'sel' : ''
+        );
+      if (section !== 'items') {
+        const host = el(main, 'div', '', 'vAssets');
+        if (world) islandBag(section, host);
+        else if (section === 'supply') {
+          el(host, 'p', '生命露 ×' + b.tonic + ' · 治疗药水 ×' + me.potions + '（优先使用生命露）');
+          btn(host, '使用药水', () => issue('potion')).disabled = !(b.tonic || me.potions);
+          btn(host, '回城卷轴 ×' + b.scroll, () => {
+            issue('recall');
+            close();
+          }).disabled = !b.scroll;
+          el(
+            host,
+            'p',
+            '胖虎的把柄 ×' + (me.inventory?.dvd || 0) + (me.skewer ? ' · 烤串 ×1' : '') + ' · 返回主岛使用'
           );
+        } else if (section === 'coins') {
+          el(host, 'p', '行走自由女神半美元 ×' + (me.silver?.walking || 0));
+          el(host, 'p', '摩根银元 ×' + (me.silver?.morgan || 0));
+          el(host, 'small', '回主岛找资深硬币玩家兑换。');
+        } else {
+          for (const [k, n] of Object.entries({
+            f1: '碎片一',
+            f2: '碎片二',
+            f3: '碎片三',
+            f4: '碎片四',
+            book: '专业纸牌技巧',
+            bear: '巨型泰迪熊',
+          }))
+            el(host, 'p', n + (me.collection?.[k] ? ' · 已获得' : ' · 未获得'));
+          el(host, 'small', '回主岛找红桃七兑换或查看详情。');
+        }
+      } else {
+        const head = row();
+        el(head, 'b', '装备 ' + b.gear.length + ' / 48');
+        if (pick)
+          btn(head, '取消选择', () => {
+            pick = '';
+            render();
+          });
+        const mats = el(main, 'div', '', 'vMaterials');
+        for (const [k, title] of Object.entries(materials)) {
+          const cell = btn(mats, '', () => drop(k, b[k]));
+          cell.disabled = !b[k];
+          cell.title = '丢弃' + title;
+          const icon = el(cell, 'img');
+          icon.src = itemArt(k, 2).url;
+          icon.alt = '';
+          el(cell, 'span', title);
+          el(cell, 'b', '×' + b[k]);
+        }
+        btn(head, '丢弃金币', () => drop('gold', data.gold));
+        detail();
+        showItems();
+        function drop(k, max) {
+          if (!max) return notice('没有可丢弃的物品');
+          ask(
+            '队友可直接捡，30 秒后公开，3 分钟后消失。',
+            (n) => issue('drop', k === 'gold' ? { gold: n } : { qty: { [k]: n } }),
+            { name: k === 'gold' ? '金币' : materials[k], max }
+          );
+        }
       }
     } else if (tab === 'skill') {
       el(
@@ -332,10 +731,10 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
         ['aurora', '暮光星环 · 光环', 40],
       ]) {
         const owned = data.cosmetics.includes(id);
-        btn(row(), name + (owned ? ' · 穿戴 / 卸下' : ' · ' + n + ' 枚印章'), () => {
-          const act = () => issue('style', { id });
-          if (owned) act();
-          else ask('兑换并穿戴 ' + name + '？', act);
+        btn(row(), name + (owned ? ' · 已拥有' : ' · ' + n + ' 枚印章') + ' · 预览', () => {
+          const k = id === 'archmage' ? 'title' : 'ring';
+          fitting[k] = id;
+          open('looks', k);
         });
       }
       for (const [id, price] of [
@@ -356,6 +755,7 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     } else if (tab === 'sell' || tab === 'forge') {
       const forge = tab === 'forge';
       if (forge) {
+        btn(row(), '强化装备 · 最高 +5', () => open('enhance'), 'sel');
         el(main, 'b', '锻造 · 结晶 ' + b.gem);
         for (const q of [2, 3, 4]) {
           const r = row();
@@ -475,14 +875,20 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
           guide(z);
           close();
         });
+      el(main, 'p', '边境猎场 · 建议 18–20 级 · 有高阶精英和领主');
+      for (const z of C.frontiers)
+        btn(row(), z.name + ' · Lv.20', () => {
+          guide(z);
+          close();
+        });
       for (const h of C.houses.filter((h) => h.role))
         btn(main, h.name, () => {
           guide({ name: h.name, x: h.nx, z: h.nz });
           close();
         });
     }
-    if (tab === 'bag') loot(main);
-    el(main, 'div', '', 'vnotice');
+    if (!inside && tab === 'bag' && section === 'items') loot(main);
+    el(main, 'div', status, 'vnotice').setAttribute('role', 'status');
     main.scrollTop = top;
   }
   function loot(host) {
@@ -494,9 +900,17 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
   }
   function receive(m) {
     if (m.type === 'veilPack') {
+      if (!m.catalog && data?.me.id === m.me.id && data.me.version === m.me.version) m.catalog = data.catalog;
       data = m;
       onPack(m);
       if (!t) render();
+    } else if (m.type === 'glory' && dlg.open && tab === 'looks') {
+      if (m.message) {
+        const n = dlg.querySelector('.vnotice');
+        if (n) n.textContent = m.message;
+        notice(m.message);
+      }
+      return false;
     } else if (m.type === 'veilNote') {
       const n = dlg.querySelector('.vnotice');
       if (n) n.textContent = m.text;
@@ -506,6 +920,7 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
       drops = m.drops;
       if (['trade', 'bag'].includes(tab)) render();
     } else if (m.type === 'veilDeal') {
+      dismiss();
       if (m.ended) {
         t = null;
         dlg.close();
@@ -523,7 +938,14 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     open,
     receive,
     issue,
+    close,
+    refreshBag() {
+      if (dlg.open && tab === 'bag' && section !== 'items') render();
+    },
     reset() {
+      dismiss();
+      data = undefined;
+      fitting = {};
       t = null;
       dlg.close();
     },

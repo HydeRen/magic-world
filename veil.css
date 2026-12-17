@@ -471,3 +471,219 @@ body dialog.vpanel .vnotice {
     white-space: normal;
   }
 }
+
+body dialog.vpanel > nav,
+.vSwitch,
+.vRanks,
+.vLookGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+body dialog.vpanel > nav button,
+body dialog.vpanel .vSwitch button,
+body dialog.vpanel .vRanks button,
+body dialog.vpanel .vLookGrid button {
+  min-width: 0;
+  padding: 6px 2px;
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+  font-size: 13px;
+}
+.vSwitch,
+.vRanks {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 6px 0;
+}
+.vSwitch.vScope,
+.vLookGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.vLookGrid small,
+.vSummary small,
+.vRanks span,
+.vAssets small {
+  display: block;
+  font-size: 11px;
+  opacity: 0.86;
+}
+.vRanks img {
+  width: 32px;
+  height: 32px;
+}
+.vStage {
+  display: grid;
+  grid-template-columns: 55% minmax(0, 1fr);
+  align-items: center;
+  background: radial-gradient(ellipse at 25% 40%, #634f7d77, transparent 68%), #0b13266b;
+  border: 1px solid #d3b37252;
+  border-radius: 13px;
+  margin: 8px 0;
+  overflow: hidden;
+}
+.vStage .vhero canvas {
+  width: 100%;
+  max-width: 294px;
+  aspect-ratio: 1;
+}
+.vStage .vhero {
+  min-width: 0;
+}
+.vSummary {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 8px 6px 8px 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.vSummary b,
+.vSummary strong {
+  color: #ffe0a1;
+}
+body dialog.vpanel .vSummary button {
+  font-size: 12px;
+  padding: 6px;
+}
+.vPlus {
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  color: #ffdf86;
+  background: #1b1425e0;
+  border: 1px solid #d7b67d66;
+  border-radius: 6px;
+  padding: 1px 5px;
+  font-size: 12px;
+}
+.vAssets {
+  padding: 6px 0;
+}
+.vAssets .gearRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 0;
+}
+.vAssets .gearLabel {
+  flex: 1;
+  min-width: 0;
+}
+.vAssets .coinThumb {
+  width: 36px;
+  height: 36px;
+}
+.vAssets .colGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin: 10px 0;
+}
+.vAssets .colDetail {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 380px) {
+  body dialog.vpanel .vSwitch button,
+  body dialog.vpanel .vLookGrid button {
+    font-size: 12px;
+  }
+}
+
+.vpanel .vTile small.vCompare {
+  position: static;
+  line-height: 1.1;
+  color: inherit;
+  white-space: nowrap;
+}
+.vpanel .vInventory .vTile:has(.vCompare) {
+  min-height: 106px;
+}
+.vStatSheet {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px 12px;
+  padding: 10px 0;
+  color: #c4cfe0;
+  font-size: 12px;
+}
+.vStatSheet span {
+  white-space: nowrap;
+}
+.vStatSheet b {
+  color: #ffe3ae;
+  margin-left: 4px;
+}
+body dialog.vpanel .vLookGrid button.sel small {
+  color: #4a361f;
+}
+
+body dialog.vQuestion[open] {
+  width: min(90vw, 390px);
+  padding: 18px;
+  color: #fff1d7;
+  overflow: auto;
+}
+body dialog.vQuestion::backdrop {
+  background: #080a19a8;
+}
+.vQuestion form {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+}
+.vQuestion p {
+  line-height: 1.65;
+  margin: 10px 0 14px;
+  overflow-wrap: anywhere;
+}
+.vQuestion label {
+  font-size: 14px;
+  display: block;
+}
+body dialog.vQuestion input {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid #d9b378;
+  border-radius: 8px;
+  color: white;
+  background: #101932;
+  font: 600 16px system-ui;
+  user-select: text;
+  touch-action: manipulation;
+}
+.vQuestion [role='alert'] {
+  color: #ffbba8;
+}
+.vQuestion .vrow {
+  margin-top: 15px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.vQuestion .vrow button {
+  min-height: 44px;
+}
+body.vland #aim {
+  z-index: 3;
+}
+body.vland #aim.far {
+  color: #a7defe;
+}
+body.vland #aim.lock {
+  color: #ffbf58;
+}
+body.vland:has(dialog[open]) #aim,
+body.vland #aim[hidden] {
+  display: none;
+}
+
+body.vland #tfStatus {
+  font-size: 11px;
+  line-height: 1.3;
+}
+body.vland #tfHpText {
+  font-size: 10px;
+}

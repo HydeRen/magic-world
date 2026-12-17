@@ -9,6 +9,12 @@
     ['亡魂洞穴', 55, 188],
     ['精灵遗迹', -216, -36],
   ].map(([name, x, z], id) => ({ id, name, x, z }));
+  const frontiers = [
+    { name: '霜晶岗哨', x: 226, z: -225 },
+    { name: '赤砂营地', x: 244, z: 192 },
+    { name: '暗潮礁岸', x: -239, z: 235 },
+    { name: '暮影哨塔', x: -185, z: -244 },
+  ];
   const structures = [
     ['魔法学院', -11, -13, 'spire', 'skill'],
     ['冒险者公会', 11, -13, 'hall', 'quest'],
@@ -94,7 +100,34 @@
   ];
   const monsters = ['Goblin', 'Gremlin', 'GiantToad', 'Orc', 'OrcArcher', 'StoneGolem', 'OrcCaptain'];
   const quality = ['普通', '精良', '稀有', '史诗', '传说'];
-  const core = { gate, zones, houses, walls, height, free, safe, slots, stats, paths, prices, monsters, quality };
+  // Slot levels stay with the character when an item is replaced or traded.
+  const upgrades = {
+    wand: ['atk', 2],
+    hat: ['def', 2],
+    robe: ['hp', 10],
+    left: ['atk', 1],
+    right: ['crit', 1],
+    feet: ['speed', 1],
+    neck: ['skill', 1],
+    charm: ['hp', 6],
+  };
+  const core = {
+    upgrades,
+    frontiers,
+    gate,
+    zones,
+    houses,
+    walls,
+    height,
+    free,
+    safe,
+    slots,
+    stats,
+    paths,
+    prices,
+    monsters,
+    quality,
+  };
   if (typeof module !== 'undefined') module.exports = core;
   else globalThis.Veil = core;
 })();
