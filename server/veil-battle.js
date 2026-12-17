@@ -1,4 +1,5 @@
 'use strict';
+const Companions = require('./companions');
 const Progress = require('./progression');
 const R = require('../combat'),
   C = require('../veil-core'),
@@ -75,6 +76,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
           type: 'veilFx',
           from: p.identityId || p.id,
           tag,
+          fx: tag === 'basic' ? R.effectFor(p.classId, p.wandId) : undefined,
           id: target.identityId || target.id,
           x: target.x,
           z: target.z,
@@ -85,7 +87,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
   function reward(m, killer) {
     const t = Date.now();
     const loot = Progress.killLoot(m.rank, m.zone);
-    if (!m.add) scatter(m, killer, loot);
+    const equipment = [];
     for (const [p, at] of m.credit) {
       if (!live(p) || !here(p) || players.get(p.identityId) !== p || t - at > 45000 || D(p, m) > 52) continue;
       const b = pack(p),
@@ -114,19 +116,13 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
       }
       if (rank >= 2 || r(100) < (rank ? 42 : 8)) {
         let q = rank === 3 ? 3 + r(2) : rank === 2 ? 2 + r(2) : rank ? 1 + r(2) : r(2);
-        if (b.gear.length < 48) {
-          const i = makeItem(slots[r(5)], q);
-          b.gear.push(i);
-          note(p, '获得 ' + C.quality[q] + ' · ' + i.name);
-        } else {
-          b.gem += q + 1;
-          note(p, '背包已满，本次掉落折成结晶');
-        }
+        equipment.push({ owner: p.identityId, item: makeItem(slots[r(slots.length)], q) });
       }
       store(p);
       view(p);
       send(p.ws, { type: 'veilExperience', xp, levelUp });
     }
+    if (!m.add) scatter(m, killer, loot, equipment);
     m.credit.clear();
   }
   function hurt(m, p, raw, t) {
@@ -140,7 +136,10 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
       if (branch(p, 'foretell') < 0 && m.hp > 0) hit(p, m, raw * -branch(p, 'foretell') * 0.3, '反弹', t);
       return;
     }
-    const dmg = Math.max(1, R.mitigate(raw * (m.ribbon > t ? 0.7 : 1), p.vstats.def) - (p.vshield || 0));
+    const dmg = Math.max(
+      1,
+      R.mitigate(raw * (m.ribbon > t ? 0.7 : 1), p.vstats.def) - (p.vShieldUntil > t ? p.vshield : 0)
+    );
     p.vshield = 0;
     p.hp = Math.max(0, p.hp - dmg);
     fx(m, '受击', p, dmg);
@@ -197,6 +196,8 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
     for (let i = fields.length - 1; i >= 0; i--) if (fields[i].p === p) fields.splice(i, 1);
     Object.assign(p, {
       spirit: 0,
+      spiritHold: null,
+      vFetch: null,
       focus: null,
       fore: 0,
       forced: 0,
@@ -219,10 +220,17 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
       p.vMoved = t;
       const fromX = p.x,
         fromZ = p.z;
-      const blocked = [0.25, 0.5, 0.75, 1].some((k) => !C.free(fromX + (x - fromX) * k, fromZ + (z - fromZ) * k));
+      const blocked = [0.25, 0.5, 0.75, 1].some(
+        (k) => !C.free(fromX + (x - fromX) * k, fromZ + (z - fromZ) * k)
+      );
       p.vCredit = Math.min(speed * 0.48, (p.vCredit ?? 0.5) + speed * dt);
       if (D(p, msg) > p.vCredit + 0.04 || blocked) return send(p.ws, { type: 'veilPos', x: p.x, z: p.z });
-      p.vCredit -= D(p, msg);
+      const traveled = D(p, msg);
+      p.vCredit -= traveled;
+      if (Companions.walk(p, traveled, t)) {
+        store(p);
+        send(p.ws, { type: 'petsState', state: p.pets, walked: true });
+      }
       Object.assign(p, { x, z, y: C.height(x, z), rot, moving: !!msg.moving });
       return;
     }
@@ -294,7 +302,8 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
         for (const u of around(p, 6))
           if (a > 0 || Math.cos(Math.atan2(u.x - p.x, u.z - p.z) - p.rot) >= 0) {
             strike(u, 1.9 + (a > 0 ? lv * 0.14 : 0));
-            if (a < 0) fields.push({ p, u, next: t + 900, left: 3, raw: damage * (0.14 + 0.1 * lv), tag: '流血' });
+            if (a < 0)
+              fields.push({ p, u, next: t + 900, left: 3, raw: damage * (0.14 + 0.1 * lv), tag: '流血' });
           }
         break;
       case 'pull':
@@ -375,13 +384,29 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
         }
         break;
       case 'summon':
-        p.spirit = ((p.spirit || 0) + 1) % 3;
-        note(p, ['收回灵体', '灵体助战', '灵体跟随'][p.spirit]);
+        {
+          const mode = msg.mode ?? (p.spirit ? 'follow' : 'attack');
+          const state = ['recall', 'attack', 'follow', 'stop'].indexOf(mode);
+          if (state < 0) return;
+          if (state === 3 && p.spirit !== 3) p.spiritHold = { x: p.x, z: p.z };
+          if (state !== 3) p.spiritHold = null;
+          p.spirit = state;
+          if (state === 1 && m) p.focus = m;
+          const name = a > 0 ? '火灵' : a < 0 ? '水灵' : '灵体';
+          note(p, name + ' · ' + ['收回', '攻击', '跟随', '停止'][state]);
+        }
         break;
     }
     p.gcdUntil = t + 300;
-    p.skillCdMs[id] = t + round(skill.cd * (1 - s.cd / 100) * (id === 'foretell' && a > 0 ? 1 - 0.05 * lv : 1));
-    fx(p, id, ['bonfire', 'snowfall', 'dove', 'hypnosis', 'ribbon'].includes(id) ? m : p, 0, lv === 3 ? 2 : 1);
+    p.skillCdMs[id] =
+      t + round(skill.cd * (1 - s.cd / 100) * (id === 'foretell' && a > 0 ? 1 - 0.05 * lv : 1));
+    fx(
+      p,
+      id,
+      ['bonfire', 'snowfall', 'dove', 'hypnosis', 'ribbon'].includes(id) ? m : p,
+      0,
+      lv === 3 ? 2 : 1
+    );
   }
 
   function companions(p, t) {
@@ -425,8 +450,11 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
     hit(p, target, p.vstats.atk * st.power * (proc && st.suit === 'S' ? 2 : 1), '牌灵', t);
     if (proc) {
       if (st.suit === 'H') heal(p, st.heal);
-      if (st.suit === 'C') p.vshield = st.shield;
-      if (st.suit === 'D')
+      if (st.suit === 'D') {
+        p.vshield = st.shield;
+        p.vShieldUntil = t + 5000;
+      }
+      if (st.suit === 'C')
         for (const m of list.filter((x) => x !== target).slice(0, st.chain))
           hit(p, m, p.vstats.atk * st.power * 0.6, '连锁', t);
     }
@@ -574,7 +602,13 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
         boss: mobs.some((m) => m.rank === 3 && m.hp > 0),
         allies: ps
           .filter((q) => D(p, q) <= 50)
-          .map((q) => [q.identityId, q.spirit, branch(q, 'summon'), q.pets?.active || '']),
+          .map((q) => [
+            q.identityId,
+            q.spirit,
+            branch(q, 'summon'),
+            live(q) ? q.pets?.active || '' : '',
+            q.spirit === 3 ? q.spiritHold : null,
+          ]),
         cd: [p.attackUntil, ...R.skills[p.classId].map((u) => p.skillCdMs?.[u.id] || 0)],
         fore: p.fore || 0,
         fields: fields.filter((f) => f.size && D(p, f) < 50).map((f) => [f.x, f.z, f.size, !!f.m]),

@@ -98,12 +98,20 @@ run(async () => {
     assert.equal(await b.locator('.vslots button').count(), 8);
     assert(await b.locator('dialog.vpanel[open]').evaluate((d) => d.scrollWidth <= d.clientWidth + 2));
     assert.deepEqual(files, []);
+    await a.evaluate(() => {
+      window.flashes = 0;
+      const el = document.getElementById('interactPrompt');
+      new MutationObserver(() => {
+        if (!el.hidden && el.textContent.includes('拾取')) window.flashes++;
+      }).observe(el, { childList: true, subtree: true, attributes: true });
+    });
     await a.keyboard.down('w');
     await a.waitForTimeout(2800);
     await a.keyboard.up('w');
     const text = await a.locator('#qHead').innerText();
     assert(!text.endsWith('0, 4'), text);
     await a.locator('#goldText').filter({ hasText: '9929' }).waitFor({ timeout: 5000 });
+    assert.equal(await a.evaluate(() => window.flashes), 0);
     assert.deepEqual(errors, []);
     await a.close();
     await b.close();

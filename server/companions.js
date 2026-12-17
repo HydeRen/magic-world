@@ -36,7 +36,7 @@ function note(p,t,at,counter){
 }
 function walk(p,d,at){
   const st=p.pets,e=st?.pets[st.active];
-  if(!e||e.bond>=100||p.hall||d<=0||d>3.5)return false;
+  if(!e||e.bond>=100||(p.hall&&p.room!=='veil')||d<=0||d>3.5)return false;
   const elapsed=Math.min(500,at-(p.petWalkAt||at));
   p.petWalkAt=at;
   e.walk=(e.walk||0)+Math.min(d,elapsed*.012);

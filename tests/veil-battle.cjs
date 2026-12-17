@@ -81,6 +81,22 @@ function test(job, path) {
         .slice(0, 24)
     );
   assert(b.done[0] && !p.gold && log.some((e) => e.type === 'ground' && e.gold > 0), 'loot on ground');
+  if (job === 'mentalist') {
+    // Finish existing fire ticks before checking that follow and stop do not attack.
+    step(18);
+    for (const [mode, state] of [
+      ['follow', 2],
+      ['stop', 3],
+      ['recall', 0],
+    ]) {
+      f.act(p, { op: 'skill', id: 'summon', mode });
+      assert.equal(p.spirit, state);
+      step(7);
+      const row = frame().allies[0];
+      assert.equal(row[1], state);
+      if (mode === 'stop') assert.deepEqual(row[4], { x: p.x, z: p.z });
+    }
+  }
   const kills = b.done[0];
   p.x = 0;
   p.z = 1;

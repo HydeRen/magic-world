@@ -274,3 +274,200 @@ body dialog.vpanel .vnotice {
 .vland .vpanel {
   touch-action: pan-y;
 }
+
+/* Equipment and bag keep the same artwork and quality edge at both sizes. */
+.vpanel .vInventory,
+.vpanel .vMaterials {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px;
+  background: #0e1321;
+  border: 1px solid #a4845455;
+  border-radius: 11px;
+}
+.vpanel .vMaterials {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.vpanel .vMaterials button {
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  padding: 4px;
+  color: #ffe5ac;
+}
+.vMaterials img {
+  width: 32px;
+}
+.vpanel .vslots {
+  grid-template-columns: 1fr 1.26fr 1fr;
+}
+.vpanel .vslots .vTile,
+.vpanel .vInventory .vTile {
+  --rarity: #58627b;
+  padding: 4px 1px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  background:
+    radial-gradient(ellipse at 50% 36%, color-mix(in srgb, var(--rarity) 23%, transparent), transparent 70%),
+    linear-gradient(#111426, #212942);
+  border: 1px solid var(--rarity);
+  box-shadow:
+    inset 0 0 0 2px #0b101da6,
+    inset 0 -4px 12px #05091e6b;
+  border-radius: 7px;
+  color: var(--rarity);
+  font-size: 11px;
+  line-height: 1.15;
+}
+.vpanel .vInventory .vTile {
+  aspect-ratio: 1/1.15;
+}
+.vpanel .vTile img {
+  pointer-events: none;
+  width: 65%;
+  height: 48px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 3px #09081d);
+}
+.vpanel .vInventory .vTile img {
+  height: 48%;
+  margin-top: 8px;
+}
+.vpanel .vName {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: normal;
+  font-size: 11px;
+  line-height: 1.1;
+  text-align: center;
+}
+.vpanel .vTile small {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  font-size: 10px;
+  color: var(--rarity);
+}
+.vpanel .vTile .vMark {
+  left: auto;
+  right: 4px;
+  color: #fce9b7;
+}
+.vpanel .vTile.vEmpty img {
+  filter: grayscale(1);
+  opacity: 0.3;
+}
+.vpanel .vTile.vEmpty .vName {
+  color: #b6bdd2;
+}
+.vpanel .vInventory .vBlank {
+  background: #171d2e;
+  border-color: #36394b;
+}
+.vpanel .vInventory .vTile.sel,
+.vpanel .vslots .vTile.sel {
+  outline: 2px solid #ffde86;
+  outline-offset: 0;
+  box-shadow: inset 0 0 16px #f1c76961;
+}
+.vpanel .vTile:focus-visible {
+  outline: 2px solid white;
+}
+.vland #spiritOrders {
+  width: min(340px, 92vw);
+}
+#spiritOrders section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#spiritOrders button[aria-pressed='true'] {
+  border-color: #ffdc86;
+  color: #ffdc86;
+}
+@media (max-width: 520px) {
+  .vpanel .vInventory {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+  }
+  .vpanel .vslots .vTile img {
+    height: 39px;
+  }
+  .vpanel .vMaterials button {
+    font-size: 10px;
+    padding: 2px;
+  }
+  .vpanel .vMaterials img {
+    width: 24px;
+  }
+}
+
+.vland #petDialog .petTactics label[hidden] {
+  display: none !important;
+}
+.vpanel .vName span {
+  white-space: nowrap;
+  display: inline-block;
+}
+.vland #actionBar button.vSpirit .spLabel,
+.vland #classBtns button.vSpirit .spLabel {
+  font-size: 10px;
+  max-width: 52px;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  body dialog.vpanel > header small {
+    letter-spacing: 0;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  body dialog.vpanel > nav {
+    gap: 4px;
+  }
+  body dialog.vpanel > nav button {
+    font-size: 12px;
+    min-width: 0;
+    padding: 6px 7px;
+  }
+  .vpanel .vInventory .vTile {
+    min-height: 86px;
+  }
+  .vpanel .vInventory .vTile img {
+    height: 34px;
+  }
+  .vpanel .vInventory .vName {
+    height: 25px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: center;
+  }
+  .vpanel .vInventory .vName span {
+    white-space: normal;
+    word-break: keep-all;
+  }
+  .vpanel .vInventory .vTile {
+    overflow: hidden;
+  }
+  .vpanel .vInventory .vName {
+    font-size: 10px;
+    line-height: 1.2;
+  }
+}
+@media (max-width: 360px) {
+  .vpanel .vInventory {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  body dialog.vpanel > header small {
+    white-space: normal;
+  }
+}

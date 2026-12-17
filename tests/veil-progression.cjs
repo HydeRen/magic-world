@@ -109,6 +109,41 @@ function battle() {
     assert.equal(p.xp, 1209 + payment.xp);
     assert.equal(p.hp, 173);
     assert.equal(p.vstats.atk, atk + 1);
+    // A real boss guarantees equipment. Full bags must not consume it or produce gems.
+    t += 1000;
+    p.x = 102;
+    p.z = 0;
+    v.tick();
+    t += 100;
+    v.tick();
+    const leader = events.findLast((e) => e.type === 'veilFrame').list.find((u) => u[7] === 2);
+    assert(leader);
+    p.vstats.atk = 90000;
+    p.wandId = 'wand-heart';
+    v.handle(p, { op: 'hit', target: leader[0] });
+    assert.equal(events.findLast((e) => e.type === 'veilFx' && e.tag === 'basic').fx, 'heart');
+    const gear = events
+      .findLast((e) => e.type === 'veilNear')
+      .drops.find((g) => g.wild === 'gear' && g.q >= 2);
+    assert(gear && gear.slot && !gear.locked);
+    assert.equal(p.vbag.gear.length, 0);
+    const old = fake.prepare('SELECT json FROM veil_ground WHERE id=?');
+    const expected = JSON.parse(old.get(gear.id).json).o.items[0];
+    p.x = gear.x;
+    p.z = gear.z;
+    p.vbag.gear = Array(48).fill({ id: 'test', slot: 'feet' });
+    const gems = p.vbag.gem;
+    const pickup = () => v.handle(p, { op: 'take', id: gear.id });
+    pickup();
+    assert.equal(p.vbag.gem, gems);
+    assert(old.get(gear.id));
+    p.vbag.gear = [];
+    pickup();
+    pickup();
+    assert.equal(old.get(gear.id), undefined);
+    assert.deepEqual(p.vbag.gear, [expected]);
+    console.log('PASS real boss drop, wand FX, full bag retention, single pickup');
+    const finalXP = p.xp;
     t += 5100;
     p.x = 0;
     p.z = 4;
@@ -116,7 +151,7 @@ function battle() {
     assert.equal(p.room, 'world');
     assert.equal(p.hp, 163);
     assert.equal(award(p, 500, false), 0);
-    assert.equal(p.xp, 1209 + payment.xp);
+    assert.equal(p.xp, finalXP);
   } finally {
     Date.now = real;
     fake.close();
