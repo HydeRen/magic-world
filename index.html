@@ -789,7 +789,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
     </div>
     <section class="petTactics" aria-label="出战设置">
       <div class="petModes"><button data-mode="active">主动</button><button data-mode="passive">被动</button><button data-mode="follow">跟随</button></div>
-      <label><input id="petPvp" type="checkbox"> 允许攻击玩家</label>
+      <label><input id="petPvp" type="checkbox"> 允许攻击玩家（遵循攻击模式）</label>
       <small id="petModeHelp"></small>
     </section>
     <div class="petLayout">
@@ -1140,7 +1140,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="specialBtns"></div>
 </div>
 
-<!--shared:actions--><link rel="stylesheet" href="/veil.css?v=33">
+<!--shared:actions--><link rel="stylesheet" href="/veil.css?v=34">
 <script src="/veil-core.js?v=33"></script>
 <script src="/combat.js?v=29-level"></script>
 <script src="/sounds.js?v=18"></script>
@@ -1151,11 +1151,11 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <script type="module">
 import * as THREE from 'three';
 import {gate as veilGate,label as veilLabel} from '/veil-map.js';
-import {createSquad} from '/team-ui.js';
+import {createSquad} from '/team-ui.js?v=34';
 import {createUI as veilUI} from '/veil-ui.js?v=33';
 import {circuit} from '/circuit.js?v=15';
 import {machine} from '/stack-machine.js?v=21';
-import {encoreUI} from '/encore.js?v=32';
+import {encoreUI} from '/encore.js?v=34';
 import {styleActor,dropStyle,enhanceBolt} from '/regalia.js?v=22';
 let inEncore=false;
 import {starParty,prepareStars} from '/star-party.js?v=17';
@@ -6800,7 +6800,7 @@ function combatView(type,id){
     const n=npcViews.get(id);
     return n?.hostile && n.hp>0 && n.wizard.root.visible?n:null;
   }
-  if(inEncore)return null;
+  if(roomId!=='world'||!islandTeam.canAttack(id))return null;
   const r=Multiplayer.remotes.get(id);
   if(!r || r.deadSync || r.shielded || !r.wizard.root.visible)return null;
   const v=r.wizard.root.position;
@@ -9940,6 +9940,7 @@ function switchMap(room){
   }
   const fromEncore=inEncore;
   inEncore=room.startsWith('encore-');encore.map(inEncore,scene,room.startsWith('encore-fate-'));
+  if(inEncore){resetGameInput();closeOtherPanels();islandTeam.close()}
   document.body.classList.toggle('inEncore',inEncore);
   const inside=room!=='world';
   social?.stop();
@@ -10783,7 +10784,7 @@ function refreshParcels(){
 const stack=machine({outside,reset:resetGameInput,toast:showToast,click:()=>sfx.play('click'),
   send:m=>Multiplayer.sendRaw(m),position:()=>player.root.position,
   allowed:()=>roomId==='world'&&!driving&&!track.active&&!starView&&!combat.dead&&sessionStatus==='alive'});
-const encore=encoreUI({catalog:()=>{sendPosition();veilMenu.open('looks','ring')},hero:player,send:m=>Multiplayer.sendEvent(m),reset:resetGameInput,toast:showToast,
+const encore=encoreUI({openSquad:()=>islandTeam.open(),catalog:()=>{sendPosition();veilMenu.open('looks','ring')},hero:player,send:m=>Multiplayer.sendEvent(m),reset:resetGameInput,toast:showToast,
 });
 for(const id of ['shopStyle','shopForge','forgeOpen']){
   document.getElementById(id).onclick=()=>{

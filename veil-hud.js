@@ -1,6 +1,6 @@
 import { communityPanels } from './community.js?v=31';
 import { magicIcon, classIcons } from './world-icons.js';
-import { createSquad } from './team-ui.js';
+import { createSquad } from './team-ui.js?v=34';
 const $ = (id) => document.getElementById(id),
   R = MagicCombat;
 const text = (id, value) => {

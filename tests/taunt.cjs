@@ -99,6 +99,7 @@ const count = (c, pred) => c.messages.filter(m => { try { return pred(m); } catc
   for (const x of [A, B, C, D, E]) x.messages.length = 0;
 
   // 第一次嘲讽
+  A.send({type:'squad',op:'mode',mode:'all'});
   A.send({ type: 'special', skillId: 'taunt' });
   const shout = await waitFor(A, m => m.type === 'specialSkill' && m.from === A.id, 'shout');
   assert.equal(shout.text, '没人管你叫老公');

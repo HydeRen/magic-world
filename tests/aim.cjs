@@ -50,6 +50,7 @@ function ok(msg){ console.log('OK',msg); }
   try{
     await a.connect('aim-a-'+RUN);
     await b.connect('aim-b-'+RUN);
+    a.send({type:'squad',op:'mode',mode:'all'});
     const bId=b.session.identityId;
     const maxHp=b.session.character.maxHp;
 

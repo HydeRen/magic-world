@@ -92,6 +92,7 @@ async function normalHit(attacker, target, atkRot = 0) {
   W.move(-30, 28); F1.move(-30, 33); F2.move(-25, 28); F3.move(-30, 23);
   P1.move(-30, 48); FT.move(-30, 35);
   S.move(-24, 8); T1.move(-24, 15); T2.move(-22, 15); T3.move(-24, 22); T4.move(-24, 30);
+  for(const p of [W,S,M,M2,M3])p.send({type:'squad',op:'mode',mode:'all'});
   M.move(-44, 8); M2.move(-42, 8); M3.move(-40, 8); V.move(-42, 15);
   await delay(500);
   for (const x of [W, F1, F2, F3, P1, FT, S, T1, T2, T3, T4, M, M2, M3, V]) x.clear();

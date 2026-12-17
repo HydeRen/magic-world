@@ -84,6 +84,7 @@ const cnt = (c, pred) => c.messages.filter(pred).length;
   for (const x of [A, B, C, D, N]) x.clear();
 
   // ---- 啊Force：全范围定身、无伤害、被害者自动发言 ----
+  A.send({type:'squad',op:'mode',mode:'all'});
   A.send({ type: 'special', skillId: 'aforce' });
   const cast = await A.waitFor(m => m.type === 'specialSkill' && m.id === 'aforce', 'aforce cast');
   assert.equal(cast.cd, 20000, 'aforce cd 20s');

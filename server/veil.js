@@ -720,6 +720,7 @@ function create({
   return {
     handle,
     here,
+    trading: (p) => deals.has(p),
     tick,
     attach(p) {
       if (here(p)) {
