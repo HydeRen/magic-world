@@ -2358,8 +2358,6 @@ function nearShop(){
     for(const sx of [-1,1]) fcAdd(new THREE.BoxGeometry(.12,.5,.4),OM.metal,4.4+sx*.7,.25,64.6,-.3);
     fcAdd(new THREE.SphereGeometry(.16,10,8),std(0xb5324c),2.2,.16,65.2);
     fcAdd(new THREE.SphereGeometry(.13,10,8),std(0x3a3f47),2.55,.13,65.45);
-    const fcSign=makeNameSprite('🏋️ 大星健身角');
-    fcSign.material.color.setHex(0x9fe8ff); fcSign.scale.set(3.2,.8,1); fcSign.position.set(2.6,3.1,67.8); fc.add(fcSign);
     addObstacle(1.2,66.2,.7); addObstacle(5.4,66.6,.85); addObstacle(-.2,69.2,.4); addObstacle(4.4,64.6,.8); addObstacle(2.2,65.2,.3);
   }
 }
