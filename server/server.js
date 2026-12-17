@@ -1195,6 +1195,7 @@ const fate=require('./fate').create({...arena,now,armor:playerArmor,power:skillP
 const car=cars[0]; // 兼容旧快照字段 car（主车 = 奥迪 TTS）
 const carById=new Map(cars.map(c=>[c.id,c]));
 const drivenCar=p=>p?cars.find(c=>c.driver===p.identityId)||null:null;
+const stack=require('./stack').create({db,send,now,drivenCar});
 const AMBULANCE_HOME={x:50,z:70.5,rot:Math.PI/2};
 const NPC_DRIVER_PREFIX='npc:';
 const vehicleSavedAt=new Map();
@@ -4428,6 +4429,7 @@ function handleMessage(session, msg) {
     if (type === 'hello') return handleHello(session, msg);
     if (!session.authenticated) { sendError(session.ws, '连接还没有完成登录。', 'auth'); return; }
     const actor=session.player;
+    if(type==='stack')return stack.handle(session,msg);
     if(actor&&type==='fate')return fate.handle(actor,msg);
     if(actor?.fate){
       if(type==='potion')return fate.potion(actor);
@@ -4783,6 +4785,13 @@ const STATIC_FILES = {
   '/fashion-ui.js': 'fashion-ui.js',
   '/thumbs.js': 'thumbs.js',
   '/panels.css': 'panels.css',
+  '/stack-machine.js':'stack-machine.js',
+  '/stack-ui.js':'stack-ui.js',
+  '/stack-deck.js':'stack-deck.js',
+  '/stack.css':'stack.css',
+  '/stack/cabinet.glb':'media/stack/cabinet.glb',
+  '/stack/back.png':'media/stack/back.png',
+  '/stack/cup.png':'media/stack/cup.png',
   '/fate.js':'fate.js',
   '/fate.css':'fate.css',
   '/encore.js':'encore.js',

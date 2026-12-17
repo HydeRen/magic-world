@@ -1,0 +1,97 @@
+/* Hardware face and fold-out play guide. All selectors stay inside the machine. */
+body dialog#magicStack {
+  --lcd:min(360px,45vw,calc(100dvh - 183px));
+  width:max-content; max-width:97vw; max-height:96dvh;
+  background:radial-gradient(ellipse at 18% 12%,#374152,#1a1c29 57%,#151521);
+  padding:14px; border:1px solid #a5784d; border-radius:24px;
+  box-shadow:0 22px 80px #000a,inset 0 0 0 5px #131620,inset 0 0 0 6px #85705a;
+  color:#fff1d5; font:14px/1.4 system-ui,sans-serif;
+  margin:auto; overflow:auto; user-select:none; touch-action:manipulation;
+}
+body dialog#magicStack[open]{display:flex;align-items:stretch;gap:14px}
+body dialog#magicStack::backdrop{background:#080913d9;backdrop-filter:none}
+#magicStack *{box-sizing:border-box}
+#magicStack .ms-unit{
+  width:calc(var(--lcd) + 38px);display:flex;flex-direction:column;align-items:center;
+  background:linear-gradient(125deg,#404650,#242631 45%,#191b25);
+  border-radius:15px;border:1px solid #73727b;box-shadow:inset 0 -5px #11121b,0 2px 9px #0007;
+  padding:10px 6px 14px;flex:none;
+}
+#magicStack .ms-brand{
+  text-align:center;letter-spacing:.14em;color:#ffedbf;font:bold clamp(12px,2.9dvh,19px)/1.6 Georgia,serif;
+  text-shadow:0 0 9px #ffa05588;white-space:nowrap;
+}
+#magicStack canvas{
+  display:block;position:static;width:var(--lcd);height:var(--lcd);border-radius:5px;
+  box-shadow:0 0 0 4px #0a0c12,0 0 0 6px #484751,0 3px 0 6px #777783;
+  margin:12px auto 16px;pointer-events:none;
+}
+#magicStack .ms-pad{
+  width:100%;display:grid;grid-template-columns:repeat(4,1fr);
+}
+body dialog#magicStack button{
+  background:#ffffff08;border:1px solid #ffffff26;color:inherit;cursor:pointer;
+  font:600 13px/1.3 system-ui,sans-serif;letter-spacing:normal;
+  padding:7px 5px;border-radius:8px;min-height:32px;min-width:0;
+  box-shadow:none;transition:background .15s;
+}
+body dialog#magicStack button:hover,body dialog#magicStack button.selected{background:#97404a;border-color:#e5b470}
+body dialog#magicStack button:focus-visible{outline:2px solid #ffe6ab;outline-offset:1px}
+body dialog#magicStack button[data-pad]{display:grid;place-items:center;gap:9px;background:none;border:0;padding:1px;touch-action:manipulation}
+#magicStack .ms-pad i{
+  display:grid;place-items:center;width:clamp(37px,8dvh,55px);aspect-ratio:1;border-radius:50%;
+  background:linear-gradient(155deg,#fffef4,#d5cbbe);color:#504541;
+  border:1px solid #fdf4e2;box-shadow:0 4px #91867f,0 2px 0 5px #101017,0 7px 5px #000b;
+  font:bold 20px Georgia,serif;
+}
+#magicStack .ms-pad button:first-child i{background:linear-gradient(130deg,#ff5340,#bc141f);border-color:#fe7868;color:white;box-shadow:0 4px #791320,0 2px 0 5px #101017,0 7px 5px #000b}
+#magicStack button[data-pad]:active i{transform:translateY(3px);filter:brightness(.91)}
+#magicStack button:disabled{opacity:.48;cursor:default}
+#magicStack .ms-guide{width:clamp(218px,32vw,280px);padding:8px 8px 6px 0;display:flex;flex-direction:column;justify-content:flex-start;gap:14px;min-width:0}
+#magicStack .ms-nav{display:grid;grid-template-columns:1fr 1.15fr .74fr;gap:5px}
+body dialog#magicStack button[data-board]{background:#ecce92;border-color:#ffe6b2;color:#3b2316}
+#magicStack .ms-copy{margin:auto 0 0}
+#magicStack .ms-copy small{color:#e4b97a;font:700 12px/1.3 Georgia,serif;letter-spacing:.1em}
+#magicStack h2{font:700 26px/1.2 var(--title,serif);margin:6px 0 8px;color:#ffefd3}
+#magicStack p{color:#d9d8de;font-size:14px;line-height:1.6;margin:0}
+#magicStack .ms-list{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;overflow:auto;min-height:0;scrollbar-width:thin}
+#magicStack .ms-list:empty{display:none}
+#magicStack .ms-note{font-size:12px;color:#dabb8b;margin-top:auto}
+@media(max-height:570px) and (orientation:landscape){
+  body dialog#magicStack{--lcd:min(42vw,calc(95dvh - 124px));padding:10px;gap:10px}
+  #magicStack .ms-unit{padding:4px 4px 9px}
+  #magicStack .ms-brand{line-height:1.2}
+  #magicStack canvas{margin:9px auto 12px}
+  #magicStack .ms-guide{width:min(42vw,350px);gap:6px;max-height:calc(95dvh - 25px);padding:1px 3px}
+  #magicStack .ms-list{grid-template-columns:repeat(3,1fr);gap:4px}
+  #magicStack .ms-copy small{display:none}
+  #magicStack h2{font-size:19px;margin:0 0 4px}
+  #magicStack p{font-size:13px;line-height:1.4}
+  #magicStack .ms-pad i{width:35px}
+  body dialog#magicStack button{font-size:12px;padding:5px 1px;min-height:30px}
+}
+@media(max-width:620px) and (orientation:portrait){
+  body dialog#magicStack[open]{--lcd:min(80vw,calc(95dvh - 330px),347px);flex-direction:column;gap:9px;width:min(96vw,414px);padding:12px}
+  #magicStack .ms-unit{width:100%;padding:7px 5px 12px}
+  #magicStack .ms-guide{width:100%;gap:8px;padding:0 3px;min-height:0}
+  #magicStack .ms-copy small{display:none}
+  #magicStack h2{display:inline;font-size:17px;margin-right:8px}
+  #magicStack p{display:inline;font-size:13px}
+  #magicStack .ms-list{grid-template-columns:repeat(4,1fr);gap:4px}
+  body dialog#magicStack button{font-size:12px;padding:6px 1px}
+  #magicStack .ms-note:empty{display:none}
+}
+@media (orientation:portrait) and (max-width:620px) and (max-height:780px){
+  body dialog#magicStack[open]{--lcd:min(78vw,max(174px,calc(94dvh - 370px)));padding:10px;gap:6px}
+  #magicStack .ms-guide{gap:5px}
+  #magicStack .ms-unit{padding:4px 4px 8px}
+  #magicStack .ms-brand{font-size:14px}
+  #magicStack canvas{margin:8px auto 13px}
+  #magicStack .ms-pad i{width:39px}
+  #magicStack .ms-guide .ms-note[data-hint]{display:none}
+  #magicStack .ms-list{touch-action:pan-y}
+}
+@media (orientation:landscape) and (max-height:405px){
+  #magicStack .ms-guide .ms-note[data-hint]{display:none}
+  #magicStack .ms-list{touch-action:pan-y}
+}
