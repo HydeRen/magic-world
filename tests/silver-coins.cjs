@@ -158,6 +158,7 @@ run(async () => {
   await attacker.move(24, 13);
   await delay(400);
   victim.clear(); attacker.clear();
+  attacker.send({type:'squad',op:'mode',mode:'all'});
   await attacker.shoot(victim.id);
   const death = await victim.waitFor(m => m.type === 'death' && m.victimId === victim.id, 'victim death');
   const dropped = (death.coins || []).reduce((s, c) => s + (c.value || 0), 0);

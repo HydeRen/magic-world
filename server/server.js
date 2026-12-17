@@ -1170,13 +1170,14 @@ function sceneSession(p){
   sendPickups(p.ws);
 }
 const arena={players,db,send,save:saveCharacter,sync:syncNpcs,hit:theaterHitPlayer,
-  eligible:p=>!drivenCar(p)&&!p.racing&&!p.muscleSuit&&!p.quizPending&&!p.star&&
+  roster:id=>squad.roster(id),
+  eligible:p=>!veil.trading(p)&&!drivenCar(p)&&!p.racing&&!p.muscleSuit&&!p.quizPending&&!p.star&&
     !(now()<p.stunUntil||now()<p.sleepUntil||now()<(p.lastCombatAt||0)+5000),
   enter(p,id,i,old){
     const {x,y,z,hp,rot,shieldUntil}=p;
     p.encoreHome=old?.encoreHome||{x,y,z,hp,rot,room:'world',hall:false,shieldUntil};
     shiftScene(p);
-    Object.assign(p,{room:id,hall:true,x:old?.x??(i%2?2:-2),z:old?.z??(i<2?4:6),rot:0,y:0,
+    Object.assign(p,{room:id,hall:true,x:old?.x??(i===4?0:i%2?2:-2),z:old?.z??(i===4?5:i<2?4:6),rot:0,y:0,
       hp:old?.hp??p.maxHp,shieldUntil:0});
     syncBearRoom(p);
     sceneSession(p);
@@ -1269,6 +1270,7 @@ function carCollision(veh,driver,at){
   const dmg=Math.max(8,Math.min(42,Math.round(6+(speed-5)*2.4)));
   const consider=(target,isNpc)=>{
     if(!target||target.racing||drivenCar(target)||target===driver||target.hp<=0||target.hall||at<(target.shieldUntil||0))return;
+    if(!isNpc&&!legalTarget(driver,target,at))return;
     const key=veh.id+':'+(target.identityId||target.id);
     if(at<(veh.lastHit.get(key)||0))return;
     const relx=target.x-veh.x, relz=target.z-veh.z;
@@ -1595,7 +1597,7 @@ function legalTarget(p,t,at) {
   if(!t || p.racing || t.racing || t===p || t.hp<=0 || t.state==='dead') return false;
   if((t.room||'world')!==(p.room||'world')) return false;
   if(t.identityId){
-    if(t.hall || p.hall) return false; // 室内不开放 PvP
+    if(t.hall || p.hall || !squad.canAttack(p,t)) return false;
     if(inSafeZone(t.x,t.z)) return false;
   }
   if(!t.hostile && !t.identityId) return false;
@@ -2983,7 +2985,7 @@ function bonfireTick(at){
     b.nextTick+=1000; b.ticks--;
     const blocked=combatRoom(owner)?(()=>false):sightBlocked;
     Battle.area(owner,'bonfire',[...players.values(),...roomNpcs(owner)],
-      t=>legalTarget(owner,t,at) && Rules.range(t,b)<=b.radius && !blocked(b.x,b.z,t.x,t.z),
+      t=>legalTarget(owner,t,at) && (!t.identityId || squad.canAttack(owner,t,b.mode)) && Rules.range(t,b)<=b.radius && !blocked(b.x,b.z,t.x,t.z),
       t=>applyStrike(owner,t,t.hostile?t:null,{weaponId:'bonfire',dmg:b.dps},at));
   }
 }
@@ -3330,7 +3332,7 @@ function handleSpecial(session, msg) {
     text: sk.shout, x: p.x, z: p.z, radius: sk.range, cd: sk.cd, stunMs: sk.stunMs,
   }, null, room);
   for (const t of [...players.values()]) {
-    if (t === p || t.racing || t.hall || (t.room || 'world') !== room) continue;
+    if (!squad.canAttack(p,t) || t.racing || t.hall || (t.room || 'world') !== room) continue;
     if (t.state === 'dead' || t.hp <= 0) continue;
     if (inSafeZone(t.x, t.z)) continue;
     if (sk.id === 'taunt' && t.gender !== 'male') continue;
@@ -3460,7 +3462,7 @@ function classSkill(p,msg) {
       if(!Number.isFinite(x+z)||(p.room!=='theater'&&Math.hypot(x,z)>WORLD_R) || (!combatRoom(p)&&sightBlocked(p.x,p.z,x,z))) return fail('落点不可用');
       const radius=2.8,dur=4000;
       event.zoneId=p.identityId+':'+at;
-      bonfires.push({id:event.zoneId,ownerId:p.identityId,epoch:p.combatEpoch,x,z,radius,until:at+dur,nextTick:at,dps:damage,ticks:4,room:p.room||'world'});
+      bonfires.push({mode:squad.mode(p),id:event.zoneId,ownerId:p.identityId,epoch:p.combatEpoch,x,z,radius,until:at+dur,nextTick:at,dps:damage,ticks:4,room:p.room||'world'});
       Object.assign(event,{x,z,radius,dur});
       bonfireTick(at);
       break;
@@ -3739,6 +3741,7 @@ function dropNpcLoot(n,at,owner) {
   for (const it of items) broadcastPickupAdded(it);
 }
 function applyStrike(attacker,target,npc,rec,at) {
+  if(attacker.identityId && target.identityId && !squad.canAttack(attacker,target))return;
   // 安全区：区内玩家不受任何伤害（玩家/保安/反派的攻击都不生效）
   if (attacker.racing || target.racing || target.hp<=0 || target.hall || (target.identityId && (inSafeZone(target.x,target.z) || at<target.shieldUntil))) return;
   // 主动打人取消自身新人保护：玩家对玩家造成伤害时清掉自己的护盾

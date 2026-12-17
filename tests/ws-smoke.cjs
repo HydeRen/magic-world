@@ -71,6 +71,7 @@ run(async()=>{
     b.send({type:'move',x:60,y:0,z:13,rot:Math.PI,moving:false});
     a.send({type:'move',x:60,y:0,z:10,rot:0,moving:false});
     await sleep(140);
+    a.send({type:'squad',op:'mode',mode:'all'});
     for(let i=0;i<12&&!b.death;i++){
       a.send({type:'cast',targetId:bId,angle:0});
       if(i===0)await b.waitFor(m=>m.type==='cast'&&m.from===a.session.identityId,3000,'cast relay');

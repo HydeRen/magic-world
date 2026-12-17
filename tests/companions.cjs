@@ -103,6 +103,9 @@ run(async()=>{
   assert(!a.events.some(v=>v.type==='petLaunch'&&v.targetId===b.id));
   console.log('PASS: old save, care limits, replay, pickup race, public death coins excluded, PvP opt-in');
   await action('mode',{mode:'active',vsPlayers:true});
+  await wait(1300);
+  assert(!a.events.some(v=>v.type==='petLaunch'&&v.targetId===b.id),'peace protects players even if pet PvP is enabled');
+  a.send({type:'squad',op:'mode',mode:'all'});
   await a.take('petLaunch',v=>v.targetId===b.id);
   const death=await b.take('death',v=>v.victimId===b.id);
   const balance=await b.take('deathBalance',v=>v.deathId===death.deathId);

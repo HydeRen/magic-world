@@ -687,3 +687,113 @@ body.vland #tfStatus {
 body.vland #tfHpText {
   font-size: 10px;
 }
+
+/* 组队提醒和攻击模式共用两张地图的 HUD。 */
+#zoomControls #attackMode[data-mode='peace'] {
+  color: #99f4cb;
+  border-color: #64be9b;
+}
+#zoomControls #attackMode[data-mode='team'] {
+  color: #aad7ff;
+  border-color: #81b9ff;
+}
+#zoomControls #attackMode[data-mode='all'] {
+  color: #ffdbcf;
+  background: #862e40;
+  border-color: #ff9075;
+}
+body dialog.attackPicker[open] {
+  width: min(94vw, 400px);
+  gap: 7px;
+  overflow-y: auto;
+}
+body dialog.attackPicker > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  flex-shrink: 0;
+}
+.attackPicker > button b {
+  font-size: 16px;
+}
+.attackPicker > button span {
+  font-size: 13px;
+}
+body dialog.squadPanel[open] {
+  overflow-y: auto;
+}
+.squadPanel > section {
+  flex-shrink: 0;
+}
+.squadInvite:not([hidden]) {
+  position: fixed;
+  top: calc(var(--top, 10px) + 96px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  box-sizing: border-box;
+  width: min(94vw, 370px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 15px;
+  border: 1px solid #efc87a;
+  border-radius: 16px;
+  color: #fff2ce;
+  background: linear-gradient(130deg, #253d5a, #152037);
+  box-shadow:
+    0 6px 24px #050d2080,
+    inset 0 0 0 4px #deb87914;
+  font: 700 18px/1.35 system-ui;
+  text-align: center;
+  pointer-events: auto;
+}
+.squadPanel .squadInvite:not([hidden]) {
+  position: relative;
+  inset: auto;
+  transform: none;
+  width: 100%;
+  margin: 6px 0;
+}
+.squadInvite strong {
+  grid-column: 1/-1;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+  padding-right: 42px;
+  text-align: left;
+}
+.squadInvite span {
+  position: absolute;
+  top: 19px;
+  right: 14px;
+  color: #ffdb92;
+  font-size: 14px;
+}
+body .squadInvite button {
+  background: #111f34;
+  color: #f9edd5;
+  border: 1px solid #7a818b;
+  border-radius: 10px;
+  font: 700 16px system-ui;
+  min-height: 44px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+body .squadInvite button:last-child {
+  background: linear-gradient(#ffdf97, #e6ae54);
+  border-color: #ffe095;
+  color: #332412;
+}
+@media (max-height: 540px) {
+  body #zoomControls #attackMode {
+    position: absolute;
+    left: calc(200% + 16px);
+    top: 0;
+  }
+  .squadInvite:not([hidden]) {
+    top: var(--top, 8px);
+    width: min(54vw, 350px);
+  }
+}

@@ -1,4 +1,4 @@
-import { createHUD } from './veil-hud.js?v=33';
+import { createHUD } from './veil-hud.js?v=34';
 import { makeBolts } from './bolts.js?v=31';
 import { allies } from './veil-allies.js?v=31';
 import { itemArt } from './item-icons.js?v=31';

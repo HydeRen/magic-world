@@ -6,8 +6,22 @@ function create({ players, send, now = Date.now }) {
     invites = new Map(),
     offline = new Map();
   const active = (p) =>
-    p && players.get(p.identityId) === p && ['world', 'veil'].includes(p.room) && p.state === 'alive' && p.hp > 0;
+    p &&
+    players.get(p.identityId) === p &&
+    ['world', 'veil'].includes(p.room) &&
+    p.state === 'alive' &&
+    p.hp > 0;
   const same = (a, b) => a === b || (!!groups.get(a) && groups.get(a) === groups.get(b));
+  const modes = ['peace', 'team', 'all'];
+  const mode = (p) => (modes.includes(p.attackMode) ? p.attackMode : 'peace');
+  function canAttack(p, t, policy = mode(p)) {
+    if (p.room !== 'world' || t.room !== 'world' || p.identityId === t.identityId) return false;
+    return policy === 'all' || (policy === 'team' && !same(p.identityId, t.identityId));
+  }
+  function roster(id) {
+    const g = groups.get(id);
+    return g && { leader: g.leader, members: [...g.members] };
+  }
   const allowed = (p, owner, until) => !owner || now() >= until || same(p.identityId, owner);
   const info = (p) => ({ id: p.identityId, name: p.name, level: p.level, room: p.room });
   function sync(id, list = false) {
@@ -17,6 +31,8 @@ function create({ players, send, now = Date.now }) {
     const m = {
       type: 'squadState',
       me: id,
+      room: p.room,
+      mode: mode(p),
       leader: group?.leader,
       members: group
         ? [...group.members].map(([key, name]) =>
@@ -50,7 +66,10 @@ function create({ players, send, now = Date.now }) {
     for (const [id, inv] of invites)
       if (
         inv.until <= now() ||
-        !players.has(inv.from) ||
+        !active(players.get(inv.from)) ||
+        !active(players.get(id)) ||
+        players.get(inv.from).room !== players.get(id).room ||
+        inv.group.members.size >= 5 ||
         groups.get(inv.from) !== inv.group ||
         inv.group.leader !== inv.from
       ) {
@@ -71,10 +90,16 @@ function create({ players, send, now = Date.now }) {
     const id = p.identityId;
     const note = (text) => send(p.ws, { type: 'squadNote', text });
     let g = groups.get(id);
+    if (m.op === 'mode') {
+      if (!modes.includes(m.mode)) return note('未知攻击模式');
+      p.attackMode = m.mode;
+      return sync(id);
+    }
     if (m.op === 'list') return sync(id, true);
     if (m.op === 'leave') return leave(id);
     if (m.op === 'kick' && g?.leader === id && g.members.has(m.to)) return leave(m.to);
     if (m.op === 'decline') {
+      if (m.key && m.key !== invites.get(id)?.key) return sync(id);
       invites.delete(id);
       return sync(id);
     }
@@ -119,6 +144,6 @@ function create({ players, send, now = Date.now }) {
       notify(target);
     }
   }
-  return { handle, sync, tick, allowed, same };
+  return { handle, sync, tick, allowed, same, roster, canAttack, mode };
 }
 module.exports = { create, PROTECT };

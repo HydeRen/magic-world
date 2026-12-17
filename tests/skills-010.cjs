@@ -13,6 +13,7 @@ run(async()=>{
   sql.close();
   await start();
   const [a,b,m]=await Promise.all(ids.map(args=>join(...args)));
+  for(const p of [a,b,m])p.send({type:'squad',op:'mode',mode:'all'});
   assert.equal(a.id,old.id);
   assert.equal(a.character.classId,'card');
   assert.equal(a.character.gold,12345);

@@ -15,6 +15,7 @@ async function main(){
   data.close();
   await start();
   const [a,b,m,e]=await Promise.all(ids.map(args=>join(...args)));
+  for(const p of [a,b,m,e])p.send({type:'squad',op:'mode',mode:'all'});
   a.move(83,40);b.move(83,72);await wait(80);
   a.cast(b.id);await a.take('action',v=>v.action==='basic'&&!v.until);
   b.move(83,42);await wait(80);

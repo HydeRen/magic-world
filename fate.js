@@ -16,7 +16,7 @@ export function fateUI({hero,send,reset,toast,old,wardrobe}){
   }
   function menu(){
     frame('menu','英灵祭坛　/　选择节目','魔术秘境',
-      '<div class="tickets">'+btn('old','<em>♠</em><b>魔术师的加演</b><span>1 至 4 人 · 五幕挑战</span><strong>组队或单人　→</strong>','ticket')+
+      '<div class="tickets">'+btn('old','<em>♠</em><b>魔术师的加演</b><span>1 至 5 人 · 五幕挑战</span><strong>组队或单人　→</strong>','ticket')+
       btn('intro','<em>✦</em><b>命运魔境</b><span>单人 · 随机二十层</span><strong>抽牌闯关　→</strong>','ticket solo')+'</div><footer>'+btn('wardrobe','印章兑换')+btn('board','魔境榜')+'</footer>');
   }
   function intro(){

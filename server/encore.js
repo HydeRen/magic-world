@@ -14,7 +14,7 @@ function groups(w,n){
   return [[pack(0,n+2)],[pack(1,n+2)],[pack(2,n),pack(0,2)],
     [pack(3),pack(1,n)],[pack(4),pack(2,Math.max(1,n-1))]][w];
 }
-function create({db,players,send,save,eligible,enter,leave,sync,hit,refresh}){
+function create({db,players,send,save,eligible,roster,enter,leave,sync,hit,refresh}){
   const rooms=new Map(),byPlayer=new Map();
   db.exec(`CREATE TABLE IF NOT EXISTS encore_results(
     run TEXT, player TEXT, reward INTEGER, ms INTEGER, won INTEGER, PRIMARY KEY(run,player))`);
@@ -29,24 +29,22 @@ function create({db,players,send,save,eligible,enter,leave,sync,hit,refresh}){
     save({...p,glory:g});return g;
   });
   const notify=(p,text)=>send(p.ws,{type:'encoreNotice',text});
-  const can=p=>p&&p.state==='alive'&&p.hp>0&&!p.hall&&altar(p)&&eligible(p);
+  const can=p=>p&&p.room==='world'&&!byPlayer.has(p.identityId)&&p.state==='alive'&&p.hp>0&&!p.hall&&altar(p)&&eligible(p);
   function list(p){
-    const available=[...rooms.values()].filter(r=>r.phase==='lobby'&&r.team.size<4)
-      .map(r=>({id:r.id,name:[...r.team.values()][0].p.name,count:r.team.size}));
-    send(p.ws,{type:'encoreList',available,board:ranking.all(),stamps:p.glory?.stamps||0});
+    send(p.ws,{type:'encoreList',board:ranking.all(),stamps:p.glory?.stamps||0});
   }
   function status(r){
     const team=[...r.team.values()].map(({p,away,ready})=>({name:p.name,away:!!away,ready:!!ready,hp:p.hp,max:p.maxHp}));
-    for(const [id,m] of r.team)if(!m.away)send(m.p.ws,{type:'encoreState',id:r.id,phase:r.phase,wave:r.w+1,
-      team,host:id===r.team.keys().next().value,ready:!!m.ready,carried:r.carried,seconds:Math.max(0,Math.ceil((r.until-Date.now())/1000))});
+    for(const m of r.team.values())if(!m.away)send(m.p.ws,{type:'encoreState',id:r.id,phase:r.phase,wave:r.w+1,
+      team,ready:!!m.ready,carried:r.carried,seconds:Math.max(0,Math.ceil((r.until-Date.now())/1000))});
   }
   function finish(r,m,reward,reason,win=false){
     const p=m.p,id=p.identityId;
     if(!r.team.has(id))return;
-    if(r.phase!=='lobby')p.glory=pay(r,p,reward,win);
+    p.glory=pay(r,p,reward,win);
     r.team.delete(id);byPlayer.delete(id);
     if(!r.team.size)rooms.delete(r.id);
-    if(r.phase!=='lobby')leave(p,!m.away);
+    leave(p,!m.away);
     if(!m.away)send(p.ws,{type:'encoreEnd',reason,reward,win});
   }
   function end(r,text,win=false){
@@ -81,15 +79,29 @@ function create({db,players,send,save,eligible,enter,leave,sync,hit,refresh}){
     });
     r.runner.start();status(r);
   }
-  function begin(r){
-    if(![...r.team.values()].every(m=>can(m.p)))return end(r,'队员已离开祭坛，请重新组队');
-    r.start=Date.now();
+  // Validate the complete server-side roster before moving anyone.
+  function begin(p,team,WaveRunner){
+    if(players.get(p.identityId)!==p||byPlayer.has(p.identityId))return;
+    const group=team&&roster(p.identityId);
+    if(team){
+      if(!group||group.members.length<2)return notify(p,'请先在「管理队伍」邀请队友，至少 2 人');
+      if(group.leader!==p.identityId)return notify(p,'请让队长点击「组队进入」');
+    }
+    const members=new Map(),missing=[];
+    for(const [id,name] of team?group.members:[[p.identityId,p.name]]){
+      const q=players.get(id);
+      if(!can(q)){
+        const reason=!q?'离线':q.room!=='world'?'不在主岛':!altar(q)?'未到祭坛':'请复活、脱战 5 秒并结束其他活动';
+        missing.push(name+'（'+reason+'）');
+      }else members.set(id,{p:q});
+    }
+    if(missing.length)return notify(p,'暂时无法进入：'+missing.join('、'));
+    const r={id:'encore-'+randomUUID(),team:members,units:[],w:-1,start:Date.now(),carried:0,WaveRunner};
+    rooms.set(r.id,r);
+    for(const id of members.keys())byPlayer.set(id,r);
     let i=0;
-    for(const m of r.team.values())enter(m.p,r.id,i++);
+    for(const m of members.values())enter(m.p,r.id,i++);
     round(r);
-  }
-  function add(r,p){
-    r.team.set(p.identityId,{p});byPlayer.set(p.identityId,r);status(r);
   }
   function handle(p,msg){
     const id=p.identityId,r=byPlayer.get(id),m=r?.team.get(id);
@@ -101,36 +113,21 @@ function create({db,players,send,save,eligible,enter,leave,sync,hit,refresh}){
         const take=r.phase==='choice';
         finish(r,m,take?r.carried:0,take?'已带走奖励':'已离开加演');status(r);return;
       }
-      if(r.phase==='lobby'&&msg.action==='start'&&id===r.team.keys().next().value)return begin(r);
       if(r.phase==='choice'&&msg.wave===r.w+1&&msg.action==='continue'){m.ready=true;status(r)}
       return;
     }
     if(!can(p))return notify(p,'请在英灵祭坛中央水晶旁开始，战斗结束后稍等几秒');
     if(msg.action==='list')return list(p);
-    if(msg.action==='join'){
-      const target=rooms.get(msg.id);
-      if(!target||target.phase!=='lobby'||target.team.size>=4){list(p);return notify(p,'该队已出发或满员')}
-      return add(target,p);
-    }
-    if(msg.action!=='solo'&&msg.action!=='create')return;
-    core.then(({WaveRunner})=>{
-      if(players.get(id)!==p||byPlayer.has(id)||!can(p))return;
-      const room={id:'encore-'+randomUUID(),team:new Map(),units:[],w:-1,phase:'lobby',until:Date.now()+120000,
-        carried:0,WaveRunner};
-      rooms.set(room.id,room);add(room,p);if(msg.action==='solo')begin(room);
-    }).catch(err=>{console.error(err);notify(p,'暂时无法开场')});
+    if(msg.action!=='solo'&&msg.action!=='team')return notify(p,'请刷新游戏后使用统一组队');
+    core.then(({WaveRunner})=>begin(p,msg.action==='team',WaveRunner))
+      .catch(err=>{console.error(err);notify(p,'暂时无法开场')});
   }
   function tick(at){
     for(const r of rooms.values()){
       for(const m of [...r.team.values()]){
-        if(r.phase==='lobby'&&!can(m.p))finish(r,m,0,'已离开祭坛');
-        else if(m.away&&at>=m.away)finish(r,m,r.phase==='choice'?r.carried:0,'离线');
+        if(m.away&&at>=m.away)finish(r,m,r.phase==='choice'?r.carried:0,'离线');
       }
       if(!r.team.size)continue;
-      if(r.phase==='lobby'){
-        if(at>=r.until)end(r,'组队已超时');
-        continue;
-      }
       if(r.phase==='choice'){
         if(at>=r.until)for(const m of [...r.team.values()])if(!m.ready||m.away)finish(r,m,r.carried,'自动收工');
         if(r.team.size&&[...r.team.values()].every(m=>m.ready&&!m.away))round(r);
@@ -176,8 +173,7 @@ function create({db,players,send,save,eligible,enter,leave,sync,hit,refresh}){
     detach(p){
       const r=byPlayer.get(p.identityId),m=r?.team.get(p.identityId);
       if(!m)return;
-      if(r.phase==='lobby'){finish(r,m,0,'队伍已离开');status(r)}
-      else{m.away=Date.now()+20000;status(r)}
+      m.away=Date.now()+20000;status(r);
     },
     resume(p){
       const r=byPlayer.get(p.identityId),m=r?.team.get(p.identityId);

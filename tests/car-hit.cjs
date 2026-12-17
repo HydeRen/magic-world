@@ -52,6 +52,7 @@ run(async () => {
     victim.send({ type: 'move', x: 47, y: 0, z: -52, rot: 0, moving: false });
     driver.send({ type: 'move', x: 47, y: 0, z: -63, rot: 0, moving: false });
     await delay(300);
+    driver.send({type:'squad',op:'mode',mode:'all'});
     driver.send({ type: 'ride', carId: 'bmw320' });
     await driver.waitFor(m => m.type === 'car' && m.cars?.find(c => c.id === 'bmw320')?.driver === driver.id, 'bmw driven');
 
