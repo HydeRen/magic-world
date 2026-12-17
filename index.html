@@ -3147,14 +3147,17 @@ function mceLogoTexture(){
       const u=uv.getX(i),v=uv.getY(i);
       uv.setXY(i,(col+u)/4, (3-row)/4 + v/4);
     }
-    const M=new THREE.Matrix4().makeRotationY(ry).setPosition(x,3.3,z);
-    pushGeo(faceBuf,pg,M,null); pg.dispose();
-    // 背面略缩回的衬板 + 立柱
+    // 正反两面都贴海报，避免从背面只看到一块黑板
+    const nx=Math.sin(ry), nz=Math.cos(ry), off=.085;
+    const M=new THREE.Matrix4().makeRotationY(ry).setPosition(x+nx*off,3.3,z+nz*off);
+    pushGeo(faceBuf,pg,M,null);
+    const Mb=new THREE.Matrix4().makeRotationY(ry+Math.PI).setPosition(x-nx*off,3.3,z-nz*off);
+    pushGeo(faceBuf,pg,Mb,null); pg.dispose();
+    // 中间薄衬板 + 立柱
     const poleG=new THREE.CylinderGeometry(.09,.12,3.4,8); const Mp=new THREE.Matrix4().makeTranslation(x,1.7,z);
     pushGeo(frameBuf,poleG,Mp,darkPole); poleG.dispose();
-    // 衬板略向后缩，避免实心框盒遮住正面海报（否则广告牌只剩一块黑板）
     const frG=new THREE.BoxGeometry(3.7,1.9,.14);
-    const Mf=new THREE.Matrix4().makeRotationY(ry).setPosition(x-Math.sin(ry)*.08,3.3,z-Math.cos(ry)*.08);
+    const Mf=new THREE.Matrix4().makeRotationY(ry).setPosition(x,3.3,z);
     pushGeo(frameBuf,frG,Mf,darkFrame); frG.dispose();
     const topG=new THREE.BoxGeometry(3.8,.14,.2); const Mt=new THREE.Matrix4().makeRotationY(ry).setPosition(x,4.32,z);
     pushGeo(frameBuf,topG,Mt,gold); topG.dispose();
