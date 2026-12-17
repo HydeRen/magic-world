@@ -618,6 +618,8 @@
   body.inHall.theater #aim{display:block}
   body.inHall.theater #actionBar{display:flex}
   body.inHall.theater #snack{display:block}
+  /* 剧场内动作条与返回广场按钮错开，避免底部重叠 */
+  body.inHall.theater #door.exit{bottom:calc(var(--low) + 72px);z-index:9}
   #drunkOverlay{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .4s;
     background:radial-gradient(ellipse at center,transparent 52%,rgba(59,26,64,.38) 100%);}
   #drinkDialog{width:min(94vw,400px);color:#ffefd2;background:linear-gradient(165deg,#241a12,#120c08);border:1px solid #d9ab4f;border-radius:18px;padding:0;overflow:hidden}
