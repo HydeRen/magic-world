@@ -605,6 +605,16 @@
     #classBtns button:nth-child(3){bottom:54px;right:114px}
     #classBtns button:nth-child(4){bottom:0;right:141px}
     #btnJump{bottom:162px;right:12px}
+    #touchPotion{bottom:224px;right:12px;width:54px;height:54px;border:1.5px solid #ffcf90;
+      background:radial-gradient(circle at 38% 22%,#cb6170,#902d4c 65%,#57223e);color:#fff5e2;
+      grid-template-rows:22px 14px;align-content:center;font:700 11px/1 system-ui;font-variant-numeric:tabular-nums}
+    #touchPotion .magicIcon{width:21px;height:21px;stroke-width:1.9}
+    #touchPotion b{position:absolute;right:-6px;top:-4px;background:#381a31;border:1px solid #f0c08c;
+      min-width:19px;padding:0 4px;line-height:17px;border-radius:12px;color:#ffedcb}
+    #touchPotion:disabled{filter:saturate(.52) brightness(.9)}
+    #touchPotion.empty{opacity:.72}
+    #touchPotion>*{pointer-events:none}
+    body.inHall:not(.theater) #touchPotion{display:none}
     #specialBtns{right:202px;bottom:0}
     #classBtns .spLabel{white-space:normal;font-size:11px;max-width:46px;line-height:1.2}
   }
@@ -1145,6 +1155,7 @@ body.inHall.inManchester #door,body.inHall.inManchester #npcTalkBtn{display:none
 
 <div id="joy"><div id="joyKnob"></div></div>
 <div class="touchBtns">
+  <button id="touchPotion" type="button" aria-label="喝药水" disabled><span>药水</span><b>0</b></button>
   <button id="btnJump">跳</button>
   <button id="btnCast">普攻</button>
 
@@ -1152,7 +1163,7 @@ body.inHall.inManchester #door,body.inHall.inManchester #npcTalkBtn{display:none
   <div id="specialBtns"></div>
 </div>
 
-<!--shared:actions--><link rel="stylesheet" href="/veil.css?v=35">
+<!--shared:actions--><link rel="stylesheet" href="/veil.css?v=36">
 <script src="/veil-core.js?v=33"></script>
 <script src="/combat.js?v=29-level"></script>
 <script src="/sounds.js?v=18"></script>
@@ -6724,7 +6735,8 @@ document.getElementById('whoClassText').textContent = '—';
 // 建角色面板只在服务器确认没有存档角色/旧角色已死亡等待结束时打开，避免重复建角色。
 
 /* ---------- 战斗 HUD / 商店 / 拾取物 / 死亡 ---------- */
-import {magicIcon,classIcons} from '/world-icons.js';
+import {magicIcon,classIcons,bindTouchPotion} from '/world-icons.js?v=36';
+const updateTouchPotion=bindTouchPotion(usePotion);
 renderClassCards();
 function updateCombatHUD(){
   const pct = Math.max(0, Math.min(100, combat.hp / combat.maxHp * 100));
@@ -6761,6 +6773,7 @@ function updatePotionLabel(now){
   const left = Math.max(0,(combat.potionUntil||0)-now);
   const small = document.getElementById('btnPotion'), large = document.getElementById('abPotion');
   const seconds = left ? Math.ceil(left/1000)+'秒' : '';
+  updateTouchPotion(combat.potions,seconds,combat.dead || now<combat.stunUntil || now<combat.sleepUntil);
   const key = seconds || String(combat.potions);
   if(small.dataset.value!==key){
     small.dataset.value=key;

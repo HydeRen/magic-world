@@ -10,3 +10,22 @@ export function magicIcon(id) {
   return `<svg class="magicIcon" aria-hidden="true" viewBox="0 0 24 24">${iconPaths[id]}</svg>`;
 }
 export const classIcons = { card: 'cards', mentalist: 'coin', stage: 'rings' };
+
+/** Both maps use the same touch shortcut and their existing potion action. */
+export function bindTouchPotion(drink) {
+  const button = document.getElementById('touchPotion');
+  button.insertAdjacentHTML('afterbegin', magicIcon('potion'));
+  button.addEventListener('click', drink);
+  const label = button.querySelector('span'), badge = button.querySelector('b');
+  let last = '';
+  return (count, seconds, blocked) => {
+    const key = count + '/' + seconds + '/' + !!blocked;
+    if (key === last) return;
+    last = key;
+    label.textContent = seconds || '药水';
+    badge.textContent = count > 99 ? '99+' : count;
+    button.disabled = !!seconds || !count || !!blocked;
+    button.classList.toggle('empty', !count);
+    button.setAttribute('aria-label', '喝药水，剩余 ' + count + ' 瓶' + (seconds ? '，冷却 ' + seconds : ''));
+  };
+}

@@ -59,7 +59,7 @@
   touch-action: pan-y;
 }
 .vpanel button,
-.vland button:not(:where(#chatBox *)) {
+.vland button:not(:where(#chatBox *, .touchBtns *)) {
   font:
     600 14px/1.4 system-ui,
     sans-serif;
@@ -89,7 +89,7 @@
   opacity: 0.56;
 }
 .vpanel button:active,
-.vland button:active {
+.vland button:active:not(:where(.touchBtns *)) {
   filter: brightness(1.4);
 }
 .vpanel .vslots {
@@ -244,7 +244,18 @@ body dialog.vpanel .vnotice {
 @media (pointer: coarse) and (orientation: portrait) {
   body #interactPrompt {
     bottom: calc(var(--low) + 226px);
+    left: calc(50% - 18px);
+    width: min(72vw, 440px, calc(100vw - 156px));
     min-height: 50px;
+  }
+}
+/* Keep the minimap clear of the potion and jump keys on short screens. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 455px) {
+  body #minimap {
+    right: calc(var(--right) + 78px);
+  }
+  body #questTracker.panel, body #questMini {
+    right: calc(var(--right) + 162px);
   }
 }
 @media (pointer: coarse) and (orientation: landscape) {

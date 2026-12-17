@@ -1,4 +1,4 @@
-import { createHUD } from './veil-hud.js?v=35';
+import { createHUD } from './veil-hud.js?v=36';
 import { createChat, setup as setupClub } from './club.js?v=35';
 import { makeBolts } from './bolts.js?v=31';
 import { allies } from './veil-allies.js?v=31';
