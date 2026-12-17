@@ -4448,7 +4448,11 @@ function handleMessage(session, msg) {
     const actor=session.player;
     if(type==='squad')return squad.handle(actor,msg);
     if(type==='veil')return veil.handle(actor,msg);
-    if(veil.here(actor)&&!['getRecoveryCode','leaderboard','getPets','petAction'].includes(type))return;
+    if(veil.here(actor)){
+      if(type==='leaderboard')return handleLeaderboard(session);
+      if(type==='race'&&msg.action==='board')return racing.handle(actor,msg);
+      if(!['getRecoveryCode','getPets','petAction'].includes(type))return;
+    }
     if(type==='stack')return stack.handle(session,msg);
     if(actor&&type==='fate')return fate.handle(actor,msg);
     if(actor?.fate){
@@ -4839,7 +4843,7 @@ for (const s of ['S', 'H', 'C', 'D']) {
 }
 STATIC_FILES['/cardspirit/box.webp'] = 'media/cardspirit/box.webp';
 STATIC_FILES['/cardspirit/tuck-preview.png'] = 'media/cardspirit/tuck-preview.png';
-for(const file of ['veil.html','veil.js','veil-ui.js','veil.css','veil-core.js','veil-map.js','team-ui.js','veil-hud.js','world-icons.js'])
+for(const file of ['veil.html','veil.js','veil-ui.js','veil.css','veil-core.js','veil-map.js','team-ui.js','veil-hud.js','world-icons.js','community.js','bolts.js','veil-allies.js','item-icons.js'])
   STATIC_FILES['/'+file]=file;
 for(const name of require('../veil-core').monsters)STATIC_FILES['/veil/'+name+'.glb']='media/veil/'+name+'.glb';
 STATIC_FILES['/skeleton.js']='node_modules/three/examples/jsm/utils/SkeletonUtils.js';

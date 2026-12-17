@@ -1,3 +1,4 @@
+import { itemArt } from './item-icons.js?v=31';
 import * as T from 'three';
 import { performer, dress } from './wardrobe.js?v=12-quality';
 import { looks } from './fashions.js?v=6';
@@ -22,7 +23,6 @@ const fmt = (i) =>
   Object.entries(i.stats)
     .map(([k, n]) => C.stats[k] + ' +' + n)
     .join('  ');
-const icons = { left: '◉', right: '◎', neck: '♢', charm: '♧', feet: '♞', robe: '♜', hat: '♛', wand: '⚚' };
 export function createUI({ send, notice, world = false, onPack = () => {}, guide, oldBag }) {
   const dlg = document.createElement('dialog');
   dlg.className = 'vpanel';
@@ -64,6 +64,7 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     return x;
   }
   function open(name = 'gear') {
+    main.scrollTop = 0;
     tab = t ? 'deal' : name;
     pick = filter = '';
     selected.clear();
@@ -130,26 +131,52 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     const ask = (s, fn) => {
       if (confirm(s)) fn();
     };
-    function mark(i) {
-      return (i.lock ? '🔒' : b.wear[i.slot] === i.id ? '✓ ' : '') + icons[i.slot] + ' ' + i.name;
+    function tile(n, slot, i, wear = false) {
+      const q = i?.q ?? (i?.tier ? i.tier - 1 : 0);
+      n.classList.add('vTile');
+      const art = itemArt(slot, q);
+      if (i) {
+        n.style.setProperty('--rarity', art.color);
+        const icon = el(n, 'img');
+        icon.src = art.url;
+        icon.alt = '';
+        const title = el(n, 'span', null, 'vName');
+        for (const [j, word] of i.name.split('·').entries()) el(title, 'span', (j ? '·' : '') + word);
+        el(n, 'small', i.tier ? i.tier + '阶' : C.quality[q], 'vGrade');
+        if (i.lock || (!wear && b.wear[slot] === i.id)) el(n, 'small', i.lock ? '锁' : '穿', 'vMark');
+        n.title = i.stats ? fmt(i) : i.name;
+        n.setAttribute(
+          'aria-label',
+          C.slots[slot] + ' ' + i.name + ' ' + (i.tier ? i.tier + '阶' : C.quality[q])
+        );
+      } else {
+        n.classList.add('vEmpty');
+        const icon = el(n, 'img');
+        icon.src = art.url;
+        icon.alt = '';
+        el(n, 'span', C.slots[slot], 'vName');
+      }
     }
     function showItems(multi = false) {
       const g = grid();
+      g.classList.add('vInventory');
       for (const i of b.gear) {
         if (filter && filter !== i.slot) continue;
         if (multi && (i.lock || b.wear[i.slot] === i.id)) continue;
         const button = btn(
           g,
-          mark(i),
+          '',
           () => {
             if (multi) {
               if (selected.has(i.id)) selected.delete(i.id);
               else if (selected.size < 6) selected.add(i.id);
             } else pick = i.id;
             render();
+            if (!multi) main.querySelector('.vDetails')?.scrollIntoView({ block: 'nearest' });
           },
           'q' + i.q + (pick === i.id || selected.has(i.id) ? ' sel' : '')
         );
+        tile(button, i.slot, i);
         if (multi && tab === 'deal') {
           button.onclick = () => {
             if (selected.has(i.id)) selected.delete(i.id);
@@ -160,20 +187,25 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
         button.draggable = !multi;
         button.ondragstart = (e) => e.dataTransfer.setData('text/plain', i.id);
       }
-      if (!g.children.length) el(main, 'p', '暂无可用装备 · 前往幻术大陆击败怪物可获得。');
+      const cap = tab === 'bag' ? 48 : multi ? 0 : 6;
+      if (!g.children.length)
+        el(main, 'p', filter ? '这个部位还没有装备。' : '暂无可用装备 · 前往幻术大陆击败怪物可获得。');
+      while (g.children.length < cap) el(g, 'div', '', 'vTile vBlank').setAttribute('aria-hidden', 'true');
     }
     function detail() {
       const i = b.gear.find((i) => i.id === pick);
       if (!i) return;
       const old = b.gear.find((x) => x.id === b.wear[i.slot]);
-      el(main, 'p', C.quality[i.q] + '  ' + fmt(i) + ' · 售价 ' + i.value + ' 金', 'q' + i.q);
+      el(main, 'p', C.quality[i.q] + '  ' + fmt(i) + ' · 售价 ' + i.value + ' 金', 'vDetails q' + i.q);
       if (old && old !== i) el(main, 'small', '已穿戴  ' + fmt(old));
       const r = row();
       btn(r, old === i ? '卸下' : '穿戴', () => issue('wear', { id: i.id }), 'sel');
       btn(r, i.lock ? '解锁' : '锁定', () => issue('pin', { id: i.id }));
       if (!i.lock && old !== i)
         btn(r, '丢到地上', () =>
-          ask('丢弃 ' + i.name + '？队友可直接捡，30 秒后公开，3 分钟消失。', () => issue('drop', { ids: [i.id] }))
+          ask('丢弃 ' + i.name + '？队友可直接捡，30 秒后公开，3 分钟消失。', () =>
+            issue('drop', { ids: [i.id] })
+          )
         );
     }
     if (tab === 'gear') {
@@ -186,14 +218,15 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
         const i = b.gear.find((i) => b.wear[slot] === i.id) || R.gearById[me[slot + 'Id']];
         const x = btn(
           slots,
-          icons[slot] + ' ' + C.slots[slot] + '\n' + (i?.name || '空'),
+          '',
           () => {
-            filter = slot;
-            pick = i?.id;
+            filter = filter === slot ? '' : slot;
+            pick = filter ? i?.id : '';
             render();
           },
           (i ? 'q' + (i.q ?? i.tier - 1) : '') + (filter === slot ? ' sel' : '')
         );
+        tile(x, slot, i, true);
         x.ondragover = (e) => e.preventDefault();
         x.ondrop = (e) => {
           e.preventDefault();
@@ -211,9 +244,17 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
       if (world) el(main, 'small', '新饰品与技能分支仅在幻术大陆生效。10 级可前往城堡后山（−168，−111）。');
       if (['wand', 'hat', 'robe'].includes(filter)) {
         const g = grid();
-        for (const id of data.gear)
-          if (R.gearById[id]?.slot === filter)
-            btn(g, R.gearById[id].name, () => issue('base', { id, slot: filter }));
+        g.classList.add('vInventory');
+        for (const id of data.gear) {
+          const i = R.gearById[id];
+          if (i?.slot === filter)
+            tile(
+              btn(g, '', () => issue('base', { id, slot: filter }), me[filter + 'Id'] === id ? 'sel' : ''),
+              filter,
+              i,
+              true
+            );
+        }
         btn(g, '卸下', () => issue('base', { slot: filter, id: 'none' }));
       } else {
         detail();
@@ -228,15 +269,27 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
           btn(g, l.name, () => issue('fashion', { id: l.id }), me.fashionId === l.id ? 'sel' : '');
       el(main, 'p', '在奥莱魔术服饰店购买新时装。');
     } else if (tab === 'bag') {
-      el(main, 'b', '装备 ' + b.gear.length + ' / 48');
+      const head = row();
+      el(head, 'b', '装备 ' + b.gear.length + ' / 48');
+      if (pick)
+        btn(head, '取消选择', () => {
+          pick = '';
+          render();
+        });
+      const mats = el(main, 'div', '', 'vMaterials');
+      for (const [k, title] of Object.entries(materials)) {
+        const cell = btn(mats, '', () => drop(k, b[k]));
+        cell.disabled = !b[k];
+        cell.title = '丢弃' + title;
+        const icon = el(cell, 'img');
+        icon.src = itemArt(k, 2).url;
+        icon.alt = '';
+        el(cell, 'span', title);
+        el(cell, 'b', '×' + b[k]);
+      }
+      btn(head, '丢弃金币', () => drop('gold', data.gold));
       detail();
       showItems();
-      for (const k in materials) {
-        const r = row();
-        el(r, 'b', materials[k] + ' × ' + b[k]);
-        if (b[k]) btn(r, '丢弃', () => drop(k, b[k]));
-      }
-      btn(main, '丢弃金币', () => drop('gold', data.gold));
       function drop(k, max) {
         const n = Number(prompt('请输入丢弃数量，上限 ' + max, '1'));
         if (n > 0 && n <= max)
@@ -248,7 +301,9 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
       el(
         main,
         'p',
-        '每项可升三阶，最高阶消耗 3 张残页。切换方向保留等级，需 5000 金和 3 枚印章。现有残页 ' + b.rune + ' 张。'
+        '每项可升三阶，最高阶消耗 3 张残页。切换方向保留等级，需 5000 金和 3 枚印章。现有残页 ' +
+          b.rune +
+          ' 张。'
       );
       for (const s of R.skills[me.classId]) {
         const old = b.skills[s.id],
@@ -307,7 +362,14 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
           el(
             r,
             'small',
-            C.quality[q] + ' · ' + (q - 1) * 5000 + ' 金 + ' + (q - 1) * 10 + ' 印 + ' + (q - 1) * 10 + ' 结晶'
+            C.quality[q] +
+              ' · ' +
+              (q - 1) * 5000 +
+              ' 金 + ' +
+              (q - 1) * 10 +
+              ' 印 + ' +
+              (q - 1) * 10 +
+              ' 结晶'
           );
           for (const slot of ['feet', 'neck', 'left', 'right', 'charm'])
             btn(r, C.slots[slot], () =>
@@ -347,7 +409,9 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
         'sel'
       ).disabled = !ids.length;
       if (forge && ids.length === 1)
-        btn(main, '重铸随机属性 · 2000 金 + 5 印', () => ask('覆盖随机属性？', () => issue('reroll', { ids })));
+        btn(main, '重铸随机属性 · 2000 金 + 5 印', () =>
+          ask('覆盖随机属性？', () => issue('reroll', { ids }))
+        );
     } else if (tab === 'trade') {
       el(main, 'p', '双方相距 5 米内，脱战 5 秒后可交易。');
       for (const q of near) btn(row(), '邀请 ' + q.name, () => issue('invite', { to: q.id }));
@@ -376,7 +440,8 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
         }
         const controls = row();
         if (!t.locked[t.you]) btn(controls, '锁定当前报价', () => act('lock'), 'sel');
-        if (t.locked.every(Boolean) && !t.confirmed[t.you]) btn(controls, '确认成交', () => act('confirm'), 'sel');
+        if (t.locked.every(Boolean) && !t.confirmed[t.you])
+          btn(controls, '确认成交', () => act('confirm'), 'sel');
         const inputs = {},
           o = t.offers[t.you];
         selected = new Set(o.ids);

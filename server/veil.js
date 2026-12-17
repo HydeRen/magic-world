@@ -95,7 +95,8 @@ function create({
     const b = pack(p),
       s = { atk: 0, def: 0, hp: 0, speed: 0, cd: 0, crit: 0, skill: 0 };
     if (here(p))
-      for (const i of b.gear) if (b.wear[i.slot] === i.id) for (const k of Object.keys(i.stats)) s[k] += i.stats[k];
+      for (const i of b.gear)
+        if (b.wear[i.slot] === i.id) for (const k of Object.keys(i.stats)) s[k] += i.stats[k];
     s.speed = Math.min(s.speed, 15);
     s.cd = Math.min(s.cd, 25);
     s.crit = Math.min(s.crit, 15);
@@ -103,7 +104,11 @@ function create({
     s.hp += baseHP(p) + 10 * extra;
     s.atk += extra;
     s.def += 2 * extra;
-    s.atk += R.power(R.classes[p.classId], p.level, (R.gearById[p.wandId]?.atk || 0) + 2 * (p.glory.plus || 0));
+    s.atk += R.power(
+      R.classes[p.classId],
+      p.level,
+      (R.gearById[p.wandId]?.atk || 0) + 2 * (p.glory.plus || 0)
+    );
     s.def += R.armorFor(p.level, R.gearById[p.hatId]?.def || 0);
     return s;
   }
@@ -307,6 +312,8 @@ function create({
         z: g.z,
         label: g.label,
         wild: g.wild,
+        slot: g.wild === 'gear' ? g.o.items[0].slot : undefined,
+        q: g.wild === 'gear' ? g.o.items[0].q : undefined,
         value: g.wild === 'coin' ? g.o.gold : undefined,
         locked: !squad.allowed(p, g.owner, g.unlock),
         unlock: g.unlock,
@@ -318,7 +325,7 @@ function create({
     p.vNearbyKey = key;
     send(p.ws, { type: 'veilNear', near, drops });
   }
-  function groundAction(p, m, d) {
+  function groundAction(p, m, d, reach = 2.1) {
     if (m.op === 'drop') {
       const o = offer(p, m);
       check(o.gold || o.ids.length || Object.keys(o.qty).length);
@@ -346,16 +353,21 @@ function create({
         o,
         label,
       };
-      commit(p, d, () => db.prepare('INSERT INTO veil_ground VALUES(?,?,?)').run(g.id, g.until, JSON.stringify(g)));
+      commit(p, d, () =>
+        db.prepare('INSERT INTO veil_ground VALUES(?,?,?)').run(g.id, g.until, JSON.stringify(g))
+      );
       ground.set(g.id, g);
     } else {
       const g = ground.get(m.id);
-      check(g && g.room === p.room && range(p, g) <= (g.wild ? 2.1 : 3) && g.until > Date.now(), '请靠近地上物品');
+      check(
+        g && g.room === p.room && range(p, g) <= (g.wild ? reach : 3) && g.until > Date.now(),
+        '请靠近地上物品'
+      );
       check(squad.allowed(p, g.owner, g.unlock), '物品保护中');
       transfer(d, g.o, 1);
       commit(p, d, () => check(db.prepare('DELETE FROM veil_ground WHERE id=?').run(g.id).changes === 1));
       ground.delete(g.id);
-      if (g.wild) note(p, '拾取 ' + g.label);
+      if (g.wild) send(p.ws, { type: 'veilPicked', kind: g.wild, id: g.id, label: g.label });
       for (const q of players.values()) if (q !== p && q.room === g.room && range(q, g) < 32) around(q);
     }
     around(p);
@@ -363,32 +375,39 @@ function create({
   }
 
   // One physical pile per kill. Larger rewards are grouped by denomination.
-  function scatter(m, killer, loot) {
+  function scatter(m, killer, loot, equipment = []) {
     const t = Date.now(),
       items = [];
     let remaining = loot.gold;
     for (const denom of [100, 50, 10]) {
       const count = Math.floor(remaining / denom);
       if (count)
-        items.push({ gold: count * denom, qty: {}, label: denom + ' 金币' + (count > 1 ? ' ×' + count : '') });
+        items.push({
+          gold: count * denom,
+          qty: {},
+          label: denom + ' 金币' + (count > 1 ? ' ×' + count : ''),
+        });
       remaining %= denom;
     }
     if (loot.tonic) items.push({ gold: 0, qty: { tonic: 1 }, label: '生命露 ×1' });
-    const drops = items.map(({ gold, qty, label }, i) => {
+    for (const { owner, item } of equipment)
+      items.push({ owner, item, gold: 0, qty: {}, label: C.quality[item.q] + ' · ' + item.name });
+    const drops = items.map(({ gold, qty, label, owner, item }, i) => {
       const angle = (i * 2 * Math.PI) / items.length + m.id;
-      const x = m.x + 1.45 * Math.sin(angle),
-        z = m.z + 1.45 * Math.cos(angle);
+      const radius = item ? 2.35 + Math.floor(i / 8) * 1.5 : 1.45;
+      const x = m.x + radius * Math.sin(angle),
+        z = m.z + radius * Math.cos(angle);
       return {
         id: uuid(),
-        owner: killer.identityId,
+        owner: owner || killer.identityId,
         room: 'veil',
-        wild: gold ? 'coin' : 'tonic',
+        wild: item ? 'gear' : gold ? 'coin' : 'tonic',
         label,
         x: C.free(x, z) ? x : m.x,
         z: C.free(x, z) ? z : m.z,
         unlock: t + PROTECT,
         until: t + 120000,
-        o: { gold, qty, ids: [], items: [] },
+        o: { gold, qty, ids: item ? [item.id] : [], items: item ? [item] : [] },
       };
     });
     db.transaction(() => {
@@ -396,6 +415,42 @@ function create({
     })();
     for (const g of drops) ground.set(g.id, g);
     for (const p of players.values()) if (here(p) && range(p, m) < 32) around(p);
+  }
+  // Pets travel first. Recheck the card, distance and team at arrival.
+  function fetchSupplies(p, t) {
+    const card = p.pets?.active,
+      e = p.pets?.pets?.[card];
+    if (!e?.n || p.vDown || busy(p) || deals.has(p)) {
+      p.vFetch = null;
+      return;
+    }
+    if (p.vFetchAt > t) return;
+    const { reach } = R.companion(card, e.xp);
+    const available = (g) =>
+      g?.room === 'veil' &&
+      (g.wild === 'coin' || g.wild === 'tonic') &&
+      g.until > t &&
+      squad.allowed(p, g.owner, g.unlock) &&
+      range(p, g) <= reach &&
+      [0.25, 0.5, 0.75].every((k) => C.free(p.x + (g.x - p.x) * k, p.z + (g.z - p.z) * k));
+    if (p.vFetch) {
+      const f = p.vFetch,
+        g = ground.get(f.id);
+      p.vFetch = null;
+      p.vFetchAt = t + 350;
+      if (f.card === card && available(g)) groundAction(p, { op: 'take', id: g.id }, draft(p), reach);
+      return;
+    }
+    p.vFetchAt = t + 300;
+    let best;
+    for (const g of ground.values()) if (available(g) && (!best || range(p, g) < range(p, best))) best = g;
+    if (!best) return;
+    const ms = Math.round(220 + range(p, best) * 80);
+    p.vFetch = { id: best.id, card };
+    p.vFetchAt = t + ms;
+    for (const q of players.values())
+      if (here(q) && range(p, q) <= 40)
+        send(q.ws, { type: 'veilFetch', from: p.identityId, x: best.x, z: best.z, ms });
   }
   const insertGround = db.prepare('INSERT INTO veil_ground VALUES(?,?,?)');
   const fight = require('./veil-battle')({
@@ -413,7 +468,8 @@ function create({
   });
   function travel(p, enter) {
     check(!busy(p) && !driving(p) && calm(p) && !p.vrecall, '下车并脱战 5 秒后再传送');
-    if (enter) check(p.room === 'world' && range(p, C.gate) <= 5 && p.level >= 10, '到城堡后山传送门，10 级开放');
+    if (enter)
+      check(p.room === 'world' && range(p, C.gate) <= 5 && p.level >= 10, '到城堡后山传送门，10 级开放');
     else check(here(p) && C.safe(p), '回幻术小镇后才能返岛');
     const d = draft(p);
     Object.assign(d, {
@@ -585,6 +641,8 @@ function create({
   function tick() {
     const t = Date.now();
     fight.tick(t);
+    for (const p of players.values())
+      if (here(p) && (p.vFetch || (ground.size && p.pets?.active))) fetchSupplies(p, t);
     if (t - last < 1000) return;
     last = t;
     if (t > prune) {

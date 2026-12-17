@@ -1,9 +1,12 @@
-import { createHUD } from './veil-hud.js';
+import { createHUD } from './veil-hud.js?v=31';
+import { makeBolts } from './bolts.js?v=31';
+import { allies } from './veil-allies.js?v=31';
+import { itemArt } from './item-icons.js?v=31';
 import * as T from 'three';
 import { GLTFLoader } from '/vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from '/skeleton.js';
 import { build, label } from './veil-map.js';
-import { createUI } from './veil-ui.js';
+import { createUI } from './veil-ui.js?v=31';
 import { dress, performer } from './wardrobe.js?v=12-quality';
 import { styleActor, dropStyle } from './regalia.js?v=22';
 import { cardView } from './flying-card.js?v=4';
@@ -36,7 +39,12 @@ scene.add(sun, new T.HemisphereLight(0xfff7ff, 0xc4acc9, 1.8));
 const cull = build(scene),
   unit = new T.OctahedronGeometry(0.43),
   disc = new T.CircleGeometry(1, 16);
-const shadowMat = new T.MeshBasicMaterial({ color: 0x272040, opacity: 0.23, transparent: true, depthWrite: false });
+const shadowMat = new T.MeshBasicMaterial({
+  color: 0x272040,
+  opacity: 0.23,
+  transparent: true,
+  depthWrite: false,
+});
 const p = { x: 0, z: 4, rot: pi },
   clock = new T.Clock(),
   actors = new Map(),
@@ -55,6 +63,8 @@ gradient.addColorStop(1, 'transparent');
 ctx.fillStyle = gradient;
 ctx.fillRect(0, 0, 64, 64);
 const glowTex = new T.CanvasTexture(glow);
+const friends = allies(scene, glowTex),
+  boltShape = makeBolts(glowTex);
 let lockedTarget,
   tapped,
   sock,
@@ -148,7 +158,7 @@ function fade(w) {
   w.suitMat?.dispose();
   (w.fashion || w.bunny)?.release();
   freeLabel(w.label);
-  w.sp?.material.dispose();
+  friends.remove(w);
 }
 function pose(w, t, dt, pos, move) {
   w.glory = w.target.glory;
@@ -163,10 +173,7 @@ function pose(w, t, dt, pos, move) {
     w.arm.rotation.x = w.anim > t ? -1.4 : a;
     w.offArm.rotation.x = -a;
   }
-  if (w.sp) {
-    w.sp.position.set(1.1, 2 + Math.sin(t * 3) * 0.21, 0.2);
-    w.sp.rotation.y = t * 2;
-  }
+  friends.pose(w, t, dt, cam, move);
   w.pet?.update(
     t,
     dt,
@@ -281,17 +288,10 @@ function sync(frame) {
       });
       mobs.delete(id);
     }
-  for (const [id, sp, a, card] of frame.allies) {
+  for (const [id, sp, a, card, hold] of frame.allies) {
     const w = id === me.id ? hero : actors.get(id);
     if (!w) continue;
-    if (sp && !w.sp) {
-      w.sp = new T.Mesh(unit, new T.MeshBasicMaterial());
-      w.root.add(w.sp);
-    }
-    if (w.sp) {
-      w.sp.visible = !!sp;
-      w.sp.material.color.setHex(a > 0 ? 0xff6533 : a < 0 ? 0x40cfff : 0xc995ff);
-    }
+    if (w === hero || w.root.visible) friends.sync(w, sp, a, card, hold);
     if ((w.root.visible || !card) && w.card !== card) {
       w.pet?.dispose();
       w.card = card;
@@ -359,7 +359,24 @@ const potionTexture = (() => {
   map.colorSpace = T.SRGBColorSpace;
   return map;
 })();
+const groundArt = new Map();
 function groundObject(g) {
+  if (g.wild === 'gear') {
+    const key = g.slot + g.q;
+    if (!groundArt.has(key)) {
+      const map = new T.CanvasTexture(itemArt(g.slot, g.q).canvas);
+      map.colorSpace = T.SRGBColorSpace;
+      groundArt.set(key, map);
+    }
+    const n = new T.Sprite(new T.SpriteMaterial({ map: groundArt.get(key), depthWrite: false }));
+    n.scale.setScalar(1.35);
+    const name = label(g.label, itemArt(g.slot, g.q).color, 0.65);
+    name.position.y = 0.74;
+    name.material.depthTest = false;
+    name.renderOrder = 3;
+    n.add(name);
+    return n;
+  }
   if (!g.wild) return new T.Mesh(unit, new T.MeshBasicMaterial({ color: 0xffdc65 }));
   const n = new T.Sprite(
     g.wild === 'coin'
@@ -371,7 +388,8 @@ function groundObject(g) {
 }
 const recentLoot = { until: 0, xp: 0 };
 function experience(m) {
-  if (m.levelUp) notice('升到 ' + me.level + ' 级 · 生命已回满' + (me.level === R.MAX_LEVEL ? ' · 已满级' : ''));
+  if (m.levelUp)
+    notice('升到 ' + me.level + ' 级 · 生命已回满' + (me.level === R.MAX_LEVEL ? ' · 已满级' : ''));
   if (!m.xp) return;
   if (clock.elapsedTime >= recentLoot.until) recentLoot.xp = 0;
   recentLoot.xp += m.xp;
@@ -379,13 +397,21 @@ function experience(m) {
 }
 function fx(m) {
   const w = m.from === me.id ? hero : actors.get(m.from);
-  if (w) {
+  const self = m.from === me.id,
+    basic = m.tag === 'basic',
+    spirit = ['火灵', '水灵', '灵体'].includes(m.tag);
+  const key = basic ? m.fx || R.effectFor(w?.target.classId, w?.target.wandId) : '';
+  const audio = self ? 1 : w ? Math.max(0, 1 - D(p, w.root.position) / 17) * 0.28 : 0;
+  if (w && m.tag === '牌灵') w.pet?.launch({ ...m, targetId: m.id, ms: 270 });
+  if (w && (basic || (!m.n && R.skills[w.target.classId]?.some((s) => s.id === m.tag)))) {
     w.anim = clock.elapsedTime + 0.3;
     (w.fashion || w.bunny)?.cue('Attack');
-    if (m.tag === '牌灵') w.pet?.launch({ ...m, targetId: m.id, ms: 270 });
+    if (basic) MagicSounds.cast(key, audio);
+    else MagicSounds.skill(m.tag, audio);
   }
-  if (m.from === me.id) MagicSounds.skill(m.tag);
-  if (m.id === me.id && m.n) MagicSounds.play('hurt');
+  if (self && m.n) MagicSounds.play('hit', basic ? 0.83 : 0.42, 0.96 + Math.random() * 0.08);
+  if (m.id === me.id && m.n) MagicSounds.play('hurt', 1, 0.94 + Math.random() * 0.12);
+  if (m.id === me.id && m.tag === '闪避') MagicSounds.play('dodge');
   if (effects.length >= 18) return;
   const col =
     m.tag === '治疗' || m.tag === '水灵'
@@ -417,11 +443,7 @@ function fx(m) {
     1.35
   );
   const at = new T.Vector3(m.x, ground(m.x, m.z) + 1.4, m.z);
-  const key = m.tag === 'basic' ? R.effectFor(w?.target.classId, w?.target.wandId) : '';
-  const glyph = { heart: '♥', star: '★', lightning: 'ϟ', moon: '☾' }[key];
-  const mote = glyph
-    ? label(glyph, '#' + R.effects[key].color.toString(16).padStart(6, '0'), 1.3)
-    : new T.Mesh(unit, new T.MeshBasicMaterial({ color: R.effects[key]?.color || col }));
+  const mote = basic ? boltShape(key).clone() : new T.Mesh(unit, new T.MeshBasicMaterial({ color: col }));
   const ring =
     m.size > 1
       ? new T.Mesh(
@@ -435,10 +457,12 @@ function fx(m) {
     ring.position.y -= 1.23;
     scene.add(ring);
   }
-  const start = (w?.root.position || at).clone();
-  start.y += 1.5;
+  const origin = spirit ? w?.sp : basic ? w?.aura : null;
+  const start = origin ? origin.getWorldPosition(new T.Vector3()) : (w?.root.position || at).clone();
+  if (!origin) start.y += 1.5;
+  const flight = Math.min(0.5, Math.max(0.22, start.distanceTo(at) / R.basic.speed));
   scene.add(l, mote);
-  effects.push({ l, mote, at, start, ring, glyph, t: clock.elapsedTime, size: m.size });
+  effects.push({ l, mote, at, start, ring, key, flight, t: clock.elapsedTime, size: m.size });
 }
 function rings() {
   let count = 0;
@@ -466,7 +490,8 @@ function rings() {
 function route() {
   const places = [...C.zones].sort((a, b) => D(p, a) - D(p, b)),
     z = C.safe(p) ? C.zones[0] : places[0];
-  const place = (z.id ? z.name : C.safe(p) ? z.name : '旷野') + '  ·  ' + Math.round(p.x) + ', ' + Math.round(p.z);
+  const place =
+    (z.id ? z.name : C.safe(p) ? z.name : '旷野') + '  ·  ' + Math.round(p.x) + ', ' + Math.round(p.z);
   const b = C.houses.filter((b) => b.role && Math.hypot(b.nx - p.x, b.nz - p.z) < 4.7)[0];
   let msg = '';
   if (b) {
@@ -475,7 +500,7 @@ function route() {
       ['exit', 'heal'].includes(b.role) ? ui.issue(b.role === 'exit' ? 'travel' : 'heal') : ui.open(b.role);
   }
   const dist = (g) => Math.hypot(g.x - p.x, g.z - p.z);
-  const nearby = ui.drops.filter((g) => dist(g) <= (g.wild ? 2 : 3)).sort((a, b) => dist(a) - dist(b));
+  const nearby = ui.drops.filter((g) => !g.wild && dist(g) <= 3).sort((a, b) => dist(a) - dist(b));
   const g = nearby.find((a) => !a.locked);
   if (g) {
     msg = '拾取 ' + g.label;
@@ -485,6 +510,7 @@ function route() {
   const seen = new Set(ui.drops.map((g) => g.id));
   for (const [id, n] of loot)
     if (!seen.has(id)) {
+      if (n.children.length) freeLabel(n.children[0]);
       n.removeFromParent();
       n.material.dispose();
       loot.delete(id);
@@ -498,16 +524,9 @@ function route() {
       n.position.set(entry.x, ground(entry.x, entry.z) + 0.65, entry.z);
     }
     n.material.color.setHex(entry.locked ? 0x817884 : entry.wild ? 0xffffff : 0xffdc65);
-    if (
-      entry.wild &&
-      !entry.locked &&
-      !frame.down &&
-      !blocked() &&
-      dist(entry) < 1.25 &&
-      !(n.userData.request > clock.elapsedTime)
-    ) {
-      n.userData.request = clock.elapsedTime + 1;
-      ui.issue('take', { id: entry.id });
+    if (n.children.length) {
+      n.children[0].visible = dist(entry) < 12;
+      n.children[0].material.opacity = entry.locked ? 0.48 : 1;
     }
   }
   let tip = frame.boss
@@ -530,18 +549,49 @@ function route() {
   if (clock.elapsedTime < recentLoot.until) tip = '+' + recentLoot.xp + ' 经验 · ' + tip;
   hud.route({ aim, place, tip, msg, p, mobs, actors, angle });
 }
+function touchLoot() {
+  if (!ui.drops.length || frame.down || blocked()) return;
+  for (const g of ui.drops) {
+    if (!g.wild || g.locked || D(p, g) > 1.25) continue;
+    const n = loot.get(g.id);
+    if (!n || n.userData.request > clock.elapsedTime) continue;
+    if (g.wild === 'gear' && pack?.b.gear.length >= 48) {
+      if (!n.userData.full) notice('装备格已满，装备仍在地上');
+      n.userData.full = true;
+      continue;
+    }
+    n.userData.request = clock.elapsedTime + 1;
+    ui.issue('take', { id: g.id });
+  }
+}
+const orders = $('spiritOrders');
+orders.querySelector('header button').onclick = () => orders.close();
+for (const b of orders.querySelectorAll('[data-order]'))
+  b.onclick = () => {
+    ui.issue('skill', { id: 'summon', mode: b.dataset.order, target: aim?.id });
+    orders.close();
+  };
 function blocked() {
   return !!document.querySelector('dialog[open]');
 }
 function attack(id) {
   if (!me || blocked() || frame.down) return;
+  if (id === 'summon') {
+    const [, mode, path] = frame.allies?.find((row) => row[0] === me.id) || [];
+    if (!mode) return ui.issue('skill', { id, mode: 'attack', target: aim?.id });
+    interrupt();
+    orders.querySelector('b').textContent = (path > 0 ? '火灵' : path < 0 ? '水灵' : '灵体') + ' · 指令';
+    for (const b of orders.querySelectorAll('[data-order]'))
+      b.setAttribute('aria-pressed', String(b.dataset.order === ['', 'attack', 'follow', 'stop'][mode]));
+    return orders.showModal();
+  }
   if (!id && aim && D(p, aim) <= R.basicRange(me.classId)) lockedTarget = aim.id;
   ui.issue(id ? 'skill' : 'hit', { id, target: aim?.id });
 }
 function leap() {
   if (jump === 0) {
     vy = 7;
-    MagicSounds.play('jump');
+    MagicSounds.play('jump', 0.96, 0.98 + Math.random() * 0.05);
   }
 }
 let stickId, turn, dx, dy;
@@ -588,7 +638,9 @@ $('land').onpointerup = (e) => {
     const v = w.root.position.clone();
     v.y += 1.5;
     v.project(cam);
-    if (Math.hypot(((v.x + 1) * innerWidth) / 2 - e.clientX, ((1 - v.y) * innerHeight) / 2 - e.clientY) < 55) {
+    if (
+      Math.hypot(((v.x + 1) * innerWidth) / 2 - e.clientX, ((1 - v.y) * innerHeight) / 2 - e.clientY) < 55
+    ) {
       ui.open('trade');
       return;
     }
@@ -674,6 +726,8 @@ function animate(ms) {
   moving = len > 0.1 && !frame.down && !blocked();
   const c = Math.cos(angle),
     s = Math.sin(angle);
+  const prevX = p.x,
+    prevZ = p.z;
   if (moving) {
     const step =
       (dt *
@@ -687,8 +741,11 @@ function animate(ms) {
     if (C.free(p.x + x, p.z)) p.x += x;
     if (C.free(p.x, p.z + z)) p.z += z;
     p.rot = Math.atan2(x, z);
-    MagicSounds.walk(step, running);
   }
+  MagicSounds.walk(
+    jump || vy ? 0 : Math.hypot(p.x - prevX, p.z - prevZ),
+    running || keys.has('ShiftLeft') || keys.has('ShiftRight')
+  );
   if (ms - sent > 90) {
     sent = ms;
     ui.issue('move', { ...p, moving });
@@ -697,9 +754,11 @@ function animate(ms) {
     lastHit = ms;
     attack();
   }
+  const airborne = jump > 0;
   vy -= dt * 19;
   jump = Math.max(0, jump + dt * vy);
   if (!jump) vy = 0;
+  if (airborne && !jump) MagicSounds.play('land', 0.72, 0.96 + Math.random() * 0.07);
   const y = ground(p.x, p.z);
   hero.root.position.set(p.x, y + jump, p.z);
   hero.root.rotation.y = p.rot;
@@ -736,6 +795,7 @@ function animate(ms) {
     w.root.visible = D(a, p) < 42 && visible(w.root);
     if (w.root.visible) pose(w, t, dt, a, a.moving);
     else {
+      if (w.sp || w.helper) friends.remove(w);
       if (w.regalia) dropStyle(w);
       if (w.pet) {
         w.pet.dispose();
@@ -767,6 +827,7 @@ function animate(ms) {
     lastRoute = ms;
     route();
   }
+  touchLoot();
   rings();
   for (let i = effects.length - 1; i >= 0; i--) {
     const f = effects[i],
@@ -778,7 +839,7 @@ function animate(ms) {
         f.ring.geometry.dispose();
         f.ring.material.dispose();
       }
-      if (f.glyph) freeLabel(f.mote);
+      if (f.key) f.mote.removeFromParent();
       else {
         f.mote.removeFromParent();
         f.mote.material.dispose();
@@ -789,9 +850,18 @@ function animate(ms) {
     f.l.position.copy(f.at);
     f.l.position.y += 0.8 + a * 1.6;
     f.l.material.opacity = 1 - a * a;
-    f.mote.position.lerpVectors(f.start, f.at, Math.min(1, a * 3));
-    if (f.glyph) f.mote.material.opacity = 1 - a;
-    else f.mote.scale.setScalar(f.size * (1 - a) * 0.84);
+    if (f.key) {
+      const k = Math.min(1, (t - f.t) / f.flight);
+      f.mote.position.lerpVectors(f.start, f.at, k);
+      f.mote.position.y += 0.42 * Math.sin(pi * k);
+      f.mote.quaternion.copy(cam.quaternion);
+      if (f.key === 'card') f.mote.rotateZ(k * 10);
+      f.mote.scale.setScalar(1.18 * (1 - Math.max(0, (k - 0.9) * 10)));
+      f.mote.visible = k < 1;
+    } else {
+      f.mote.position.lerpVectors(f.start, f.at, Math.min(1, a * 3));
+      f.mote.scale.setScalar(f.size * (1 - a) * 0.84);
+    }
     if (f.ring) {
       f.ring.material.opacity = 1 - a;
       f.ring.scale.setScalar(0.4 + 3.6 * a);
@@ -862,6 +932,15 @@ function connect() {
     }
     if (m.type === 'veilExperience') experience(m);
     if (m.type === 'veilFx') fx(m);
+    if (m.type === 'veilFetch') {
+      const w = m.from === me.id ? hero : actors.get(m.from);
+      if (w?.helper) w.fetch = { ...m, origin: w.helper.position.clone(), start: performance.now() };
+    }
+    if (m.type === 'veilPicked') {
+      MagicSounds.play('coin', 0.55);
+      loot.get(m.id)?.removeFromParent();
+      if (m.kind === 'gear') notice('拾取 ' + m.label);
+    }
   };
   sock.onclose = () => {
     if (!ending) {

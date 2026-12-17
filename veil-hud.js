@@ -1,3 +1,4 @@
+import { communityPanels } from './community.js?v=31';
 import { magicIcon, classIcons } from './world-icons.js';
 import { createSquad } from './team-ui.js';
 const $ = (id) => document.getElementById(id),
@@ -19,14 +20,11 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
     body = panel.querySelector('section'),
     settings = $('landSettings');
   let pack,
-    board,
-    pets,
-    active = '',
+    offset = 0,
     controls = [],
     potionCount = 0;
   function open(title) {
     interrupt();
-    active = title;
     panel.querySelector('header b').textContent = title;
     body.replaceChildren();
     if (!panel.open) panel.showModal();
@@ -83,61 +81,17 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
     };
     entry.focus();
   };
-  function rankings() {
-    if (!panel.open || active !== '排行榜' || !board) return;
-    body.replaceChildren();
-    el(body, 'b', '金币榜 · 我的排名 ' + board.me.goldRank);
-    board.gold.forEach((q, i) => el(body, 'p', i + 1 + '  ' + q.name + ' · ' + q.gold + ' 金'));
-    el(body, 'b', '在线时间 · 我的排名 ' + board.me.timeRank);
-    board.time.forEach((q, i) =>
-      el(body, 'p', i + 1 + '  ' + q.name + ' · ' + Math.floor(q.seconds / 60) + ' 分钟')
-    );
-  }
-  $('btnBoards').onclick = () => {
-    open('排行榜');
-    rankings();
-    send({ type: 'leaderboard' });
-  };
-  function petPanel() {
-    if (!panel.open || active !== '牌灵馆' || !pets) return;
-    body.replaceChildren();
-    const act = (action, extra = {}) =>
-      send({
-        type: 'petAction',
-        action,
-        ...extra,
-        expectedRevision: pets.revision,
-        requestId: Date.now() + '-' + Math.random(),
-      });
-    el(body, 'p', '牌盒 ' + pets.boxes + ' · 星糖 ' + pets.food + ' · 碎片 ' + pets.shards);
-    el(body, 'button', '开牌盒', () => act('open')).disabled = !pets.boxes;
-    el(body, 'button', '兑换牌灵', () => act('redeem')).disabled = pets.shards < 12;
-    el(body, 'p', '战斗模式');
-    for (const [mode, name] of Object.entries({ active: '主动', passive: '被动', follow: '跟随' })) {
-      el(body, 'button', name, () => act('mode', { mode, vsPlayers: !!pets.vsPlayers })).classList.toggle(
-        'sel',
-        pets.mode === mode
-      );
-    }
-    for (const [cardId, o] of Object.entries(pets.pets || {})) {
-      if (!o.n) continue;
-      const r = el(body, 'div', '');
-      r.className = 'vrow';
-      el(r, 'b', ({ S: '♠', H: '♥', C: '♣', D: '♦' }[cardId[0]] || '') + cardId.slice(1) + ' ×' + o.n);
-      for (const [a, name] of Object.entries({
-        equip: pets.active === cardId ? '收回' : '出战',
-        pat: '摸摸',
-        feed: '喂养',
-        bath: '洗澡',
-      }))
-        el(r, 'button', name, () => act(a, { cardId }));
-    }
-  }
-  $('btnPets').onclick = () => {
-    open('牌灵馆');
-    petPanel();
-    send({ type: 'getPets' });
-  };
+  const community = communityPanels({
+    send,
+    myId: () => pack?.me.id,
+    clock: () => Date.now() + offset,
+    showToast: notice,
+    interrupt,
+    mainland: true,
+    onPets: (m) => {
+      if (m.type === 'petsResult') ui.issue('get');
+    },
+  });
   for (const id of ['btnCast', 'abBasic']) {
     const n = $(id);
     n.onpointerdown = (e) => {
@@ -215,6 +169,7 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
     text('questRoom', xp + ' · ' + m.stamps + ' 印章');
   }
   function frame(f, me) {
+    offset = f.t - Date.now();
     $('hpBar').style.width = (100 * f.hp) / f.max + '%';
     text('hpText', f.down ? '复活中' : f.hp + '/' + f.max);
     const left = Math.max(0, (f.potionUntil || 0) - f.t);
@@ -228,12 +183,22 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
       $('btnPotion').dataset.last = sec + potionCount;
       $('abPotion').querySelector('span').textContent = sec || '药水';
     }
+    const ally = f.allies.find((row) => row[0] === me.id);
+    const mode = ally?.[1] || 0;
+    const spirit = ally?.[2] > 0 ? '火灵' : ally?.[2] < 0 ? '水灵' : '通灵';
     for (const { s, n, title, i } of controls) {
+      if (s.id === 'summon') n.classList.toggle('vSpirit', !!mode);
       const remain = Math.max(0, f.cd[i + 1] - f.t);
       n.style.setProperty('--cd', Math.min(1, remain / s.cd));
       const fore = s.id === 'foretell' && f.fore;
       n.classList.toggle('foretold', !!fore);
-      title.textContent = fore ? '必闪' : remain ? Math.ceil(remain / 100) / 10 + '秒' : s.name;
+      title.textContent = fore
+        ? '必闪'
+        : remain
+          ? Math.ceil(remain / 100) / 10 + '秒'
+          : s.id === 'summon' && mode
+            ? spirit + '·' + ['', '攻击', '跟随', '停止'][mode]
+            : s.name;
     }
     const rest = Math.max(0, f.cd[0] - f.t),
       caption = rest ? (Math.ceil(rest / 100) / 10).toFixed(1) : R.basicName(me.classId);
@@ -293,18 +258,7 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
   }
   function receive(m) {
     if (squad.receive(m)) return true;
-    if (m.type === 'leaderboard') {
-      board = m;
-      rankings();
-      return true;
-    }
-    if (['petsResult', 'petsState'].includes(m.type)) {
-      pets = m.state;
-      petPanel();
-      if (m.message && panel.open) el(body, 'p', m.message);
-      if (m.type === 'petsResult') ui.issue('get');
-      return true;
-    }
+    if (community.receive(m)) return true;
     return false;
   }
   return {
