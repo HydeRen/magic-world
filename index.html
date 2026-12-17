@@ -624,6 +624,7 @@
 body #actionBar button.foretold,body #classBtns button.foretold{outline:2px solid #c0f4ff;box-shadow:0 0 14px #9873fb;background:#534193}
 </style>
 <link rel="stylesheet" href="/circuit.css?v=13">
+<link rel="stylesheet" href="/encore.css?v=19">
 </head>
 <body>
 <div id="app"></div>
@@ -838,7 +839,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <dialog id="clothShop">
   <header><div><b>奥莱街服饰店</b><small id="shopPurse"></small></div><button id="closeClothShop" aria-label="关闭魔术服饰">✕</button></header>
   <div class="dreamBody">
-    <div class="bagTabs" id="shopTabs"><button data-cloth="gear" class="active">装备</button><button data-cloth="looks">时装</button></div>
+    <div class="bagTabs" id="shopTabs"><button data-cloth="gear" class="active">装备</button><button data-cloth="looks">时装</button><button id="shopStyle">特效</button><button id="shopForge">强化</button></div>
     <div id="gearList"></div><div id="shopLooks" hidden></div>
   </div>
 </dialog>
@@ -848,6 +849,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
     <div class="bagTabs">
       <button data-bagtab="gear" class="active">装备</button>
       <button data-bagtab="looks">时装</button>
+      <button id="bagStyle">特效</button><button id="bagForge">强化</button>
       <button data-bagtab="items">消耗品</button>
       <button data-bagtab="coins">银币</button>
     </div>
@@ -962,6 +964,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="whoInvite">📨 推荐信 0/2</div>
   <div id="netStatus">● 正在进入魔术世界…</div>
   <div id="roomInfo">🌍 所有人都在同一个世界，打开链接自动汇合</div>
+  <label class="mwConceal"><input type="checkbox" id="hideRegalia"> 隐藏其他玩家的荣耀特效</label>
   <div id="soundControls">
     <button id="soundToggle" type="button" aria-pressed="true">音效开</button>
     <input id="soundVolume" type="range" min="0" max="100" value="55" aria-label="游戏音效音量">
@@ -1042,7 +1045,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
       <button id="btnCloseShop">✕</button>
     </div>
     <p class="sub">金币来源：击杀对手 +100、地上捡金币 +10。按 R 喝药水。法杖在奥莱街魔术服饰店选购。</p>
-    <div id="shopList"></div>
+    <div id="shopList"></div><button id="forgeOpen">✦ 武器强化</button>
   </div>
 </div>
 
@@ -1101,6 +1104,9 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <script type="module">
 import * as THREE from 'three';
 import {circuit} from '/circuit.js?v=15';
+import {encoreUI} from '/encore.js?v=19';
+import {styleActor,dropStyle,enhanceBolt} from '/regalia.js';
+let inEncore=false;
 import {starParty,prepareStars} from '/star-party.js?v=17';
 import {cardView} from '/flying-card.js?v=4';
 import {fashionPanel} from '/fashion-ui.js?v=2';
@@ -3610,16 +3616,17 @@ let setAltarDetail;
       add(new THREE.BoxGeometry(.34,1.0,.34),stoneDark,-9.9,.5,z);
       add(new THREE.BoxGeometry(.46,.14,.46),goldMat,-9.9,1.06,z);
     }
-    // 中央召唤法阵水晶（浮在梅林内圈高台）
-    const summonCrystal=add(new THREE.OctahedronGeometry(.34),new THREE.MeshStandardMaterial({color:0x9ae8ff,emissive:0x2d8fb8,emissiveIntensity:1.4,roughness:.2,metalness:.25}),2.6,1.42,-1.6);
+    // 秘境入口位于祭坛中央，避开梅林雕像碰撞体
+    const summonCrystal=add(new THREE.OctahedronGeometry(.34),new THREE.MeshStandardMaterial({color:0x9ae8ff,emissive:0x2d8fb8,emissiveIntensity:1.4,roughness:.2,metalness:.25}),0,1.42,0);
     summonCrystal.scale.set(1,1.45,1);
+    const playSign=statueLabel('魔术秘境');playSign.position.set(0,2.46,0);altar.add(playSign);
     spinners.push({obj:summonCrystal,speed:.75,baseY:1.42,bob:.12,phase:2});
-    const cRing=add(new THREE.TorusGeometry(.58,.045,6,28),goldMat,2.6,1.08,-1.6);
+    const cRing=add(new THREE.TorusGeometry(.58,.045,6,28),goldMat,0,1.08,0);
     cRing.rotation.x=Math.PI/2;
     spinners.push({obj:cRing,speed:-.35,baseY:1.08,bob:.04,phase:1});
     for(let i=0;i<4;i++){
       const a=i*Math.PI/2;
-      const orb=add(new THREE.OctahedronGeometry(.1),new THREE.MeshBasicMaterial({color:0xffdf94}),2.6+Math.cos(a)*.7,1.2,-1.6+Math.sin(a)*.7);
+      const orb=add(new THREE.OctahedronGeometry(.1),new THREE.MeshBasicMaterial({color:0xffdf94}),Math.cos(a)*.7,1.2,Math.sin(a)*.7);
       spinners.push({obj:orb,speed:.35,baseY:1.2,bob:.1,phase:i});
     }
   }
@@ -5514,6 +5521,8 @@ function outfit(w,id,gender){
   w.body.add(w.genderGroup);
 }
 function applyGearVisual(w,g){
+  w.styleGear=g;
+  w.effectKey=Rules.effectFor(g.classId,g.wandId);
   outfit(w,g.classId,g.gender);
   dress(w,g);
 }
@@ -5668,6 +5677,7 @@ function applyServerCharacter(ch, opts = {}){
   combat.gold = ch.gold;
   combat.kills = ch.kills;
   combat.wandId=ch.wandId||'';
+  if(ch.glory)player.glory=ch.glory;
   combat.foretold=!!ch.foretold;
   combat.potions = ch.potions || 0;
   combat.silver = { walking: Math.max(0, Math.floor(Number(ch.silver?.walking || 0)) || 0), morgan: Math.max(0, Math.floor(Number(ch.silver?.morgan || 0)) || 0) };
@@ -6500,7 +6510,7 @@ function spawnSpell(start, dir, colorHex, opts = {}){
   const orb=boltShape(opts.fx).clone();
   orb.position.copy(start); scene.add(orb);
   projectiles.push({
-    mesh:orb,fx:opts.fx,origin:start.clone(),targetId:opts.targetId,startAt:performance.now(),
+    mesh:orb,enhanced:opts.enhanced,fx:opts.fx,origin:start.clone(),targetId:opts.targetId,startAt:performance.now(),
     end:start.clone().addScaledVector(dir,(opts.flightMs||0)*opts.speed/1000),
     flightMs:Math.max(16,opts.flightMs||0),trail:0,trailColor:col.getHex()
   });
@@ -6510,7 +6520,7 @@ const aim=document.getElementById('aim'),sight=new THREE.Vector3(),offset=new TH
 // 准星软锁定：只用于界面显示目标框和金色准星，命中仍由服务器独立判定。
 let softTarget=null, softUntil=0;
 function updateAim(){
-  if((inHall && roomId!=='theater')||driving){ softTarget=null; hideTargetFrame(); return; }
+  if((inHall && roomId!=='theater'&&!inEncore)||driving){ softTarget=null; hideTargetFrame(); return; }
   camera.getWorldDirection(sight);
   let nearest=Infinity, found=null;
   function check(root,type,id){
@@ -6538,6 +6548,7 @@ function combatView(type,id){
     const n=npcViews.get(id);
     return n?.hostile && n.hp>0 && n.wizard.root.visible?n:null;
   }
+  if(inEncore)return null;
   const r=Multiplayer.remotes.get(id);
   if(!r || r.deadSync || r.shielded || !r.wizard.root.visible)return null;
   const v=r.wizard.root.position;
@@ -6547,7 +6558,7 @@ function targetScore(type,id,reach=Rules.skillRange){
   const v=combatView(type,id);
   if(!v)return Infinity;
   const p=player.root.position,cost=Rules.score(p,v,camYaw+Math.PI,reach);
-  if(roomId==='theater')return Number.isFinite(cost)?cost:Infinity;
+  if(inEncore||roomId==='theater')return Number.isFinite(cost)?cost:Infinity;
   return Number.isFinite(cost)&&!Rules.sightBlocked(p.x,p.z,v.x,v.z)?cost:Infinity;
 }
 function autoAimTarget(reach=Rules.basicRange(myClass().id)){
@@ -6565,7 +6576,7 @@ function attackTarget(reach=Rules.basicRange(myClass().id)){
 }
 function castSpell(){
   const now=performance.now();
-  if((inHall && roomId!=='theater') || driving || chatBox.open || profile.open || oracle.open || combat.dead || creationOpen || shopOpen || sessionStatus!=='alive')return;
+  if((inHall && roomId!=='theater'&&!inEncore) || driving || chatBox.open || profile.open || oracle.open || combat.dead || creationOpen || shopOpen || sessionStatus!=='alive')return;
   if(now<combat.stunUntil || now<combat.sleepUntil || now<attackUntil || now<retryAttackAt)return;
   const target=attackTarget();
   if(!target){retryAttackAt=now+200;combatHint('正面 '+Rules.basicRange(myClass().id)+' 米内没有目标');return;}
@@ -6732,7 +6743,7 @@ function useSpecial(skillId){
   Multiplayer.sendEvent({type:'special',skillId:id});
 }
 function useClassSkill(id){
-  if((inHall && roomId!=='theater')||driving||creationOpen||combat.dead||shopOpen||chatBox.open||sessionStatus!=='alive')return;
+  if((inHall && roomId!=='theater'&&!inEncore)||driving||creationOpen||combat.dead||shopOpen||chatBox.open||sessionStatus!=='alive')return;
   const at=performance.now();
   if(at<combat.stunUntil||at<combat.sleepUntil)return combatHint('暂时无法行动');
   if(id==='foretell'&&combat.foretold)return combatHint('预言生效中 · 下一击必闪');
@@ -6866,7 +6877,7 @@ function victimShoutFx(d){
 const fallingFx=[]; const bonfireFx=new Map(); const spiritFx=new Map();
 function makeSpiritMesh(){
   const grp=new THREE.Group();
-  const mat=new THREE.MeshBasicMaterial({color:0x9fe8ff,transparent:true,opacity:.55,depthWrite:false});
+  const mat=new THREE.MeshBasicMaterial({color:0x9fe8ff,transparent:true,opacity:.82,depthWrite:false});
   const head=new THREE.Mesh(new THREE.SphereGeometry(.30,14,12),mat); head.position.y=.55; grp.add(head);
   const bodyM=new THREE.Mesh(new THREE.ConeGeometry(.42,1.0,12),mat); bodyM.position.y=-.15; bodyM.rotation.x=Math.PI; grp.add(bodyM);
   const eyeMat=new THREE.MeshBasicMaterial({color:0x0b2b3d});
@@ -6875,7 +6886,16 @@ function makeSpiritMesh(){
   scene.add(grp);
   return grp;
 }
-function spiritesFxReset(){}
+function removeSpirit(id,entry){
+  scene.remove(entry.mesh);
+  const parts=new Set();
+  entry.mesh.traverse(o=>{if(o.geometry)parts.add(o.geometry);if(o.material)parts.add(o.material)});
+  parts.forEach(p=>p.dispose());spiritFx.delete(id);
+}
+function resetSpirits(){
+  for(const [id,entry] of spiritFx)removeSpirit(id,entry);
+  spiritActive=false;spiritMode='attack';
+}
 function spiritsFx(list){
   const seen=new Set();
   for(const sp of (list||[])){
@@ -6884,11 +6904,10 @@ function spiritsFx(list){
     if(!entry){ entry={mesh:makeSpiritMesh(),x:sp.x,z:sp.z,angle:sp.angle||0,mode:sp.mode}; spiritFx.set(sp.ownerId,entry); }
     entry.x=sp.x; entry.z=sp.z; entry.angle=sp.angle||0; entry.mode=sp.mode;
     if(sp.ownerId===Multiplayer.myId){ spiritActive=true; spiritMode=sp.mode||spiritMode; }
-    if(sp.ownerId===Multiplayer.myId && sp.mode==='stop') spiritActive=true;
+
   }
-  for(const [oid,entry] of [...spiritFx]){
-    if(!seen.has(oid)){ scene.remove(entry.mesh); spiritFx.delete(oid); if(oid===Multiplayer.myId) spiritActive=false; }
-  }
+  for(const [oid,entry] of spiritFx)if(!seen.has(oid))removeSpirit(oid,entry);
+  spiritActive=seen.has(Multiplayer.myId);
 }
 function bonfireEndFx(d){
   const b=bonfireFx.get(d.id);
@@ -7688,7 +7707,7 @@ document.getElementById('btnCloth')?.addEventListener('click',()=>{
 });
 
 addEventListener('keydown', e=>{
-  if(quizOpen||track.modal) return;
+  if(quizOpen||track.modal||encore.blocked) return;
   if(track.active && !['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))return;
   if(gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||(questLog.open||document.getElementById('birthdayCurtain').open)||document.getElementById('sealedDialog').open)return;
   if(chatBox.open || e.isComposing || e.target.tagName==='INPUT') return;
@@ -7704,7 +7723,7 @@ addEventListener('keydown', e=>{
     else door.click();
     return;
   }
-  if(inHall && roomId!=='theater' && !['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'].includes(e.code)) return;
+  if(inHall && roomId!=='theater'&&!inEncore && !['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'].includes(e.code)) return;
 
   if(e.code==='KeyQ' && !e.repeat) useSkill();
   if(/^Digit[1-4]$/.test(e.code) && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey){ const a=activeClassSkills()[Number(e.code.slice(-1))-1]; if(a){ useClassSkill(a.id); return; } }
@@ -7925,7 +7944,7 @@ function updatePlayer(dt, t){
   if(keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
   move.add(fwd.clone().multiplyScalar(-joyVec.y));
   move.add(right.clone().multiplyScalar(joyVec.x));
-  const blocked = track.modal || quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || bagDialog.open || coinShop.open || (questLog.open||document.getElementById('birthdayCurtain').open) || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
+  const blocked = encore.blocked || (inEncore&&combat.hp<=0) || track.modal || quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || bagDialog.open || coinShop.open || (questLog.open||document.getElementById('birthdayCurtain').open) || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
   if(blocked) move.set(0, 0, 0);
   const mag = move.length();
   const running = runMode || keys['ShiftLeft'] || keys['ShiftRight'];
@@ -7959,7 +7978,7 @@ function updatePlayer(dt, t){
     player.root.position.addScaledVector(move, speed*dt);
     walkPhase += dt * (running ? 11 : 8);
   }
-  if(!driving && firing && !blocked && (!inHall || roomId==='theater')){
+  if(!driving && firing && !blocked && (!inHall || inEncore || roomId==='theater')){
     // 开火时面朝镜头方向 (可边走边横移射击, 不再被走路朝向绑住)
     player.root.rotation.y = angleLerp(player.root.rotation.y, Math.atan2(fwd.x, fwd.z), Math.min(1, dt*18));
     castSpell(); // 按冷却连发; 空中也能打 (castSpell 不查离地状态)
@@ -7968,7 +7987,7 @@ function updatePlayer(dt, t){
   }
   // 边界 + 碰撞推出
   const p = player.root.position, rr = Math.hypot(p.x, p.z);
-  const limit=inHall ? 11 : WORLD_R-(driving?3.2:1.5);
+  const limit=inEncore?12:inHall ? 11 : WORLD_R-(driving?3.2:1.5);
   if(roomId==='theater'){
     p.x=THREE.MathUtils.clamp(p.x,-8.6,8.6);
     p.z=THREE.MathUtils.clamp(p.z,-12.5,19.4);
@@ -7978,7 +7997,7 @@ function updatePlayer(dt, t){
     if(d > 0.0001 && d < min){ p.x = o.x + dx/d*min; p.z = o.z + dz/d*min; }
   }
   if(!inHall&&!track.active)Rules.pushWalls(p,driving?2.2:.55);
-  if(!blocked && (!inHall || roomId==='theater') && !driving)checkPickups();
+  if(!blocked && (!inHall || inEncore || roomId==='theater') && !driving)checkPickups();
   // 跳跃重力（落点为当前地形高度）
   const groundY = inHall ? 0 : terrainHeight(p.x, p.z);
   if(!grounded || p.y > groundY + .02){
@@ -8165,7 +8184,7 @@ function updateWorld(dt, t){
     b.mesh.rotation.y+=dt*1.5;
     const sc=1+Math.sin(t*17+b.seed)*.05;
     b.mesh.scale.set(sc,1+Math.sin(t*21+b.seed)*.12,sc);
-    if(Math.random()<dt*5 && (!inHall||roomId==='theater')) burst(new THREE.Vector3(b.mesh.position.x+(Math.random()-.5)*b.radius*1.5,1.3,b.mesh.position.z+(Math.random()-.5)*b.radius*1.5),0xff9a3c,3,1.1,.45,.35,.7);
+    if(Math.random()<dt*5 && (!inHall||inEncore||roomId==='theater')) burst(new THREE.Vector3(b.mesh.position.x+(Math.random()-.5)*b.radius*1.5,1.3,b.mesh.position.z+(Math.random()-.5)*b.radius*1.5),0xff9a3c,3,1.1,.45,.35,.7);
   }
   for(let i=fallingFx.length-1;i>=0;i--){
     const f=fallingFx[i], k=Math.min(1,(performance.now()-f.start)/f.dur);
@@ -8174,16 +8193,17 @@ function updateWorld(dt, t){
     if(k>=1){ burst(f.to.clone(),0xffffff,20,2.6,.6,.4,1.1); scene.remove(f.obj); fallingFx.splice(i,1); }
   }
   for(const [oid,sp] of spiritFx){
+    if(Math.hypot(sp.mesh.position.x-sp.x,sp.mesh.position.z-sp.z)>8)sp.mesh.position.set(sp.x,0,sp.z);
     sp.mesh.position.x=THREE.MathUtils.lerp(sp.mesh.position.x,sp.x,Math.min(1,dt*9));
     sp.mesh.position.z=THREE.MathUtils.lerp(sp.mesh.position.z,sp.z,Math.min(1,dt*9));
-    sp.mesh.position.y=1.15+Math.sin(t*3+(oid.charCodeAt(0)||0))*.10;
+    sp.mesh.position.y=(inHall?0:terrainHeight(sp.mesh.position.x,sp.mesh.position.z))+1.34+Math.sin(t*3+(oid.charCodeAt(0)||0))*.10;
     sp.mesh.rotation.y=sp.angle||0;
     const pulse=sp.mode==='attack'?1+Math.sin(t*10)*.12:1;
     sp.mesh.scale.setScalar(pulse);
   }
   if(combat.petShield&&performance.now()>=combat.petShieldUntil){combat.petShield=0;updateCombatHUD();}
   updatePetViews(t,dt);
-  if(roomId==='world'||roomId==='theater') updateNpcs(t,dt);
+  if(inEncore||roomId==='world'||roomId==='theater') updateNpcs(t,dt);
   if(!inHall){
   updateSpray(t);
   updatePetBoxes();
@@ -8217,6 +8237,7 @@ function updateWorld(dt, t){
     pr.mesh.quaternion.copy(camera.quaternion);
     const spin=pr.fx==='star'?7:pr.fx==='card'?11:0;
     pr.mesh.rotateZ(spin ? k*pr.flightMs*.001*spin : Math.sin(k*6)*.15);
+    if(pr.enhanced)enhanceBolt(pr,scene,dt,k);
     pr.trail-=dt;
     if(pr.trail<=0){pr.trail=quality.shadows?.04:.08;burst(pp,pr.trailColor,2,.45,.26,.19,0);}
     if(k>=1){scene.remove(pr.mesh);projectiles.splice(i,1);}
@@ -8345,7 +8366,7 @@ function setNpcs(items){
       scene.add(ring);
       if(data.rank){
         const custom=data.modelKind==='sunzheng'||data.modelKind==='shill';
-        const scale=custom?(data.modelKind==='sunzheng'?1.08:1.0):(data.rank==='boss'?1.65:1.16);
+        const scale=inEncore&&data.modelKind==='dove'?0.81:custom?(data.modelKind==='sunzheng'?1.08:1.0):(data.rank==='boss'?1.65:1.16);
         wizard.body.scale.setScalar(scale);
         if(!custom)wizard.label.position.y=2.9*scale;
       }
@@ -9191,9 +9212,9 @@ function updatePetViews(t,dt){
   const prevX=updatePetViews._px??pNow.x, prevZ=updatePetViews._pz??pNow.z;
   const myMoving=dt>0&&Math.hypot(pNow.x-prevX,pNow.z-prevZ)/dt>.6;
   updatePetViews._px=pNow.x; updatePetViews._pz=pNow.z;
-  if(!inHall&&!driving&&!combat.muscleSuit&&myCard&&sessionStatus==='alive'&&!combat.dead)targets.set(Multiplayer.myId||'self',{card:myCard,x:pNow.x,y:pNow.y,z:pNow.z,rot:player.root.rotation.y,moving:myMoving});
+  if((!inHall||inEncore)&&!driving&&!combat.muscleSuit&&myCard&&sessionStatus==='alive'&&!combat.dead)targets.set(Multiplayer.myId||'self',{card:myCard,x:pNow.x,y:pNow.y,z:pNow.z,rot:player.root.rotation.y,moving:myMoving});
   for(const [id,r] of Multiplayer.remotes){
-    if(!inHall&&r.petCard&&!r.petDead&&r.wizard.root.visible)targets.set(id,{card:r.petCard,bond:r.petBond,x:r.wizard.root.position.x,y:r.wizard.root.position.y,z:r.wizard.root.position.z,rot:r.targetRot||0,moving:r.moving});
+    if((!inHall||inEncore)&&r.petCard&&!r.petDead&&r.wizard.root.visible)targets.set(id,{card:r.petCard,bond:r.petBond,x:r.wizard.root.position.x,y:r.wizard.root.position.y,z:r.wizard.root.position.z,rot:r.targetRot||0,moving:r.moving});
   }
   for(const [oid,v] of petViews)if(!targets.has(oid)){disposePet(v);petViews.delete(oid);}
   const bowing=performance.now()<petBowUntil;
@@ -9387,7 +9408,7 @@ function updateNpcs(t,dt){
       n.greeted=true;
       showToast(n.name+'：我排了一晚上，怎么就你有邀请函？');
     }
-    const shortPool=shortLinesFor(n.id);
+    const shortPool=inEncore?null:shortLinesFor(n.id);
     if(shortPool && d<7 && !n.greeted && sessionStatus==='alive' && !combat.dead){
       n.greeted=true;
       showToast(n.name+'：'+talkPick(n.id,'short',shortPool));
@@ -9431,7 +9452,7 @@ function updateNpcs(t,dt){
   const bpccDStore=Math.hypot(p.x-84.5,p.z-18.5), bpccDPress=Math.hypot(p.x-84.5,p.z-29.5), bpccDBoss=Math.hypot(p.x-83.5,p.z-24);
   if(coinBtn) coinBtn.hidden=!nearCoinTrader||shopOpen||chatBox.open||profile.open||oracle.open||clothShop.open||coinShop.open||bagDialog.open||creationOpen;
   const nearGatekeeperPrompt=sessionStatus==='alive'&&!combat.dead&&!creationOpen&&!inHall&&!driving&&Math.hypot(p.x-2,p.z+60)<4.6;
-  const promptBlocked=quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
+  const promptBlocked=encore.blocked||quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
     gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||bpccPanel.open||(questLog.open||document.getElementById('birthdayCurtain').open)||chatBox.open||document.getElementById('sealedDialog').open;
   let topKey='';
   if(promptBlocked){
@@ -9439,6 +9460,8 @@ function updateNpcs(t,dt){
   } else {
     const distTo=(x,z)=>Math.hypot(p.x-x,p.z-z);
     const candidates=[];
+    if(distTo(125,-125)<=6)candidates.push({key:'encore',priority:120,dist:distTo(125,-125),icon:'♠',
+      title:'进入魔术秘境',sub:'五幕加演 · 组队 · 印章兑换',action:()=>{sendPosition();encore.open()}});
     if(nearbyFan&&!driving) candidates.push({key:'fan:'+nearbyFan.id,priority:30,dist:distTo(nearbyFan.x,nearbyFan.z),icon:'💬',title:nearbyFan.name,sub:'闲聊一下',action:()=>askFan.click()});
     if(nearbyOracle) candidates.push({key:'oracle:'+nearbyOracle.id,priority:45,dist:nearbyOracle.d,icon:'🔮',title:nearbyOracle.name,sub:'请教神明',action:()=>askOracle.click()});
     if(nearRent) candidates.push({key:'rent',priority:55,dist:nearRentDist,icon:'🏪',title:'奥莱店面',sub:'招商中 · 敬请期待',action:()=>rentBtn.click()});
@@ -9565,6 +9588,21 @@ function switchMap(room){
   if(!room) room='world';
   Multiplayer._lastPos=null;
   if(room===roomId) return;
+  resetSpirits();
+  if(inEncore){
+    for(const [key,n] of npcViews)if(key.startsWith('encore-')){
+      n.wizard.root.removeFromParent();n.ring.removeFromParent();
+      for(const root of [n.wizard.root,n.ring])root.traverse(o=>{
+        if(o.userData.sharedPart)return;
+        if(o.isSprite){o.material?.map?.dispose();o.material?.dispose()}
+        else if(o.isMesh){o.geometry?.dispose();o.material?.dispose?.()}
+      });
+      npcViews.delete(key);
+    }
+  }
+  const fromEncore=inEncore;
+  inEncore=room.startsWith('encore-');encore.map(inEncore,scene);
+  document.body.classList.toggle('inEncore',inEncore);
   const inside=room!=='world';
   social?.stop();
   nearbyFan=null;askFan.hidden=true;gossip.close();hideInteractPrompt();
@@ -9574,22 +9612,22 @@ function switchMap(room){
   hall.room.visible=room==='hall';
   theater.room.visible=room==='theater';
   document.body.classList.toggle('inHall',inside);
-  document.body.classList.toggle('theater',room==='theater');
+  document.body.classList.toggle('theater',room==='theater'||inEncore);
   door.textContent=inside?'返回广场':'进入魔术城堡';
   door.classList.toggle('exit',inside);
-  const title=room==='theater'?'✦ 旮旯剧场':room==='hall'?'✦ 魔术城堡 · 和平区':'✦ 魔术世界';
+  const title=inEncore?'✦ 魔术师的加演':room==='theater'?'✦ 旮旯剧场':room==='hall'?'✦ 魔术城堡 · 和平区':'✦ 魔术世界';
   document.querySelector('#hud h1').textContent=title;
   document.getElementById('hallTitle').textContent=title;
-  document.getElementById('channel').textContent=room==='theater'?'剧场聊天':room==='hall'?'研讨厅聊天':'广场聊天';
-  chatText.placeholder=room==='theater'?'和剧场里的人说…':room==='hall'?'和厅内魔术师讨论…':'说给广场上的人听…';
-  const words=room==='theater'?['好戏开场','请坐前排','这个手彩绝了','再来一个']:room==='hall'?['你好！','我来演示','再翻一张','有什么思路？']:['你好！','泉边集合','一起打怪','快来帮忙'];
+  document.getElementById('channel').textContent=inEncore?'队伍聊天':room==='theater'?'剧场聊天':room==='hall'?'研讨厅聊天':'广场聊天';
+  chatText.placeholder=inEncore?'和队友说…':room==='theater'?'和剧场里的人说…':room==='hall'?'和厅内魔术师讨论…':'说给广场上的人听…';
+  const words=inEncore?['先集合','我来引怪','躲开红圈','继续加演']:room==='theater'?['好戏开场','请坐前排','这个手彩绝了','再来一个']:room==='hall'?['你好！','我来演示','再翻一张','有什么思路？']:['你好！','泉边集合','一起打怪','快来帮忙'];
   document.querySelectorAll('#quickChat button').forEach((b,i)=>b.textContent=words[i]);
   chatBox.close(); chatLog.replaceChildren(); chatButton.classList.remove('unread');
   document.getElementById('chatFeed')?.replaceChildren();
   for(const b of bubbles.values()) b.el.remove();
   bubbles.clear();
   for(const id of [...Multiplayer.remotes.keys()]) Multiplayer.onRemoteLeave(id);
-  for(const pr of projectiles) scene.remove(pr.mesh);
+  for(const pr of projectiles){scene.remove(pr.mesh);pr.cleanup?.()}
   projectiles.length=0;
   for(const s of sweeps){ s.arc.removeFromParent();s.arc.geometry.dispose();s.arc.material.dispose(); }
   sweeps.length=0;
@@ -9597,11 +9635,11 @@ function switchMap(room){
   bursts.length=0;
   clearPickups(); pendingPickupRequests.clear(); setNpcs([]);
   setShopOpen(false); firing=false; crystalAwake=0;
-  camYaw=inside?0:Math.PI/2;
-  camDist=room==='theater'?4.6:inside?7:worldZoom;
-  camPitch=room==='theater'?0.5:0.22;
+  camYaw=inside||fromEncore?0:Math.PI/2;
+  camDist=inEncore?8:room==='theater'?4.6:inside?7:worldZoom;
+  camPitch=inEncore?.46:room==='theater'?0.5:0.22;
   camera.position.set(room==='hall'?0:room==='theater'?0:10, room==='theater'?4.2:5, room==='hall'?14:room==='theater'?12:-58);
-  showToast(room==='theater'?'旮旯剧场 · 舞台前有魔术师·孙峥和两名托儿（10 级精英副本）':room==='hall'?'和平区 · 点聊天 → 城堡，可登台、看书或发布想法':'已返回广场');
+  showToast(inEncore?'加演开场 · 注意躲开地面的红圈':room==='theater'?'旮旯剧场 · 舞台前有魔术师·孙峥和两名托儿（10 级精英副本）':room==='hall'?'和平区 · 点聊天 → 城堡，可登台、看书或发布想法':'已返回广场');
 }
 const Multiplayer = {
   mode: 'offline', // offline | connecting | online
@@ -9699,6 +9737,7 @@ const Multiplayer = {
   },
   _handleSnapshot(data){
     if((data.room||'world')!==roomId) return;
+    if(data.glory)player.glory=data.glory;
     if(data.car)carState(data);
     syncServerClock(data.serverTime);
     const seen = new Set();
@@ -9713,10 +9752,11 @@ const Multiplayer = {
       if(!seen.has(id)) this.onRemoteLeave(id);
     }
     const n = data.online ?? (this.remotes.size + 1);
-    if(sessionStatus === 'alive') this.setStatus(inHall?(roomId==='theater'?`● 旮旯剧场 · ${this.remotes.size+1} 人`:`● 研讨厅 · ${this.remotes.size+1} 人`):`● 已进入世界 · 在线 ${n} 人`);
+    if(sessionStatus === 'alive') this.setStatus(inEncore?'● 魔术秘境 · '+(this.remotes.size+1)+' 人':inHall?(roomId==='theater'?`● 旮旯剧场 · ${this.remotes.size+1} 人`:`● 研讨厅 · ${this.remotes.size+1} 人`):`● 已进入世界 · 在线 ${n} 人`);
   },
   _handleData(data){
     if(!data || !data.type) return;
+    if(encore.on(data))return;
     social?.receive(data);
     if(data.type.startsWith('race')){track.receive(data);return;}
     // Only the most recent full snapshot is relevant on returning to town.
@@ -9921,7 +9961,7 @@ const Multiplayer = {
       const start = new THREE.Vector3(data.x, data.y, data.z);
       const dir = new THREE.Vector3(data.dx, data.dy, data.dz);
       if(dir.lengthSq() > 0) spawnSpell(start, dir, data.color, {
-        fx:data.fx,speed:data.speed,targetId:data.targetId,flightMs:data.flightMs,
+        fx:data.fx,speed:data.speed,targetId:data.targetId,flightMs:data.flightMs,enhanced:data.plus===5&&(data.from===this.myId||!encore.hide&&audibleLevel(data)>0),
       });
       const rr = this.remotes.get(data.from);
       if(rr) rr.castUntil = performance.now() + 450;
@@ -10027,6 +10067,7 @@ const Multiplayer = {
     }
     r.targetPos.set(data.x || 0, data.y || 0, data.z || 0);
     if(data.classId) r.classId = data.classId;
+    r.wizard.glory=data.glory;
     r.targetRot = data.rot || 0;
     r.petCard = data.pet || ''; r.petBond=data.petBond||0; r.petDead = !!data.dead;
     r.moving = !!data.moving;
@@ -10058,6 +10099,7 @@ const Multiplayer = {
   onRemoteLeave(id){
     const r = this.remotes.get(id);
     if(r){
+      dropStyle(r.wizard);
       scene.remove(r.wizard.root);
       disposeNameSprite(r.wizard.label);
       ;(r.wizard.fashion||r.wizard.bunny)?.release();
@@ -10104,6 +10146,7 @@ const Multiplayer = {
   },
   sendRaw(obj){
     if(this.ws && this.ws.readyState === WebSocket.OPEN){
+      if(inEncore&&obj.type==='move')obj.encore=roomId;
       try{ this.ws.send(JSON.stringify(obj)); return true; }catch(e){}
     }
     return false;
@@ -10170,7 +10213,7 @@ const Multiplayer = {
       pendingChat=null;
       chatBox.close();
       pendingSnapshot=pendingNpcs=null;
-      setNpcs([]);
+      resetSpirits();encore.reset();setNpcs([]);
       this.mode = 'offline';
       this.authenticated = false;
       if(sessionStatus !== 'need_create') sessionStatus = 'connecting';
@@ -10362,6 +10405,17 @@ function updateSkyBodies(hour){
   if(scene.userData.skyStars)scene.userData.skyStars.position.copy(camera.position);
 }
 /* ---------- 主循环 ---------- */
+const encore=encoreUI({hero:player,send:m=>Multiplayer.sendEvent(m),reset:resetGameInput,toast:showToast,
+  shop:()=>({forge:nearShop()||nearClothPos(),buy:nearClothPos()||!inHall&&Math.hypot(player.root.position.x-125,player.root.position.z+125)<=6}),
+  create:()=>createWizard(pendingColor,'',false,true),
+  wear:w=>applyGearVisual(w,{...player.styleGear,robeColor:pendingColor})});
+for(const id of ['bagStyle','bagForge','shopStyle','shopForge','forgeOpen']){
+  document.getElementById(id).onclick=()=>{
+    if(inHall||driving||combat.dead)return showToast('回到小岛步行时打开荣耀衣橱');
+    bagDialog.close();clothShop.close();setShopOpen(false);sendPosition();
+    encore.wardrobe(id.endsWith('Style')?'title':'forge');
+  };
+}
 const clock = new THREE.Clock();
 let firstFrame = true;
 let lastRenderAt=0, perfFrames=0, perfStart=0;
@@ -10392,6 +10446,13 @@ function animate(now){
     updateActionCooldowns();
     updateCulling();
     updateWorld(dt, t);
+    styleActor(player,scene,t,0,!!Multiplayer._lastPos?.moving,combat.dead||driving||combat.muscleSuit);
+    for(const r of Multiplayer.remotes.values()){
+      const d=player.root.position.distanceTo(r.wizard.root.position);
+      r.wizard.label.visible=d<40;
+      styleActor(r.wizard,scene,t,d,r.moving,encore.hide||r.deadSync);
+    }
+    encore.frame(t);
   if(window.__airportMaybeLoad && !inHall){ const ap=player.root.position; window.__airportMaybeLoad(ap.x,ap.z); }
   if(window.__airportTick && !inHall) window.__airportTick(Math.min(dt, .05));
     autoClosePanels();

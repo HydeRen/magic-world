@@ -158,7 +158,8 @@ const BIRTHDAY_PLAYER_ID = 'ad1ca52a-4fdc-44c6-b308-8b295bc63fc1';
 const BIRTHDAY_HOST_IDS = [];
 const Show=require('./birthday.js');
 const QUEST_LINES=Show.lines;
-const wandAtk = c => GEAR[c.wandId]?.atk || 0;
+const Glory=require('./glory');
+const wandAtk = c => (GEAR[c.wandId]?.atk || 0)+2*(c.glory?.plus||0);
 const hatDef = c => GEAR[c.hatId]?.def || 0;
 const GCD_MS = 500; // 保留特殊角色技能的锁定时间
 
@@ -783,7 +784,7 @@ function parseGearJson(json) {
     const owned = Array.isArray(g.owned) ? g.owned.filter(id => typeof id === 'string' && own(GEAR, id)) : [];
     const pick = (v, slot) => (own(GEAR, v) && GEAR[v].slot === slot && owned.includes(v)) ? v : '';
     const fashionOwned = Array.isArray(g.fashionOwned) ? [...new Set(g.fashionOwned.filter(id=>FASHIONS.has(id)))] : [];
-    return { fashionOwned, fashionId:fashionOwned.includes(g.fashionId)?g.fashionId:'', gearOwned: owned, robeId: pick(g.robeId, 'robe'), hatId: pick(g.hatId, 'hat'), wandId: pick(g.wandId, 'wand') };
+    return { glory:Glory.read(g.glory), fashionOwned, fashionId:fashionOwned.includes(g.fashionId)?g.fashionId:'', gearOwned: owned, robeId: pick(g.robeId, 'robe'), hatId: pick(g.hatId, 'hat'), wandId: pick(g.wandId, 'wand') };
   } catch { return { gearOwned: [], robeId: '', hatId: '', wandId: '' }; }
 }
 // Old characters keep their progression. Normalize retired professions on read.
@@ -803,7 +804,7 @@ function rowToCharacter(row) {
     level: Math.min(Math.max(row.level || 1, 1), MAX_LEVEL),
     xp: Math.min(Math.max(row.xp || 0, 0), XP_FOR_LEVEL[MAX_LEVEL]),
     discovered: (() => { try { const a = JSON.parse(row.discovered_json || '[]'); return Array.isArray(a) ? a.filter(id => LANDMARKS.some(l => l.id === id)) : []; } catch { return []; } })(),
-    gearOwned: gear.gearOwned,
+    glory: gear.glory||Glory.read(), gearOwned: gear.gearOwned,
     robeId: gear.robeId,
     hatId: gear.hatId,
     wandId: gear.wandId,
@@ -839,6 +840,8 @@ function rowToCharacter(row) {
   };
 }
 function characterRow(c) {
+  // A run never replaces the island save, including a crash or a short disconnect.
+  if(c.encoreHome)c={...c,...c.encoreHome};
   return {
     identity_id: c.identityId,
     version: c.version || 1,
@@ -875,7 +878,7 @@ function characterRow(c) {
     level: Math.min(Math.max(c.level || 1, 1), MAX_LEVEL),
     xp: Math.min(Math.max(c.xp || 0, 0), XP_FOR_LEVEL[MAX_LEVEL]),
     discovered_json: JSON.stringify(c.discovered || []),
-    gear_json: JSON.stringify({ fashionOwned:c.fashionOwned||[], fashionId:c.fashionId||'', owned: c.gearOwned || [], robeId: c.robeId || '', hatId: c.hatId || '', wandId: c.wandId || '' }),
+    gear_json: JSON.stringify({ glory:c.glory, fashionOwned:c.fashionOwned||[], fashionId:c.fashionId||'', owned: c.gearOwned || [], robeId: c.robeId || '', hatId: c.hatId || '', wandId: c.wandId || '' }),
     updated_at: now(),
   };
 }
@@ -885,6 +888,7 @@ function saveCharacter(c) {
 }
 function publicCharacter(c) {
   return {
+    glory:glory.look(c),
     skewer:!!stmt.snack.get(c.identityId,c.version)?.available,
     id: c.identityId,
     version: c.version || 1,
@@ -1061,6 +1065,7 @@ function loadPickups() {
 }
 function sendPickups(ws) {
   const room=ws._mwSession?.player?.room || 'world';
+  if(room.startsWith('encore-')){send(ws,{type:'npcList',items:activeNpcs(room)});return;}
   if(room==='hall') { send(ws,table); return; }
   if(room==='theater'){
     send(ws, {type:'npcList', items: activeNpcs('theater')});
@@ -1103,6 +1108,36 @@ const racing=Race.create({
     p.combatEpoch++;p.moving=false;
     Companions.reset(p);spirits.delete(p.identityId);
   }
+});
+const glory=Glory.create({db,stmt,save:saveCharacter,combat:sendCombat,send,nearShop,
+  nearCloth:p=>Math.hypot(p.x-CLOTH_FRONT.x,p.z-CLOTH_FRONT.z)<=7.5,
+  fullDeck:p=>fashionProgress(p,'SHCD').every(s=>s.count===s.total)});
+const inTrial=p=>!!p?.encoreHome;
+const combatRoom=p=>p?.room==='theater'||inTrial(p);
+function shiftScene(p){
+  p.combatEpoch++;p.moving=false;p.mirror=null;p.voice=false;p.hiddenUntil=0;
+  Companions.reset(p);spirits.delete(p.identityId);
+}
+function sceneSession(p){
+  send(p.ws,{type:'session',status:'alive',identityId:p.identityId,character:publicCharacter(p),serverTime:now()});
+  sendPickups(p.ws);
+}
+const encore=require('./encore').create({players,db,send,save:saveCharacter,sync:syncNpcs,hit:theaterHitPlayer,
+  eligible:p=>!drivenCar(p)&&!p.racing&&!p.muscleSuit&&!p.quizPending&&!p.star&&
+    !(now()<p.stunUntil||now()<p.sleepUntil||now()<(p.lastCombatAt||0)+5000),
+  enter(p,id,i,old){
+    const {x,y,z,hp,rot,shieldUntil}=p;
+    p.encoreHome=old?.encoreHome||{x,y,z,hp,rot,room:'world',hall:false,shieldUntil};
+    shiftScene(p);
+    Object.assign(p,{room:id,hall:true,x:old?.x??(i%2?2:-2),z:old?.z??(i<2?4:6),rot:0,y:0,
+      hp:old?.hp??p.maxHp,shieldUntil:0});
+    sceneSession(p);
+  },
+  leave(p,online){
+    shiftScene(p);Object.assign(p,p.encoreHome);delete p.encoreHome;
+    if(online)sceneSession(p);
+  },
+  refresh(p){if(players.get(p.identityId)===p)sendCombat(p)}
 });
 const car=cars[0]; // 兼容旧快照字段 car（主车 = 奥迪 TTS）
 const carById=new Map(cars.map(c=>[c.id,c]));
@@ -1202,6 +1237,7 @@ function keepDeadlines(p){
 function deactivateSession(session) {
   const p = session.player;
   if (p && players.get(p.identityId) === p) {
+    encore.detach(p);spirits.delete(p.identityId);
     leaveStars(p);
     racing.detach(p);
     park(p,true);
@@ -1299,6 +1335,7 @@ function handleHello(session, msg) {
   if (old && old !== session) {
     const oldPlayer = old.player;
     if (oldPlayer && players.get(identity.id) === oldPlayer) {
+      encore.detach(oldPlayer);spirits.delete(oldPlayer.identityId);
       racing.detach(oldPlayer);
       park(oldPlayer,true);
       saveCharacter(oldPlayer);
@@ -1359,7 +1396,7 @@ function handleHello(session, msg) {
   }
   const p = activateCharacter(ch, session);
   send(session.ws, { type: 'session', status: 'alive', identityId: identity.id, character: publicCharacter(p), serverTime: now(), ...extra });
-  racing.resume(p);
+  racing.resume(p);encore.resume(p);
   deliverDreamPayouts(p);
   sendQuestState(p);
   sendPickups(session.ws);
@@ -1425,13 +1462,17 @@ function handleMove(session, msg) {
   const p = session.player;
   if (p && now() < (p.sleepUntil || 0)) return;
   if (!p || p.state === 'dead') return;
-  if (!!msg.hall !== !!p.hall) return;
+  if (!!msg.hall !== !!p.hall || (msg.encore && msg.encore!==p.room)) return;
   const veh=drivenCar(p);
   if(!!msg.driving!==!!veh)return;
   if (!isNum(msg.x) || !isNum(msg.z)) return;
   let x = clamp(msg.x, -WORLD_R, WORLD_R);
   let z = clamp(msg.z, -WORLD_R, WORLD_R);
-  if(p.hall && p.room==='theater'){
+  if(inTrial(p)){
+    if(!p.hp||msg.encore!==p.room)return;
+    const ratio=Math.max(1,Math.hypot(x,z)/12);
+    x/=ratio;z/=ratio;
+  }else if(p.hall && p.room==='theater'){
     x=clamp(msg.x,-8.6,8.6); z=clamp(msg.z,-12.5,19.4);
   }else{
     const r = Math.hypot(x, z);
@@ -1497,7 +1538,7 @@ function legalTarget(p,t,at) {
 }
 function pickSkillTarget(p,msg,maxRange=Rules.skillRange) {
   const at=now();
-  const blocked=p.room==='theater'?(()=>false):sightBlocked;
+  const blocked=combatRoom(p)?(()=>false):sightBlocked;
   return Battle.choose(p,msg,[...roomNpcs(p),...players.values()],maxRange,
     t=>legalTarget(p,t,at),blocked);
 }
@@ -1506,7 +1547,7 @@ function combatReply(p,action,until,message='',extra={}){
 }
 function handleCast(session,msg) {
   const p=session.player,at=now();
-  if(!p || p.state!=='alive' || p.hp<=0 || (p.hall && p.room!=='theater') || drivenCar(p)) return;
+  if(!p || p.state!=='alive' || p.hp<=0 || (p.hall && !combatRoom(p)) || drivenCar(p)) return;
   const w=Rules.basic, cls=classOf(p);
   if(at<(p.attackUntil||0)) return combatReply(p,'basic',p.attackUntil,'普攻冷却中');
   const pick=pickSkillTarget(p,msg,Rules.basicRange(cls.id));
@@ -1522,10 +1563,10 @@ function handleCast(session,msg) {
   const dx=target.x-x,dy=(target.y||0)+1.45-y,dz=target.z-z;
   const length=Math.hypot(dx,dy,dz)||1;
   const epoch=p.combatEpoch;
-  const blocked=p.room==='theater'?(()=>false):sightBlocked;
+  const blocked=combatRoom(p)?(()=>false):sightBlocked;
   const castId=Battle.launch(p,target,profile,(origin,sameLife)=>{
     const impact=now();
-    if(players.get(p.identityId)!==p || (p.hall && p.room!=='theater') || p.hp<=0 || epoch!==p.combatEpoch) return;
+    if(players.get(p.identityId)!==p || (p.hall && !combatRoom(p)) || p.hp<=0 || epoch!==p.combatEpoch) return;
     if(!sameLife || !legalTarget(p,target,impact) ||
        (target.identityId && players.get(targetId)!==target) ||
        blocked(origin.x,origin.z,target.x,target.z)){
@@ -1534,7 +1575,7 @@ function handleCast(session,msg) {
     applyStrike(p,target,pick.npc,{weaponId:w.id,dmg,forced,fx,flipBoost},impact);
   });
   broadcast({type:'cast',castId,from:p.identityId,name:p.name,classId:p.classId,
-    targetId,weaponId:w.id,fx,color:Rules.effects[fx].color,dmg,speed:w.speed,x,y,z,
+    targetId,weaponId:w.id,fx,plus:p.glory?.plus||0,color:Rules.effects[fx].color,dmg,speed:w.speed,x,y,z,
     dx:dx/length,dy:dy/length,dz:dz/length,flightMs:profile.startupMs,
     until:p.attackUntil,serverTime:at},null,p.room||'world');
 }
@@ -1950,7 +1991,7 @@ const theaterNpcs=[
     goal:null, target:null, aggroUntil:0, dmgBy:{}, speed:2.7, atkRange:1.9, baseDmg:24, attackMs:2200, windupMs:1000 },
 ];
 const theaterNpcById=new Map(theaterNpcs.map(n=>[n.id,n]));
-const roomNpcs=p=>(p?.room==='theater')?theaterNpcs:npcs;
+const roomNpcs=p=>inTrial(p)?encore.units(p.room):(p?.room==='theater')?theaterNpcs:npcs;
 const allCombatNpcs=room=>room==='theater'?theaterNpcs:npcs;
 let bossAt=now()+180000;
 for(const n of npcs) {
@@ -1986,7 +2027,7 @@ let npcFlush=null;
 refreshRaid(now());
 function activeNpcs(room='world') {
   const at=now();
-  const list=room==='theater'?theaterNpcs:npcs.filter(n=>n.room!=='theater');
+  const list=room.startsWith('encore-')?encore.units(room):room==='theater'?theaterNpcs:npcs.filter(n=>n.room!=='theater');
   return list.filter(n=>n.hp>0).map(({id,name,hostile,x,y,z,hp,maxHp,radius,windup,castMs,tx,tz,angle,moving,rank,gate,fan,host,targetId,vulnerableUntil,mode,modelKind,questKind,gender,sleepUntil,slowUntil,ribbonUntil,inCar,level,armor,room,windupKind,aoeRange}) => {
     const castLeft=Math.max(0,(windup||0)-at);
     return {id,name,hostile,x,y:(y??(host?0:undefined)),z,hp,maxHp,radius,windup,castLeft,castMs:castLeft>0?(castMs||0):0,windupKind:windupKind||null,windupRadius:windupKind==='aoe'?(aoeRange||6):undefined,
@@ -2004,6 +2045,7 @@ function queueTheaterUpdate(){
   theaterFlush.at=at; syncNpcs('theater');
 }
 function queueNpcUpdate(n){
+  if(n?.room?.startsWith('encore-'))return;
   if(n?.room==='theater'){queueTheaterUpdate();return;}
   if(!npcFlush) npcFlush=setTimeout(syncNpcs,50);
 }
@@ -2608,7 +2650,8 @@ function theaterHitPlayer(n,p,base,at,weaponId){
   if(dmg>0){ p.sleepUntil=0; p.lastCombatAt=at; }
   p.hp=Math.max(0,p.hp-dmg);
   send(p.ws,{type:'hit',from:n.id,name:n.name,weaponId,dmg,resisted:levelMul>1.01,hp:Math.ceil(p.hp),maxHp:p.maxHp});
-  if(p.hp<=0) killPlayer(p,n,weaponId);
+  if(p.hp<=0&&inTrial(p)){p.moving=false;p.combatEpoch++;sendCombat(p)}
+  else if(p.hp<=0) killPlayer(p,n,weaponId);
   else { saveCharacter(p); sendCombat(p); }
 }
 function theaterTick(at){
@@ -2730,7 +2773,11 @@ function theaterTick(at){
 }
 function npcTick() {
   const at = now();
+  glory.update(at);
   theaterTick(at);
+  encore.tick(at);
+  bonfireTick(at);
+  spiritTick(at);
   if(at>=nextWave) refreshRaid(at);
   const visitors=[...players.values()].filter(p=>!p.racing && !p.hall && p.state==='alive');
   if(!visitors.length)return;
@@ -2756,8 +2803,7 @@ function npcTick() {
   mallGuardTick(at,visitors);
   castleGuardTick(at);
   campTick(at);
-  bonfireTick(at);
-  spiritTick(at);
+
 
   nurseTick(at);
   for (const n of npcs) {
@@ -2781,7 +2827,7 @@ function skillPower(p){
   return Rules.power(classOf(p),p.level,wandAtk(p));
 }
 function areaStrike(p,action,at,test,dmg) {
-  const blocked=p.room==='theater'?(()=>false):sightBlocked;
+  const blocked=combatRoom(p)?(()=>false):sightBlocked;
   return Battle.area(p,action,[...roomNpcs(p),...players.values()],
     t=>legalTarget(p,t,at) && test(t) && !blocked(p.x,p.z,t.x,t.z),
     t=>applyStrike(p,t,t.hostile?t:null,{weaponId:action,dmg},at));
@@ -2790,12 +2836,12 @@ const bonfires=[];
 function bonfireTick(at){
   for(let i=bonfires.length-1;i>=0;i--){
     const b=bonfires[i],owner=players.get(b.ownerId);
-    if(!owner || (owner.hall&&owner.room!=='theater') || owner.hp<=0 || owner.combatEpoch!==b.epoch || at>=b.until){
+    if(!owner || (owner.hall&&!combatRoom(owner)) || owner.hp<=0 || owner.combatEpoch!==b.epoch || at>=b.until){
       bonfires.splice(i,1); broadcast({type:'bonfireEnd',id:b.id},null,b.room||'world'); continue;
     }
     if(at<b.nextTick || !b.ticks) continue;
     b.nextTick+=1000; b.ticks--;
-    const blocked=owner.room==='theater'?(()=>false):sightBlocked;
+    const blocked=combatRoom(owner)?(()=>false):sightBlocked;
     Battle.area(owner,'bonfire',[...players.values(),...roomNpcs(owner)],
       t=>legalTarget(owner,t,at) && Rules.range(t,b)<=b.radius && !blocked(b.x,b.z,t.x,t.z),
       t=>applyStrike(owner,t,t.hostile?t:null,{weaponId:'bonfire',dmg:b.dps},at));
@@ -2806,7 +2852,10 @@ const spirits = new Map(); // ownerId -> {ownerId,x,z,tx,tz,mode:'attack'|'follo
 function spiritTick(at) {
   for (const [ownerId, sp] of [...spirits]) {
     const owner = players.get(ownerId);
-    if (!owner || (owner.hall&&owner.room!=='theater') || owner.state === 'dead' || owner.hp <= 0) { spirits.delete(ownerId); continue; }
+    if (!owner || (owner.hall&&!combatRoom(owner)) || owner.state === 'dead' || owner.hp <= 0) { spirits.delete(ownerId); continue; }
+    if(sp.room!==(owner.room||'world')){
+      Object.assign(sp,{room:owner.room||'world',x:owner.x+1,z:owner.z,targetId:null});
+    }
     if (sp.mode === 'stop') { sp.tx = sp.x; sp.tz = sp.z; continue; }
     // 跟随在主人右后方 1.2 米
     const hx = owner.x - Math.sin(owner.rot) * 1.2 + Math.cos(owner.rot) * 0.9;
@@ -2825,13 +2874,13 @@ function spiritTick(at) {
     }
     if (sp.mode === 'attack' && at >= sp.nextAt) {
       const tgt = sp.targetId ? (players.get(sp.targetId) || roomNpcs(owner).find(n => n.id === sp.targetId)) : null;
-      if(legalTarget(owner,tgt,at) && !(at<tgt.sleepUntil) && Rules.range(tgt,sp)<=2.2 && (owner.room==='theater'||!sightBlocked(owner.x,owner.z,tgt.x,tgt.z))) {
+      if(legalTarget(owner,tgt,at) && !(at<tgt.sleepUntil) && Rules.range(tgt,sp)<=2.2 && (combatRoom(owner)||!sightBlocked(owner.x,owner.z,tgt.x,tgt.z))) {
         sp.nextAt = at + 1250;
         applyStrike(owner, tgt, tgt.hostile ? tgt : null, { weaponId:'spirit',dmg:Math.round(skillPower(owner)*Rules.factors.spirit) }, at);
       }
     }
   }
-  for(const room of ['world','theater'])broadcast({ type: 'spirits', spirits: [...spirits.values()].filter(s=>s.room===room).map(s => ({ ownerId: s.ownerId, x: +s.x.toFixed(2), z: +s.z.toFixed(2), angle: s.angle || 0, mode: s.mode })) },null,room);
+  for(const room of new Set([...players.values()].filter(p=>!p.hall||combatRoom(p)).map(p=>p.room||'world')))broadcast({ type: 'spirits', spirits: [...spirits.values()].filter(s=>s.room===room).map(s => ({ ownerId: s.ownerId, x: +s.x.toFixed(2), z: +s.z.toFixed(2), angle: s.angle || 0, mode: s.mode })) },null,room);
 }
 // 法考小测（仅旺仔秋秋糖一人有）：出门在外每分钟随机一题（错峰）；弹窗必须答完，限时 15 秒，超时算错。
 // 答错 →「伤心」debuff 每秒 -1% 最大生命，一直持续到答对一题为止；答错后 30 秒出下一题，答对后 60 秒出下一题；无奖励。
@@ -3079,7 +3128,7 @@ function petDropForKill(npc, at, participants) {
   }
 }
 const tickCompanion=Companions.create({
-  players,npcs,pickups,visible:pickupVisible,collect:collectPickup,legal:legalTarget,strike:applyStrike,power:skillPower,
+  players,npcs,pickups,roomNpcs,visible:pickupVisible,collect:collectPickup,legal:legalTarget,strike:applyStrike,power:skillPower,
   emit:(p,event)=>broadcast(event,null,p.room||'world'),
   notify(p,first){
     saveCharacter(p);sendCombat(p);
@@ -3184,7 +3233,7 @@ function handleSpecial(session, msg) {
 }
 function classSkill(p,msg) {
   const at=now();
-  if(!p || (p.hall && p.room!=='theater') || p.hp<=0 || drivenCar(p)) return;
+  if(!p || (p.hall && !combatRoom(p)) || p.hp<=0 || drivenCar(p)) return;
   const defs=CLASS_SKILLS[p.classId]||[];
   const def=msg.skillId ? defs.find(d=>d.id===msg.skillId) : defs[0];
   if(!def)return;
@@ -3228,8 +3277,8 @@ function classSkill(p,msg) {
     case 'pull': {
       if(t.rank==='boss' || t.theaterBoss || (t.identityId && drivenCar(t))) return fail(t.theaterBoss?'孙峥免疫控制':'目标拉不动');
       const x=p.x+fx*2,z=p.z+fz*2;
-      if(Math.hypot(x,z)>WORLD_R-.5 || inSafeZone(x,z) || sightBlocked(p.x,p.z,x,z) ||
-        sightBlocked(t.x,t.z,x,z)) return fail('落点不可用');
+      if(inTrial(p)?Math.hypot(x,z)>12:(Math.hypot(x,z)>WORLD_R-.5 || inSafeZone(x,z) || sightBlocked(p.x,p.z,x,z) ||
+        sightBlocked(t.x,t.z,x,z))) return fail('落点不可用');
       Object.assign(t,{x,z,y:0,moving:false});
       if(t.identityId){
         if(at<p.shieldUntil){p.shieldUntil=0;sendCombat(p);}
@@ -3237,7 +3286,7 @@ function classSkill(p,msg) {
       }else{
         t.goal=null;t.target=p.identityId;t.aggroUntil=at+10000;
         Battle.endWindup(t);t.nextAction=at+400;
-        if(t.room==='theater')queueTheaterUpdate();else syncNpcs();
+        if(inTrial(p))syncNpcs(p.room);else if(t.room==='theater')queueTheaterUpdate();else syncNpcs();
       }
       event.tx=x;event.tz=z;
       break;
@@ -3249,7 +3298,7 @@ function classSkill(p,msg) {
       const epoch=p.combatEpoch;
       event.delay=360;
       Battle.delayed(id,event.delay,()=>{
-        if(players.get(p.identityId)!==p || p.hp<=0 || p.hall || epoch!==p.combatEpoch) return;
+        if(players.get(p.identityId)!==p || p.hp<=0 || (p.hall&&!combatRoom(p)) || epoch!==p.combatEpoch) return;
         if(!legalTarget(p,t,now()) || (t.identityId && players.get(t.identityId)!==t)) {
           combatReply(p,'miss',0,'出鸽落空');return;
         }
@@ -3266,7 +3315,7 @@ function classSkill(p,msg) {
       const scale=Math.min(1,max/(Math.hypot(ax-p.x,az-p.z)||1));
       const x=clamp(p.x+(ax-p.x)*scale,p.room==='theater'?-8.6:-WORLD_R,p.room==='theater'?8.6:WORLD_R);
       const z=clamp(p.z+(az-p.z)*scale,p.room==='theater'?-12.5:-WORLD_R,p.room==='theater'?19.4:WORLD_R);
-      if(!Number.isFinite(x+z)||(p.room!=='theater'&&Math.hypot(x,z)>WORLD_R) || (p.room!=='theater'&&sightBlocked(p.x,p.z,x,z))) return fail('落点不可用');
+      if(!Number.isFinite(x+z)||(p.room!=='theater'&&Math.hypot(x,z)>WORLD_R) || (!combatRoom(p)&&sightBlocked(p.x,p.z,x,z))) return fail('落点不可用');
       const radius=2.8,dur=4000;
       event.zoneId=p.identityId+':'+at;
       bonfires.push({id:event.zoneId,ownerId:p.identityId,epoch:p.combatEpoch,x,z,radius,until:at+dur,nextTick:at,dps:damage,ticks:4,room:p.room||'world'});
@@ -3276,7 +3325,7 @@ function classSkill(p,msg) {
     }
     case 'snowfall':
       Object.assign(event,{x:t.x,z:t.z,radius:4});
-      areaStrike(p,id,at,q=>Rules.range(t,q)<=4 && (p.room==='theater'||!sightBlocked(t.x,t.z,q.x,q.z)),damage);
+      areaStrike(p,id,at,q=>Rules.range(t,q)<=4 && (combatRoom(p)||!sightBlocked(t.x,t.z,q.x,q.z)),damage);
       break;
     case 'summon': {
       const mode=['attack','follow','stop'].includes(msg.mode)?msg.mode:'attack';
@@ -3442,7 +3491,7 @@ function applyStrike(attacker,target,npc,rec,at) {
       if(npc.room==='theater')engageTheater(at);
       // 普通伤害只改变仇恨，保留当前蓄力与攻击后摇。
     }
-    if(!npc.hp)finishEnemy(npc,at,attacker.identityId);
+    if(!npc.hp){if(inTrial(attacker))encore.killed(npc);else finishEnemy(npc,at,attacker.identityId);}
     queueNpcUpdate(npc);
     return;
   }
@@ -3763,6 +3812,10 @@ function handleDoor(session,msg){
     p.room='world';
   }
   p.hall = p.room!=='world';
+  if(p.room==='hall')spirits.delete(p.identityId);
+  const sp=spirits.get(p.identityId);
+  if(sp)Object.assign(sp,{room:p.room,x:p.x+1,z:p.z,targetId:null});
+  Companions.reset(p);
   p.combatEpoch=(p.combatEpoch||0)+1;
   p.mirror=null;p.voice=false;p.hiddenUntil=0;
   saveCharacter(p);
@@ -3975,7 +4028,7 @@ function handleChat(session,msg) {
   const kind=['idea','suggestion','quick'].includes(msg.kind) ? msg.kind : 'chat';
   // 保留发言时的角色名和版本，重建角色后历史记录仍可区分。
   try {
-    stmt.recordChat.run(at,p.identityId,p.version,p.name,p.hall?(p.room==='theater'?'theater':'hall'):'plaza',kind,text);
+    stmt.recordChat.run(at,p.identityId,p.version,p.name,inTrial(p)?'encore':p.hall?(p.room==='theater'?'theater':'hall'):'plaza',kind,text);
   } catch(err) {
     console.error('[chat] save failed',err.code);
     return sendError(session.ws,'消息未保存，请稍后重试。','chat');
@@ -4040,6 +4093,12 @@ function handleMessage(session, msg) {
   try {
     if (type === 'hello') return handleHello(session, msg);
     if (!session.authenticated) { sendError(session.ws, '连接还没有完成登录。', 'auth'); return; }
+    const actor=session.player;
+    if(actor&&type==='encore'&&actor.state==='alive')return encore.handle(actor,msg);
+    if(inTrial(actor)){
+      if(!['move','cast','skill','potion','chat','getRecoveryCode'].includes(type))return;
+      if(!actor.hp&&type!=='chat')return;
+    }
     if(type==='starParty')return handleStars(session,msg);
     if(session.player?.star && !['chat','getRecoveryCode','club'].includes(type)){
       if(type!=='questInteract'||msg.lineId!=='final'||msg.action!=='reveal')return;
@@ -4054,9 +4113,12 @@ function handleMessage(session, msg) {
     if(type==='ride')return ride(session.player,msg);
     if(cars.some(c=>c.driver===session.identityId)&&!['move','chat','getRecoveryCode','leaderboard'].includes(type))return;
     if(session.player?.muscleSuit&&!['move','chat','club','getRecoveryCode','special','leaderboard','getPets','petAction','recall','sellDvd','getGear'].includes(type))return;
-    if(session.player?.hall && session.player.room!=='theater' && !['door','table','move','chat','getRecoveryCode','barDrink','getPets','petAction','getGear','equipGear','setFashion','recall','sellDvd'].includes(type)) return;
+    if(session.player?.hall && !combatRoom(session.player) && !['door','table','move','chat','getRecoveryCode','barDrink','getPets','petAction','getGear','equipGear','setFashion','recall','sellDvd'].includes(type)) return;
     if(session.player?.hall && session.player.room==='theater' && !['door','move','chat','getRecoveryCode','getPets','petAction','getGear','equipGear','setFashion','cast','skill','special','pickup','potion','recall','sellDvd','leaderboard','spiritMode'].includes(type)) return;
     switch (type) {
+      case 'glory':
+        if(actor&&!actor.hall&&actor.state==='alive'&&actor.hp>0)return glory.handle(actor,msg);
+        return;
       case 'eat':{
         const p=session.player;
         if(!p||p.hp<=0)return;
@@ -4177,6 +4239,7 @@ function handleMessage(session, msg) {
 }
 function snapshotPlayer(p, at) {
   return {
+    glory:glory.look(p),
     id: p.identityId,
     name: p.name,
     color: colorToCss(p.color),
@@ -4189,7 +4252,7 @@ function snapshotPlayer(p, at) {
     robeId: p.robeId || '',
     hatId: p.hatId || '',
     wandId: p.wandId || '',
-    dead: p.state === 'dead',
+    dead: p.state === 'dead' || (inTrial(p)&&p.hp<=0),
     ribbon:at<p.ribbonUntil,
     gender: p.gender === 'female' ? 'female' : 'male',
     magicBunny: !!p.magicBunny, fashionId: p.fashionId || '',
@@ -4238,7 +4301,7 @@ function sendSnapshots() {
         }
       }
     }
-    send(p.ws, { type: 'snapshot', players: list, online: players.size, car:p.hall?undefined:publicCar(car),cars:p.hall?undefined:cars.map(publicCar),hall:!!p.hall, room:p.room||'world', serverTime: at });
+    send(p.ws, { type: 'snapshot', glory:glory.look(p), players: list, online: players.size, car:p.hall?undefined:publicCar(car),cars:p.hall?undefined:cars.map(publicCar),hall:!!p.hall, room:p.room||'world', serverTime: at });
   }
 }
 // 死亡只掉金币；到点回出生点复活，保留原角色。
@@ -4372,6 +4435,9 @@ const STATIC_FILES = {
   '/fashion-ui.js': 'fashion-ui.js',
   '/thumbs.js': 'thumbs.js',
   '/panels.css': 'panels.css',
+  '/encore.js':'encore.js',
+  '/regalia.js':'regalia.js',
+  '/encore.css':'encore.css',
   '/star-party.js': 'star-party.js',
   '/circuit.js': 'circuit.js',
   '/circuit.css': 'circuit.css',

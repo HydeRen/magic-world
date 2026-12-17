@@ -47,12 +47,12 @@ function walk(p,d,at){
   st.revision++;
   return true;
 }
-function create({players,npcs,pickups,visible,collect,legal,strike,power,notify,emit,roll=()=>randomInt(1000)/10}){
+function create({players,npcs,pickups,roomNpcs=()=>npcs,visible,collect,legal,strike,power,notify,emit,roll=()=>randomInt(1000)/10}){
   const id=t=>t.identityId||t.id;
   const life=t=>t.spawnSeq||t.deathSeq||0;
   function eligible(p,t,at,r){
     return legal(p,t,at) && (!t.identityId || (p.pets.vsPlayers && players.get(t.identityId)===t)) &&
-      !(at<t.sleepUntil) && !R.inSafeZone(t.x,t.z) && R.range(t,p)<=r && !R.sightBlocked(p.x,p.z,t.x,t.z);
+      !(at<t.sleepUntil) && R.range(t,p)<=r && (p.encoreHome||(!R.inSafeZone(t.x,t.z)&&!R.sightBlocked(p.x,p.z,t.x,t.z)));
   }
   function select(p,at){
     const valid=(m,r)=>m&&at<m.until&&life(m.t)===m.life&&eligible(p,m.t,at,r);
@@ -61,7 +61,7 @@ function create({players,npcs,pickups,visible,collect,legal,strike,power,notify,
       return;
     }
     if(valid(p.petFocus,20))return p.petFocus.t;
-    const list=p.pets.vsPlayers?npcs.concat([...players.values()]):npcs;
+    const list=p.pets.vsPlayers?roomNpcs(p).concat([...players.values()]):roomNpcs(p);
     let best=null,dist=Infinity;
     for(const t of list){
       if(!eligible(p,t,at,12))continue;
@@ -91,8 +91,8 @@ function create({players,npcs,pickups,visible,collect,legal,strike,power,notify,
       p.petShieldUntil=at+5000;
     }
     if(proc&&suit==='C'){
-      const others=(p.pets.vsPlayers?npcs.concat([...players.values()]):npcs)
-        .filter(o=>o!==t && R.range(t,o)<=5 && eligible(p,o,at,20) && !R.sightBlocked(t.x,t.z,o.x,o.z))
+      const others=(p.pets.vsPlayers?roomNpcs(p).concat([...players.values()]):roomNpcs(p))
+        .filter(o=>o!==t && R.range(t,o)<=5 && eligible(p,o,at,20) && (p.encoreHome||!R.sightBlocked(t.x,t.z,o.x,o.z)))
         .sort((a,b)=>R.range(t,a)-R.range(t,b));
       for(const o of others.slice(0,stats.chain))hit(o,.6,'bounce',{x:t.x,z:t.z});
     }
@@ -122,10 +122,10 @@ function create({players,npcs,pickups,visible,collect,legal,strike,power,notify,
   }
   function tick(p,at){
     const st=p.pets,cardId=st?.active,e=st?.pets[cardId];
-    if(!e?.n||p.hall||p.state!=='alive'||p.hp<=0){reset(p);return;}
+    if(!e?.n||(p.hall&&!p.encoreHome)||p.state!=='alive'||p.hp<=0){reset(p);return;}
     const stats=R.companion(cardId,e.xp);
-    fetchLoot(p,at,stats);
-    if(st.mode==='follow'||R.inSafeZone(p.x,p.z)||at<p.hiddenUntil||at<p.sleepUntil||Math.abs(p.y||0)>3){
+    if(!p.encoreHome)fetchLoot(p,at,stats);
+    if(st.mode==='follow'||(!p.encoreHome&&R.inSafeZone(p.x,p.z))||at<p.hiddenUntil||at<p.sleepUntil||Math.abs(p.y||0)>3){
       p.petFocus=p.petAttack=null;
       return;
     }

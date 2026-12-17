@@ -1,0 +1,82 @@
+/* A violet proscenium and brass tickets for the five-act show. */
+body #encore,body #encore *{box-sizing:border-box}
+body #encore{width:min(692px,96vw);max-width:none;height:fit-content!important;min-height:0!important;max-height:94dvh;padding:18px;margin:auto;overflow:auto;border:1px solid #c39a63;border-radius:18px;color:#fff4de;background:radial-gradient(ellipse at top left,#392555,transparent 64%),#15132b;box-shadow:0 18px 95px #050414aa,inset 0 0 0 5px #221a38;font:15px/1.45 system-ui,sans-serif}
+body #encore::backdrop{background:#090618ba}
+body #encore header,body #encore footer,body #encore nav,#encore .roster>div,#encore .program>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+body #encore header{justify-content:space-between;position:static;background:none;padding:0 0 12px;margin:0;border:0}
+body #encore h2{color:#ffdc96;font:700 26px/1.25 'Songti SC',serif;margin:3px 0 0}
+body #encore small{font:500 13px/1.4 system-ui;color:#d8d2f4}
+body #encore button,#actHud button,#forgeOpen{touch-action:manipulation;min-height:43px;border-radius:10px;font:bold 14px system-ui;color:#fff4de;background:#352657;border:1px solid #917ab2;padding:7px 14px;cursor:pointer}
+body #encore button:focus-visible{outline:2px solid #88eacf}
+body #encore button:is(.chosen,:hover){border-color:#ffdc96;background:#504077}
+body #encore button.gold,#forgeOpen{background:linear-gradient(#ffe5ab,#edb776);color:#311e27;border-color:#ffedc1}
+body #encore button:disabled{opacity:.55;cursor:default}
+body #encore nav{margin-bottom:10px}
+body #encore nav button{flex:auto}
+body #encore footer{padding:13px 0 0;justify-content:flex-end}
+#encore footer button{flex:auto}
+#encore footer span{flex:1 1 55%;font-size:13px;color:#ffdc96}
+#encore .bill,#encore .fitting{display:grid;grid-template-columns:40% 1fr;gap:16px;align-items:center}
+#encore .proscenium,#encore .mirror{isolation:isolate;position:relative;text-align:center;overflow:hidden;border-radius:48% 48% 12px 12px;border:1px solid #daba7f;background:radial-gradient(circle at 50% 40%,#7853a8,#311d52 54%,#110e28 80%)}
+#encore .proscenium{display:grid;align-content:center;height:100%;min-height:204px;padding:20px 0}
+#encore .proscenium:before,#encore .mirror:before{content:"";position:absolute;inset:5px;border:1px solid #d6af7244;border-radius:inherit;z-index:-1;background:radial-gradient(#ffeac584 .7px,transparent 1px) 8px 6px/19px 25px}
+#encore .crest{display:grid;place-items:center;font:70px Georgia;color:#ffdc96;width:110px;height:110px;margin:18px auto;border-radius:50%;border:3px double;outline:1px dashed #ffdf93;outline-offset:7px;box-shadow:0 0 32px #ffdda446}
+#encore .proscenium strong{font:700 22px 'Songti SC',serif;margin:8px}
+#encore .proscenium span{color:#e1cdff;font-size:13px}
+#encore .program>div,#encore .roster>div{padding:9px 0;border-bottom:1px solid #e4b87a35}
+#encore .program i{font:18px Georgia;color:#ffdc96;width:27px}
+#encore .program b,#encore .roster>div>:last-child{margin-left:auto;color:#88eacf;font-size:13px}
+#encore p{color:#dbd3ef;font-size:14px;margin:12px 0 0;line-height:1.65}
+#encore .roster{max-height:48dvh;overflow:auto;padding:10px}
+#encore .roster strong{color:#ffdc96;font-size:21px}
+#encore .fitting{grid-template-columns:48% 1fr}
+#encore .strip{overflow:auto;height:min(42dvh,340px);overscroll-behavior:contain}
+#encore .strip button{display:block;width:100%;text-align:left;margin:0 0 5px;border-radius:6px;background:#211c38;padding:10px}
+#encore .strip small{display:block;margin-top:2px;color:#d9cfe9}
+#encore .mirror{border-radius:14px}
+#mirror19{touch-action:none;cursor:grab;aspect-ratio:1;width:100%;margin:auto}
+#mirror19 canvas{display:block;width:100%;height:100%;position:static;pointer-events:none}
+#encore .mirror span{display:block;font-size:12px;padding:0 2px 8px;color:#eacfa4}
+body #bagDialog .bagTabs,body #clothShop .bagTabs{display:flex;overflow-x:auto}
+body #bagDialog .bagTabs button,body #clothShop .bagTabs button{flex:1;padding-inline:3px;white-space:nowrap;min-width:35px}
+.mwConceal{display:flex;gap:8px;align-items:center;min-height:36px}
+#actHud:not([hidden]){position:fixed;top:calc(var(--top) + 58px);left:50%;transform:translateX(-50%);border:1px solid #ffdc9666;background:#160f2edf;color:#ffdc96;border-radius:10px;z-index:8;display:grid;grid-template-columns:1fr auto;align-items:center;padding:5px 7px;gap:0 8px;font:600 13px system-ui;white-space:nowrap}
+#actHud small{grid-column:1;max-width:66vw;overflow:hidden;text-overflow:ellipsis;color:#eee3ff}
+#actHud button{grid-column:2;grid-row:1/3;padding:4px 9px;min-height:37px}
+body.inEncore :is(#door,#snack,#hallTitle,#questTracker,#askFan,#locationAction,#rideBtn,#btnQuestLog,#btnRace,#tableAction,#questMini){display:none!important}
+body.inEncore #combatHud.panel{display:block}
+@media(max-width:600px){
+  body #encore{padding:13px;font-size:14px}
+  body #encore button{padding:6px 9px;font-size:13px}
+  body #encore nav{gap:4px}
+  body #encore h2{font-size:21px}
+  #encore .bill,#encore .fitting{grid-template-columns:1fr;gap:7px}
+  #encore .proscenium{display:flex;min-height:54px;align-items:center;justify-content:center;padding:6px;border-radius:10px}
+  #encore .proscenium strong{font-size:17px}
+  #encore .crest{font-size:24px;width:31px;height:31px;margin:5px;outline-offset:2px}
+  #encore .program>div{padding:6px}
+  #mirror19{width:min(100%,29dvh)}
+  #encore .strip{height:24dvh}
+  #encore .strip button{display:flex;align-items:center;justify-content:space-between}
+  #encore .strip small{font-size:12px}
+  #actHud:not([hidden]){top:calc(var(--top) + 103px);font-size:12px}
+  body.inEncore #targetFrame{top:calc(var(--top) + 161px)}
+}
+@media(max-height:520px) and (orientation:landscape){
+  body #encore{padding:11px;font-size:13px}
+  body #encore header{padding:0 0 5px}
+  body #encore header>div{display:flex;gap:12px;align-items:center;flex-direction:row-reverse}
+  body #encore h2{font-size:19px}
+  body #encore button{min-height:34px;padding:4px 10px}
+  body #encore footer{padding-top:6px}
+  body #encore nav{margin-bottom:5px}
+  #encore .program>div{padding:3px}
+  #encore .crest{margin:9px auto;width:76px;height:76px;font-size:50px}
+  #encore .proscenium{min-height:160px}
+  #mirror19{width:min(100%,43dvh)}
+  #encore .strip{height:49dvh}
+  #actHud:not([hidden]){font-size:11px;left:var(--left);transform:none}
+}
+
+body.inEncore #toast.panel{top:auto!important;bottom:calc(var(--low,0px) + 112px);pointer-events:none}
+body.inEncore #actHud small{max-width:min(56vw,350px)}
