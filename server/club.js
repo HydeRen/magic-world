@@ -7,8 +7,8 @@ module.exports=function({db,players,send,broadcast,stmt,saveCharacter}){
   const get=(a,b)=>relation.get(a,b)?.status;
   const blockSet=new Set(db.prepare("SELECT owner,peer FROM contacts WHERE status='block'").all().map(r=>r.owner+':'+r.peer));
   const blocked=(a,b)=>blockSet.has(a+':'+b)||blockSet.has(b+':'+a);
-  const near=(p,q)=>p&&q&&p!==q&&p.hp>0&&q.hp>0&&!!p.hall===!!q.hall&&
-    (p.hall||Math.hypot(p.x-q.x,p.z-q.z)<12)&&!blocked(p.identityId,q.identityId);
+  const near=(p,q)=>p&&q&&p!==q&&p.hp>0&&q.hp>0&&p.room===q.room&&
+    ((p.hall&&p.room!=='veil')||Math.hypot(p.x-q.x,p.z-q.z)<12)&&!blocked(p.identityId,q.identityId);
   let artist=null;
   function stage(){
     if(!artist?.hall || players.get(artist.identityId)!==artist || Date.now()>artist.ends)artist=null;
@@ -25,7 +25,7 @@ module.exports=function({db,players,send,broadcast,stmt,saveCharacter}){
       if(other===id || get(other,id)==='block')continue;
       const q=players.get(other);
       const status=get(id,other);
-      list.push({id:other,name,online:!!q,hall:q?.hall,status:status|| (get(other,id)==='ask'?'incoming':'')});
+      list.push({id:other,name,online:!!q,hall:q?.hall,room:q?.room,status:status|| (get(other,id)==='ask'?'incoming':'')});
     }
     send(p.ws,{type:'people',list});
   }
@@ -50,7 +50,7 @@ module.exports=function({db,players,send,broadcast,stmt,saveCharacter}){
     p.clubAt=at+150;
     if(m.action==='people')return roster(p);
     const body=String(m.text||'').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,160);
-    if(p.hall){
+    if(p.hall&&p.room!=='veil'){
       if(m.action==='wall')return wall(p);
       if(m.action==='stage'){
         if(stage()&&artist!==p)return tell(p,artist.name+' 正在表演');
@@ -106,7 +106,7 @@ module.exports=function({db,players,send,broadcast,stmt,saveCharacter}){
     }else if(status==='friend' && ['dm','invite'].includes(m.action)){
       if(!q)return tell(p,'好友不在线');
       if(at<(p.session.nextChat||0))return tell(p,'请稍后再发');
-      const text=m.action==='invite'?`来${p.hall?'城堡':'广场'}集合 (${Math.round(p.x)}, ${Math.round(p.z)})`:body;
+      const text=m.action==='invite'?`来${p.room==='veil'?'幻术大陆':p.hall?'城堡':'广场'}集合 (${Math.round(p.x)}, ${Math.round(p.z)})`:body;
       if(!text)return;
       p.session.nextChat=at+800;
       stmt.recordChat.run(at,id,p.version,p.name,'private','chat',text);

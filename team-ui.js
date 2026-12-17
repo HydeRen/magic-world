@@ -18,7 +18,7 @@ export function createSquad({ send, notice, interrupt = () => {} }) {
   modeButton.className = 'hudShortcut';
   modeButton.innerHTML =
     '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6z"/><path d="m8 12 3 3 5-6"/></svg><span></span>';
-  if (!document.body.classList.contains('vland')) button.after(modeButton);
+  button.after(modeButton);
   const picker = document.createElement('dialog');
   picker.className = 'vpanel attackPicker';
   picker.onkeydown = box.onkeydown = (e) => e.stopPropagation();
@@ -55,10 +55,9 @@ export function createSquad({ send, notice, interrupt = () => {} }) {
   displayMode();
   modeButton.onclick = () => {
     interrupt();
-    hint.textContent =
-      state.room === 'world'
-        ? '只影响你打谁，不提供免伤。安全区仍受保护。'
-        : '当前区域无法攻击玩家，回到主岛后按此模式生效。';
+    hint.textContent = ['world', 'veil'].includes(state.room)
+      ? '只影响你打谁，不提供免伤。安全区仍受保护。'
+      : '当前区域无法攻击玩家，回到主岛后按此模式生效。';
     picker.showModal();
   };
   let countdown;

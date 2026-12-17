@@ -468,6 +468,7 @@ function create({
   }
   const insertGround = db.prepare('INSERT INTO veil_ground VALUES(?,?,?)');
   const fight = require('./veil-battle')({
+    squad,
     players,
     pack,
     store,
@@ -503,7 +504,6 @@ function create({
     recalc(d);
     db.transaction(() => store(d))();
     spirits.delete(p.identityId);
-    fight.detach(p);
     Object.assign(p, d, {
       combatEpoch: (p.combatEpoch || 0) + 1,
       forcedBoost: false,
@@ -514,6 +514,8 @@ function create({
       petFocus: null,
       petCounter: null,
     });
+    fight.detach(p);
+    squad.depart(p);
     send(p.ws, { type: 'veilTravel', enter });
   }
   function handle(p, m) {
@@ -534,7 +536,7 @@ function create({
       }
       check(!busy(p) && !driving(p), '当前无法操作');
       if (['invite', 'accept', 'offer', 'lock', 'confirm'].includes(op)) return deal(p, m);
-      if (here(p) && ['move', 'hit', 'skill', 'potion', 'chat'].includes(op)) return fight.act(p, m);
+      if (here(p) && ['move', 'hit', 'skill', 'potion'].includes(op)) return fight.act(p, m);
       check(!deals.has(p), '交易中，请先取消交易');
       if (op === 'travel') return travel(p, !here(p));
       if (op === 'appearance') {

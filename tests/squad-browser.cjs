@@ -50,6 +50,13 @@ run(async () => {
       console.log(name);
       if (process.env.VEIL_PREVIEWS === '1') await p.screenshot({ path: 'backups/' + name + '34.png' });
     };
+    await b.locator('#btnChat').tap();
+    await b.locator('#chatText').fill('主岛消息');
+    await b.locator('#chatForm button').tap();
+    await a.locator('#chatFeed').filter({ hasText: '主岛消息' }).waitFor();
+    await a.locator('#btnChat').click();
+    await a.locator('#chatLog').filter({ hasText: '蓝莓' }).waitFor();
+    await a.locator('#closeChat').click();
     await b.locator('#attackMode').tap();
     await shot(b, 'modes');
     await b.locator('.attackPicker>button').filter({ hasText: '组队攻击' }).tap();

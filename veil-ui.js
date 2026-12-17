@@ -142,7 +142,66 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
       input.select();
     } else cancel.focus();
   }
+  const journal = world ? null : document.getElementById('questLog');
+  let page = 0;
+  const questNames = ['击败野怪', '挑战精英', '讨伐领主'];
+  if (journal) {
+    journal.querySelector('header b').textContent = '幻术大陆 · 任务簿';
+    journal.querySelector('#closeQuestLog').onclick = () => journal.close();
+    journal.querySelector('.questTabs').replaceChildren();
+    questNames.forEach((name, i) =>
+      btn(journal.querySelector('.questTabs'), name, () => {
+        page = i;
+        drawQuest();
+      })
+    );
+  }
+  function drawQuest() {
+    if (!journal?.open || !data) return;
+    const { b, me } = data,
+      n = page,
+      claimed = b.claimed.includes(n),
+      goal = b.goals[n],
+      done = Math.min(b.done[n], goal);
+    const guild = C.houses.find((h) => h.role === 'quest');
+    journal.querySelector('#journalStats').textContent = '每日悬赏 · 已领取 ' + b.claimed.length + '/3';
+    journal
+      .querySelectorAll('.questTabs button')
+      .forEach((btn, i) => btn.classList.toggle('active', i === n));
+    const pane = journal.querySelector('#questLogBody');
+    pane.replaceChildren();
+    const h = el(pane, 'div', null, 'qSectionHead');
+    el(h, 'b', questNames[n]);
+    el(h, 'span', claimed ? '已领取' : done >= goal ? '可领取' : '进行中');
+    const bar = el(pane, 'div', null, 'mwProgress');
+    const progress = el(bar, 'progress');
+    progress.max = goal;
+    progress.value = done;
+    el(bar, 'span', done + ' / ' + goal);
+    el(
+      pane,
+      'p',
+      ['击败任意野怪', '击败精英或领主', '击败区域或世界领主'][n] +
+        '，回冒险者公会领取奖励。每天北京时间零点刷新。',
+      'qHint'
+    );
+    el(pane, 'p', '奖励 · ' + (n + 1) + ' 印章 · ' + (n + 1) + ' 结晶 · ' + (n + 1) * 1000 + ' 金币');
+    if (claimed) return;
+    if (Math.hypot(me.x - guild.nx, me.z - guild.nz) > 5) {
+      btn(pane, '指引到冒险者公会', () => {
+        guide({ name: guild.name, x: guild.nx, z: guild.nz });
+        journal.close();
+      });
+    } else btn(pane, '领取奖励', () => issue('claim', { n })).disabled = done < goal;
+  }
   function open(name = 'gear', focus) {
+    if (name === 'quest' && journal && !t) {
+      page = Math.max(0, data?.b.goals.findIndex((_, i) => !data.b.claimed.includes(i)) ?? 0);
+      journal.showModal();
+      drawQuest();
+      issue('get');
+      return;
+    }
     if (!dlg.open) fitting = {};
     if (name === 'looks') {
       category = focus || 'fashion';
@@ -743,15 +802,6 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
         ['rune', '1500 金 + 5 印章'],
       ])
         btn(row(), materials[id] + ' · ' + price + '  持有 ' + b[id], () => issue('buy', { id }));
-    } else if (tab === 'quest') {
-      el(main, 'p', '每天北京时间零点刷新 · 首次探索 5 枚印章和 3 张卷轴已发放');
-      ['击败野怪', '挑战精英及领主', '击败区域或世界领主'].forEach((s, n) => {
-        const r = row();
-        el(r, 'b', s + ' ' + Math.min(b.done[n], b.goals[n]) + '/' + b.goals[n]);
-        btn(r, b.claimed.includes(n) ? '已领取' : '领取 ' + (n + 1) + ' 印 + ' + (n + 1) * 1000 + ' 金', () =>
-          issue('claim', { n })
-        ).disabled = b.claimed.includes(n) || b.done[n] < b.goals[n];
-      });
     } else if (tab === 'sell' || tab === 'forge') {
       const forge = tab === 'forge';
       if (forge) {
@@ -903,6 +953,7 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
       if (!m.catalog && data?.me.id === m.me.id && data.me.version === m.me.version) m.catalog = data.catalog;
       data = m;
       onPack(m);
+      drawQuest();
       if (!t) render();
     } else if (m.type === 'glory' && dlg.open && tab === 'looks') {
       if (m.message) {
@@ -914,12 +965,14 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     } else if (m.type === 'veilNote') {
       const n = dlg.querySelector('.vnotice');
       if (n) n.textContent = m.text;
+      if (journal?.open) journal.querySelector('#journalStats').textContent = m.text;
       notice(m.text);
     } else if (m.type === 'veilNear') {
       near = m.near;
       drops = m.drops;
       if (['trade', 'bag'].includes(tab)) render();
     } else if (m.type === 'veilDeal') {
+      journal?.close();
       dismiss();
       if (m.ended) {
         t = null;
@@ -944,6 +997,7 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     },
     reset() {
       dismiss();
+      journal?.close();
       data = undefined;
       fitting = {};
       t = null;

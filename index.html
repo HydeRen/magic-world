@@ -749,7 +749,7 @@ body.inHall.inManchester #door,body.inHall.inManchester #npcTalkBtn{display:none
   <button class="hudShortcut" id="btnBoards" aria-label="排行榜" title="金币榜 · 在线时间榜 · 赛车榜"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2v2a5 5 0 0 0 5 5M18 5h4v2a5 5 0 0 1-5 5M12 14v6M7 21h10"/></svg><span>排行榜</span></button>
   <button class="hudShortcut" id="btnPets" aria-label="牌灵馆" title="牌灵馆"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h10a1 1 0 0 1 1 1v16H10ZM7 5 2 7l5 14M15.5 8l3 3.5-3 3.5-3-3.5Z"/></svg><span>牌灵馆</span></button>
 <!--shared:menu-->  <button class="hudShortcut" id="btnRace" aria-label="赛车" title="环岛大奖赛"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 22V3h16v12H4"/><path fill="currentColor" stroke="none" d="M4 3h5v4H4zm10 0h6v4h-6zM9 7h5v4H9zm-5 4h5v4H4zm10 0h6v4h-6z"/></svg><span>赛车</span></button>
-  <button id="ptt" hidden>按住说话</button>
+  <!--shared:voice--><button id="ptt" hidden>按住说话</button><!--shared:voice-->
   <button id="askFan" hidden>闲聊</button>
   <button id="npcTalkBtn" hidden>💬 闲聊</button>
 <button id="askOracle" hidden>请教</button>
@@ -759,7 +759,7 @@ body.inHall.inManchester #door,body.inHall.inManchester #npcTalkBtn{display:none
 <button id="rentBtn" hidden>招商中 · 敬请期待</button>
 <button id="inviteBtn" hidden>📨 兑换邀请函</button>
 <button id="coinBtn" hidden>🪙 资深硬币玩家 · 换银币</button>
-<dialog id="questLog">
+<!--shared:journal--><dialog id="questLog">
   <header><div><b>胖虎的四十岁 · 任务簿</b><small id="journalStats">任务进度</small></div><button id="closeQuestLog" aria-label="关闭任务日志">✕</button></header>
   <div class="dreamBody">
     <div class="questTabs">
@@ -771,7 +771,7 @@ body.inHall.inManchester #door,body.inHall.inManchester #npcTalkBtn{display:none
     </div>
     <div id="questLogBody"><div class="qHint">正在读取任务……</div></div>
   </div>
-</dialog>
+</dialog><!--shared:journal-->
 <dialog id="birthdayCurtain" aria-label="第 40 张牌">
   <div class="qTicket"><small>♠　♥　♣　♦</small><strong>40</strong><b>胖虎，生日快乐！</b>
     <p>最后一张牌，是我们一起变出来的。</p></div>
@@ -973,13 +973,13 @@ body.inHall.inManchester #door,body.inHall.inManchester #npcTalkBtn{display:none
 <dialog id="gossip"><b id="fanName"></b><p id="fanLine"></p><div id="fanTopics"></div>
   <form method="dialog"><button>回头聊</button></form>
 </dialog>
-<dialog id="chatBox">
+<!--shared:chat--><dialog id="chatBox">
   <header><b id="channel">广场聊天</b><button id="closeChat" aria-label="关闭聊天">✕</button></header>
   <nav><button data-tab="">聊天</button> <button data-tab="friends" id="friendsTab">好友</button> <button data-tab="voicePane">语音</button> <button data-tab="castle" id="castleTab">城堡</button></nav>
   <p id="chatNotice">文字发言含私聊均由管理员保存。公聊同地图可见，城堡「想法」同步到创意墙。</p>
   <div id="clubView" hidden>
     <div id="friends" hidden><b>好友消息</b><div id="privateLog"></div><div id="people"></div></div>
-    <div id="voicePane" hidden>广场可与 12 米内玩家语音，城堡内全厅交流。双方加入后，关闭聊天框，按住「按住说话」发送。语音不录音。<br>
+    <div id="voicePane" hidden>广场和幻术大陆可与 12 米内玩家语音，城堡内全厅交流。双方加入后，关闭聊天框，按住「按住说话」发送。语音不录音。<br>
       <button id="voice">加入语音</button><button id="listen">播放语音</button></div>
     <div id="castle" hidden>
       <b>红幕剧场</b><br><button id="stage">登台 / 谢幕</button><button id="perform">星光飞牌</button><button id="clap">鼓掌</button>
@@ -1004,22 +1004,22 @@ body.inHall.inManchester #door,body.inHall.inManchester #npcTalkBtn{display:none
   </form>
   <div id="chatError" role="status"></div>
   </div>
-</dialog>
+</dialog><!--shared:chat-->
 <button id="door" class="hidden">进入魔术城堡</button>
 <button id="libBtn" class="hidden" style="bottom:calc(max(16px,env(safe-area-inset-bottom)) + 58px)">📖 图书馆 · 纸牌三十谜</button>
 <button id="barBtn" class="hidden" style="bottom:calc(max(16px,env(safe-area-inset-bottom)) + 116px)">🍺 吧台 · 青岛啤酒</button>
 <button id="tableAction" class="hidden">演示桌 · 翻牌</button>
 
-<dialog id="profile" class="panel">
+<!--shared:profile--><dialog id="profile" class="panel">
   <button id="closeProfile" aria-label="关闭菜单">✕</button>
   <div id="whoName">未建立角色</div>
   <div id="whoClass"><span id="whoDot"></span><span id="whoClassText">—</span></div>
   <div id="whoLevel">等级 1 · 0/15 经验</div>
   <div id="whoStats" style="font-size:12px;color:#ffd98a;margin-top:2px">攻击 — · 护甲 — · 暴击 —</div>
-  <div id="whoInvite">📨 推荐信 0/2</div>
+<!--shared:profile-->  <div id="whoInvite">📨 推荐信 0/2</div>
   <div id="netStatus">● 正在进入魔术世界…</div>
   <div id="roomInfo">🌍 所有人都在同一个世界，打开链接自动汇合</div>
-  <label class="mwConceal"><input type="checkbox" id="hideRegalia"> 隐藏其他玩家的荣耀特效</label>
+<!--shared:preferences-->  <label class="mwConceal"><input type="checkbox" id="hideRegalia"> 隐藏其他玩家的荣耀特效</label>
   <div id="soundControls">
     <button id="soundToggle" type="button" aria-pressed="true">音效开</button>
     <input id="soundVolume" type="range" min="0" max="100" value="55" aria-label="游戏音效音量">
@@ -1029,7 +1029,7 @@ body.inHall.inManchester #door,body.inHall.inManchester #npcTalkBtn{display:none
   <label>镜头距离 <input id="zoom" type="range" min="6" max="22" step="0.1" value="14"></label>
   <label>画质 <select id="quality"><option value="balanced">均衡</option><option value="high">精细</option></select></label>
   <label>拖动画面瞄准 · F 普攻 · 1–4 职业技能 · 回车聊天</label>
-  <label>以喷泉为中心：12 点魔术城堡，城堡右侧有停车场；6 点培根魔术；9 点胖虎四十大寿庆典。</label>
+<!--shared:preferences-->  <label>以喷泉为中心：12 点魔术城堡，城堡右侧有停车场；6 点培根魔术；9 点胖虎四十大寿庆典。</label>
   <div id="recoveryInfo" class="hidden"></div>
   <button id="btnRecoveryCode" class="hidden" type="button">查看 / 重置恢复码</button>
   <div id="accountInfo">未绑定账号</div>
@@ -1152,7 +1152,7 @@ body.inHall.inManchester #door,body.inHall.inManchester #npcTalkBtn{display:none
   <div id="specialBtns"></div>
 </div>
 
-<!--shared:actions--><link rel="stylesheet" href="/veil.css?v=34">
+<!--shared:actions--><link rel="stylesheet" href="/veil.css?v=35">
 <script src="/veil-core.js?v=33"></script>
 <script src="/combat.js?v=29-level"></script>
 <script src="/sounds.js?v=18"></script>
@@ -1163,7 +1163,7 @@ body.inHall.inManchester #door,body.inHall.inManchester #npcTalkBtn{display:none
 <script type="module">
 import * as THREE from 'three';
 import {gate as veilGate,label as veilLabel} from '/veil-map.js';
-import {createSquad} from '/team-ui.js?v=34';
+import {createSquad} from '/team-ui.js?v=35';
 import {createUI as veilUI} from '/veil-ui.js?v=33';
 import {circuit} from '/circuit.js?v=15';
 import {machine} from '/stack-machine.js?v=21';
@@ -7489,78 +7489,17 @@ function robeColorHex(){ return '#' + player.robeMat.color.getHexString(); }
 
 /* ---------- 输入 ---------- */
 const keys = {};
-const chatBox=document.getElementById('chatBox'), chatText=document.getElementById('chatText');
-const chatLog=document.getElementById('chatLog'), chatButton=document.getElementById('btnChat');
-const bubbles=new Map(), projected=new THREE.Vector3();
-function openChat(){
-  if(sessionStatus!=='alive' || combat.dead || shopOpen || creationOpen) return;
-  firing=false;
-  for(const k in keys) keys[k]=false;
-  chatButton.classList.remove('unread');
-  chatBox.showModal();
-  chatLog.scrollTop=chatLog.scrollHeight;
-  if(!matchMedia('(pointer:coarse)').matches) chatText.focus();
-}
-const chatKind=document.getElementById('chatKind'), chatError=document.getElementById('chatError');
-let pendingChat=null;
-function sendChat(text,kind=chatKind.value){
-  if(pendingChat || !text.trim() || !Multiplayer.isConnected()) return;
-  chatError.textContent='';
-  pendingChat={text,kind};
-  Multiplayer.sendEvent({type:'chat',text,kind});
-}
-chatButton.onclick=openChat;
-document.getElementById('closeChat').onclick=()=>chatBox.close();
-document.getElementById('chatForm').onsubmit=e=>{ e.preventDefault(); sendChat(chatText.value); };
-document.getElementById('quickChat').onclick=e=>{
-  if(e.target.tagName==='BUTTON') sendChat(e.target.textContent,'quick');
-};
-function receiveChat(data){
-  if(data.from===Multiplayer.myId && pendingChat){
-    if(pendingChat.kind!=='quick' && chatText.value===pendingChat.text){
-      chatText.value='';
-      chatKind.value='chat';
-    }
-    pendingChat=null;
-    chatBox.close();
-  }
-  const row=document.createElement('div'), name=document.createElement('b');
-  const tag=data.kind==='idea'?'【想法】':data.kind==='suggestion'?'【建议】':'';
-  name.textContent=tag+data.name+'：';
-  row.append(name,document.createTextNode(data.text));
-  chatLog.append(row);
-  if(chatLog.childElementCount>50) chatLog.firstChild.remove();
-  chatLog.scrollTop=chatLog.scrollHeight;
-  const feed=document.getElementById('chatFeed');
-  if(feed){
-    const line=document.createElement('div');
-    line.className='feedLine'+(data.from===Multiplayer.myId?' self':'');
-    const fname=document.createElement('b');
-    fname.textContent=tag+data.name+'：';
-    line.append(fname,document.createTextNode(data.text));
-    feed.append(line);
-    while(feed.childElementCount>6)feed.firstChild.remove();
-    [...feed.children].forEach((el,i)=>{ el.style.opacity=(0.45+0.11*i).toFixed(2); });
-  }
-  if(!chatBox.open && data.from!==Multiplayer.myId) chatButton.classList.add('unread');
-  const el=bubbles.get(data.from)?.el || document.createElement('div');
-  el.className='speech';
-  el.textContent=data.text;
-  el.hidden=true;
-  document.body.append(el);
-  bubbles.set(data.from,{el,until:performance.now()+5000});
-}
-function updateBubbles(){
-  for(const [id,b] of bubbles){
-    const root=id===Multiplayer.myId ? player.root : id==='fat-tiger' ? (combat.muscleSuit?player.root:birthday.host) : (Multiplayer.remotes.get(id)?.wizard.root || npcViews.get(id)?.wizard.root);
-    if(!root || performance.now()>b.until){ b.el.remove(); bubbles.delete(id); continue; }
-    projected.copy(root.position); projected.y+=4;
-    projected.project(camera);
-    b.el.hidden=Math.abs(projected.z)>1 || Math.abs(projected.x)>1 || Math.abs(projected.y)>1;
-    b.el.style.left=`${(1+projected.x)*50}%`;
-    b.el.style.top=`${(1-projected.y)*50}%`;
-  }
-}
+import {createChat,setup as setupClub} from '/club.js?v=35';
+const chat=createChat({
+  myId:()=>Multiplayer.myId,
+  connected:()=>Multiplayer.isConnected(),
+  send:m=>Multiplayer.sendEvent(m),
+  interrupt:()=>{firing=false;for(const k in keys)keys[k]=false},
+  allowed:()=>sessionStatus==='alive'&&!combat.dead&&!shopOpen&&!creationOpen,
+  projected:new THREE.Vector3(),camera,
+  rootFor:id=>id===Multiplayer.myId?player.root:id==='fat-tiger'?(combat.muscleSuit?player.root:birthday.host):(Multiplayer.remotes.get(id)?.wizard.root||npcViews.get(id)?.wizard.root)
+});
+const {chatBox,chatText,bubbles,openChat,receiveChat,updateBubbles}=chat;
 const sweeps=[];
 const CLASS_SKILL_DEFS=Rules.skills;
 const CLASS_AT={};
@@ -9885,7 +9824,7 @@ document.getElementById('questMini')?.addEventListener('click',()=>{
 });
 document.getElementById('btnQuestLog')?.addEventListener('click',openQuestLog);
 document.getElementById('closeQuestLog')?.addEventListener('click',()=>document.getElementById('questLog')?.close());
-import {communityPanels} from '/community.js?v=31';
+import {communityPanels} from '/community.js?v=35';
 const community=communityPanels({send:m=>Multiplayer.sendEvent(m),myId:()=>Multiplayer.myId,clock:()=>Date.now()+serverClockOffset,showToast,
   onPets:(data)=>{
     combat.pets=data.state;
@@ -10622,10 +10561,7 @@ function switchMap(room){
   chatText.placeholder=inEncore?'和队友说…':room==='theater'?'和剧场里的人说…':room==='manchester'?'和曼彻斯特的人说…':room==='hall'?'和厅内魔术师讨论…':'说给广场上的人听…';
   const words=inEncore?['先集合','我来引怪','躲开红圈','继续加演']:room==='theater'?['好戏开场','请坐前排','这个手彩绝了','再来一个']:room==='manchester'?['你好！','去坐火车','我要飞回去','小心扒手']:room==='hall'?['你好！','我来演示','再翻一张','有什么思路？']:['你好！','泉边集合','一起打怪','快来帮忙'];
   document.querySelectorAll('#quickChat button').forEach((b,i)=>b.textContent=words[i]);
-  chatBox.close(); chatLog.replaceChildren(); chatButton.classList.remove('unread');
-  document.getElementById('chatFeed')?.replaceChildren();
-  for(const b of bubbles.values()) b.el.remove();
-  bubbles.clear();
+  chat.reset();
   for(const id of [...Multiplayer.remotes.keys()]) Multiplayer.onRemoteLeave(id);
   for(const pr of projectiles){scene.remove(pr.mesh);pr.cleanup?.()}
   projectiles.length=0;
@@ -11072,8 +11008,7 @@ const Multiplayer = {
       }
       if(['hit','skill'].includes(data.code)){combatHint(data.message);return;}
       if(data.code==='chat'){
-        pendingChat=null;
-        chatError.textContent=data.message;
+        chat.error(data.message);
         return;
       }
       if(data.code === 'pickup'){
@@ -11253,8 +11188,7 @@ const Multiplayer = {
       carState({...vehicle,driver:null});profile.close();
       gossip.close();
       social?.stop();
-      pendingChat=null;
-      chatBox.close();
+      chat.reset();
       pendingSnapshot=pendingNpcs=null;
       resetSpirits();stack.close();encore.reset();setNpcs([]);
       this.mode = 'offline';
@@ -11305,12 +11239,11 @@ const track=circuit({
   }
 });
 let social;
-import('/club.js').then(({setup})=>{
-  social=setup({net:Multiplayer,inside:()=>inHall,toast:showToast,show:m=>{
+  social=setupClub({net:Multiplayer,inside:()=>inHall,toast:showToast,show:m=>{
     if(m.clap){showToast('👏 '+m.name+' 为演出鼓掌！');burst(new THREE.Vector3(m.x,2,m.z),0xffd877);}
     else fan(m.x,m.z,0,true);
   }});
-}).catch(()=>showToast('社交模块加载失败，请刷新页面'));
+
 window.MagicWorld = {
   Multiplayer, createWizard, burst, scene, camera, player, castSpell, usePotion, setShopOpen, setCameraZoom,
   get camDist(){ return camDist; },

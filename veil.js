@@ -1,4 +1,5 @@
-import { createHUD } from './veil-hud.js?v=34';
+import { createHUD } from './veil-hud.js?v=35';
+import { createChat, setup as setupClub } from './club.js?v=35';
 import { makeBolts } from './bolts.js?v=31';
 import { allies } from './veil-allies.js?v=31';
 import { itemArt } from './item-icons.js?v=31';
@@ -6,7 +7,7 @@ import * as T from 'three';
 import { GLTFLoader } from '/vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from '/skeleton.js';
 import { build, label } from './veil-map.js?v=33';
-import { createUI } from './veil-ui.js?v=33';
+import { createUI } from './veil-ui.js?v=35';
 import { dress, performer } from './wardrobe.js?v=12-quality';
 import { styleActor, dropStyle } from './regalia.js?v=22';
 import { cardView } from './flying-card.js?v=4';
@@ -19,13 +20,35 @@ const mobile = matchMedia('(pointer:coarse)').matches || innerWidth < 800;
 const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(55, 1, 0.15, 135);
 const render = new T.WebGLRenderer({ canvas: $('land'), antialias: !mobile, powerPreference: 'low-power' });
+const quality = $('quality'),
+  hide = $('hideRegalia');
+try {
+  quality.value = localStorage.getItem('mw-quality') === 'high' ? 'high' : 'balanced';
+  hide.checked = localStorage.getItem('mwHideRegalia') === '1';
+} catch {}
+quality.onchange = () => {
+  try {
+    localStorage.setItem('mw-quality', quality.value);
+  } catch {}
+  resize();
+};
+hide.onchange = () => {
+  try {
+    localStorage.setItem('mwHideRegalia', hide.checked ? '1' : '0');
+  } catch {}
+};
 function resize() {
   const w = innerWidth,
     h = innerHeight;
   cam.aspect = w / h;
   cam.updateProjectionMatrix();
+  const high = quality.value === 'high';
   render.setPixelRatio(
-    Math.min(devicePixelRatio, mobile ? 1.3 : 1.7, Math.sqrt((mobile ? 900000 : 2400000) / (w * h)))
+    Math.min(
+      devicePixelRatio,
+      mobile ? (high ? 1.55 : 1.3) : high ? 2 : 1.7,
+      Math.sqrt((mobile ? (high ? 1250000 : 900000) : high ? 3200000 : 2400000) / (w * h))
+    )
   );
   render.setSize(w, h, false);
 }
@@ -95,6 +118,32 @@ function notice(text) {
 const send = (m) => {
   if (sock?.readyState === 1) sock.send(JSON.stringify(m));
 };
+const net = {
+  sendEvent: send,
+  get myId() {
+    return me?.id;
+  },
+  isConnected: () => sock?.readyState === 1 && !ending,
+};
+const social = setupClub({ net, inside: () => false, toast: notice });
+const chat = createChat({
+  send,
+  myId: () => me?.id,
+  connected: net.isConnected,
+  interrupt,
+  allowed: () => !!me && !frame.down && net.isConnected(),
+  projected: new T.Vector3(),
+  camera: cam,
+  rootFor: (id) => (id === me?.id ? hero?.root : actors.get(id)?.root),
+});
+$('channel').textContent = '幻术大陆聊天';
+chat.chatText.placeholder = '说给幻术大陆上的人听…';
+$('quickChat').children[1].textContent = '小镇集合';
+function resetSocial() {
+  social.stop();
+  chat.reset();
+}
+addEventListener('pagehide', resetSocial);
 const ui = createUI({
   send,
   notice,
@@ -163,7 +212,7 @@ function fade(w) {
 function pose(w, t, dt, pos, move) {
   w.glory = w.target.glory;
   w.effectKey = R.effectFor(w.target.classId, w.target.wandId);
-  styleActor(w, scene, t, D(p, pos), move);
+  styleActor(w, scene, t, D(p, pos), move, w !== hero && hide.checked);
   const f = w.fashion || w.bunny;
   if (f) f.tick(dt, false, move, running, false);
   else {
@@ -182,7 +231,7 @@ function pose(w, t, dt, pos, move) {
     0.4,
     false,
     mobile,
-    (id) => mobs.get(id)?.node.position
+    (id) => mobs.get(id)?.node.position || actors.get(id)?.root.position
   );
 }
 function crowd(list) {
@@ -199,6 +248,17 @@ function crowd(list) {
       actors.set(g.id, w);
     }
     w.target = g;
+    w.opponent ??= { player: true, node: w.root, id: g.id };
+    Object.assign(w.opponent, {
+      x: g.x,
+      z: g.z,
+      hp: g.hp,
+      max: g.maxHp,
+      shielded: g.shielded,
+      name: 'Lv.' + g.level + ' ' + g.name,
+      title: g.name,
+      status: g.asleep ? 'ZZ' : g.stunned ? '晕' : '',
+    });
     dress(w, { ...g, robeColor: g.color });
   }
 }
@@ -597,7 +657,7 @@ function blocked() {
   return !!document.querySelector('dialog[open]');
 }
 function attack(id) {
-  if (!me || blocked() || frame.down) return;
+  if (!me || blocked() || frame.down || frame.disabled) return;
   if (id === 'summon') {
     const [, mode, path] = frame.allies?.find((row) => row[0] === me.id) || [];
     if (!mode) return ui.issue('skill', { id, mode: 'attack', target: aim?.id });
@@ -611,7 +671,7 @@ function attack(id) {
   ui.issue(id ? 'skill' : 'hit', { id, target: aim?.id ?? null });
 }
 function leap() {
-  if (jump === 0) {
+  if (jump === 0 && !frame.disabled && !frame.rooted && !frame.down) {
     vy = 7;
     MagicSounds.play('jump', 0.96, 0.98 + Math.random() * 0.05);
   }
@@ -666,7 +726,7 @@ $('land').onpointerup = (e) => {
     return;
   let nearest = 48;
   for (const w of actors.values()) {
-    if (!w.root.visible || D(p, w.target) > 5) continue;
+    if (!w.root.visible || D(p, w.target) > 5 || canTargetPlayer(w.opponent)) continue;
     const v = w.root.position.clone();
     v.y += 1.5;
     v.project(cam);
@@ -679,7 +739,7 @@ $('land').onpointerup = (e) => {
     }
   }
   lockedTarget = null;
-  for (const m of mobs.values()) {
+  for (const m of candidates()) {
     if (!projectMob(m)) continue;
     const d = Math.hypot(
       ((screenPoint.x + 1) * innerWidth) / 2 - e.clientX,
@@ -694,10 +754,17 @@ $('land').onpointerup = (e) => {
 };
 const reticle = $('aim'),
   screenPoint = new T.Vector3();
+function canTargetPlayer(m) {
+  return m?.hp > 0 && !m.shielded && !C.safe(p) && !C.safe(m) && hud.canAttack(m.id);
+}
+function* candidates() {
+  yield* mobs.values();
+  for (const w of actors.values()) if (canTargetPlayer(w.opponent)) yield w.opponent;
+}
 function projectMob(m) {
   if (!m?.node.visible || !m.hp || D(p, m) > 30) return false;
   screenPoint.copy(m.node.position);
-  screenPoint.y += m.node.scale.x * 1.05;
+  screenPoint.y += m.player ? 1.5 : m.node.scale.x * 1.05;
   screenPoint.project(cam);
   return Math.abs(screenPoint.z) <= 1 && Math.abs(screenPoint.x) <= 1 && Math.abs(screenPoint.y) <= 1;
 }
@@ -706,7 +773,8 @@ function updateAim() {
   aim = null;
   const hidden = !!frame.down || C.safe(p);
   reticle.toggleAttribute('hidden', hidden);
-  const pinned = mobs.get(lockedTarget);
+  const other = actors.get(lockedTarget)?.opponent;
+  const pinned = mobs.get(lockedTarget) || (canTargetPlayer(other) ? other : null);
   if (!hidden && projectMob(pinned)) {
     aim = pinned;
     reticle.style.left = (screenPoint.x + 1) * 50 + '%';
@@ -716,7 +784,7 @@ function updateAim() {
     reticle.style.left = reticle.style.top = '';
     let best = Infinity;
     if (!hidden)
-      for (const m of mobs.values()) {
+      for (const m of candidates()) {
         if (!projectMob(m)) continue;
         const dx = m.x - p.x,
           dz = m.z - p.z,
@@ -726,7 +794,8 @@ function updateAim() {
           y = screenPoint.y;
         if (Math.abs(x) > 0.22 || Math.abs(y) > 0.52) continue;
         // Favor the center line, allowing close melee targets below the reticle.
-        const score = x * x + 0.35 * y * y + forward * 0.00022 - (prev === m ? 0.001 : 0);
+        const score =
+          x * x + 0.35 * y * y + forward * 0.00022 + (m.player ? 0.002 : 0) - (prev === m ? 0.001 : 0);
         if (score < best) {
           aim = m;
           best = score;
@@ -746,6 +815,12 @@ $('land').onlostpointercapture = () => {
   turn = null;
 };
 let distance = mobile ? 13.2 : 14.4;
+function zoomBy(d) {
+  distance = Math.min(22, Math.max(6, distance + d));
+  $('zoom').value = distance;
+}
+zoomBy(0);
+$('zoom').oninput = (e) => zoomBy(Number(e.target.value) - distance);
 function interrupt() {
   held = false;
   keys.clear();
@@ -762,7 +837,7 @@ const hud = createHUD({
   leap,
   hold: (v) => (held = v),
   run: () => (running = !running),
-  zoom: (d) => (distance = Math.min(22, Math.max(6, distance + d))),
+  zoom: zoomBy,
 });
 $('interactPrompt').onclick = () => interact?.();
 $('land').oncontextmenu = (e) => e.preventDefault();
@@ -773,15 +848,16 @@ $('land').addEventListener('pointerdown', (e) => {
   }
 });
 $('land').addEventListener('lostpointercapture', () => (held = false));
-$('land').addEventListener(
-  'wheel',
-  (e) => (distance = Math.max(6, Math.min(22, distance + Math.sign(e.deltaY) * 1.8)))
-);
+$('land').addEventListener('wheel', (e) => zoomBy(Math.sign(e.deltaY) * 1.8));
 addEventListener('keydown', (e) => {
   if (blocked() || e.repeat) return;
   const k = e.code;
   keys.add(k);
-  if (k === 'Enter') $('btnChat').click();
+  if (k === 'Enter') {
+    e.preventDefault();
+    chat.openChat();
+    return;
+  }
   // A short tap can start and end between animation frames.
   if (k === 'KeyF') {
     lastHit = performance.now();
@@ -812,7 +888,7 @@ function animate(ms) {
   let xx = joystick[0] + keys.has('KeyD') - keys.has('KeyA'),
     zz = joystick[1] + keys.has('KeyS') - keys.has('KeyW');
   const len = Math.hypot(xx, zz);
-  moving = len > 0.1 && !frame.down && !blocked();
+  moving = len > 0.1 && !frame.down && !frame.disabled && !frame.rooted && !blocked();
   const c = Math.cos(angle),
     s = Math.sin(angle);
   const prevX = p.x,
@@ -955,6 +1031,7 @@ function animate(ms) {
     }
   }
 
+  chat.updateBubbles();
   render.render(scene, cam);
 }
 function connect() {
@@ -998,6 +1075,10 @@ function connect() {
       location.replace('/');
       return;
     }
+    social.receive(m);
+    if (m.type === 'chat') return chat.receiveChat(m);
+    if (m.type === 'notice') return notice(m.text);
+    if (m.type === 'error' && m.code === 'chat') return chat.error(m.message);
     if (hud.receive(m) || ui.receive(m)) return;
     if (m.type === 'error') {
       notice(m.message);
@@ -1030,6 +1111,7 @@ function connect() {
     }
   };
   sock.onclose = () => {
+    resetSocial();
     if (!ending) {
       hud.reset();
       ui.reset();

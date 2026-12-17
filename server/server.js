@@ -1324,6 +1324,7 @@ function activateCharacter(ch, session) {
     actionDeadlines.delete(p.identityId);
   }
   p.room ||= 'world';
+  squad.arrive(p);
   veil.attach(p);
   session.player = p;
   players.set(p.identityId, p);
@@ -4521,7 +4522,7 @@ function handleChat(session,msg) {
   const kind=['idea','suggestion','quick'].includes(msg.kind) ? msg.kind : 'chat';
   // 保留发言时的角色名和版本，重建角色后历史记录仍可区分。
   try {
-    stmt.recordChat.run(at,p.identityId,p.version,p.name,inTrial(p)?'encore':p.hall?(p.room==='theater'?'theater':p.room==='manchester'?'manchester':'hall'):'plaza',kind,text);
+    stmt.recordChat.run(at,p.identityId,p.version,p.name,veil.here(p)?'veil':inTrial(p)?'encore':p.hall?(p.room==='theater'?'theater':p.room==='manchester'?'manchester':'hall'):'plaza',kind,text);
   } catch(err) {
     console.error('[chat] save failed',err.code);
     return sendError(session.ws,'消息未保存，请稍后重试。','chat');
@@ -4588,6 +4589,10 @@ function handleMessage(session, msg) {
     if (!session.authenticated) { sendError(session.ws, '连接还没有完成登录。', 'auth'); return; }
     const actor=session.player;
     if(type==='squad')return squad.handle(actor,msg);
+    if(veil.here(actor)){
+      if(type==='chat'||(type==='veil'&&msg.op==='chat'))return handleChat(session,msg);
+      if(type==='club')return club.handle(actor,msg);
+    }
     if(type==='veil')return veil.handle(actor,msg);
     if(veil.here(actor)){
       if(type==='leaderboard')return handleLeaderboard(session);
@@ -4772,7 +4777,7 @@ function snapshotPlayer(p, at) {
     magicBunny: !!p.magicBunny, fashionId: p.fashionId || '',
     shielded: at < (p.shieldUntil || 0),
     stunned: at < (p.stunUntil || 0),
-    asleep: at < (p.sleepUntil || 0),
+    asleep: at < (p.sleepUntil || 0) || (p.room==='veil' && p.sleep>at),
     vuln: at < (p.vulnerableUntil || 0),
     muscleSuit: !!p.muscleSuit,
     pet: !p.muscleSuit && !drivenCar(p) && p.pets?.active && p.pets.pets[p.pets.active]?.n ? p.pets.active : '',
