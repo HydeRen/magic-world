@@ -1774,3 +1774,65 @@ export function makeShillCreature(variant='a') {
   w.arm=arm;w.offArm=offArm;w.hat.visible=false;w.brim.visible=false;w.hatBand.visible=false;
   return w;
 }
+
+/* ---------- 王哲：造梦工厂门口卖白酒（按照片：黑框眼镜、黑色长袖+工装裤、交叉手臂剪刀手） ---------- */
+export function makeWangZheCreature() {
+  const root=new T.Group(), body=new T.Group(); root.add(body);
+  const top=new T.MeshStandardMaterial({color:0x17181c,roughness:.88});
+  const pants=new T.MeshStandardMaterial({color:0x1b1c20,roughness:.9});
+  const shoe=new T.MeshStandardMaterial({color:0x111114,roughness:.75});
+  const skin=new T.MeshStandardMaterial({color:0xf0c39b,roughness:.62});
+  const hair=new T.MeshStandardMaterial({color:0x141118,roughness:.88});
+  const blackMat=new T.MeshBasicMaterial({color:0x17121c});
+  const silver=new T.MeshStandardMaterial({color:0xc8ccd4,metalness:.7,roughness:.3});
+  const add=(geo,mat,x,y,z,parent=body)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=false;parent.add(m);return m;};
+  // 黑鞋与黑色工装裤（含大腿侧袋）
+  for(const s of [-1,1]){
+    add(new T.BoxGeometry(.24,.13,.45),shoe,s*.17,.075,.13);
+    add(new T.CylinderGeometry(.13,.15,.92,10),pants,s*.17,.56,0);
+    add(new T.BoxGeometry(.07,.24,.24),pants,s*.31,.62,.02);
+    add(new T.BoxGeometry(.08,.05,.16),top,s*.315,.78,.02);
+  }
+  // 黑色长袖躯干
+  add(new T.CylinderGeometry(.33,.38,.82,14),top,0,1.24,0);
+  add(new T.TorusGeometry(.17,.035,6,14),silver,0,1.62,.2).rotation.x=.4;
+  add(new T.SphereGeometry(.022,8,6),silver,0,1.56,.36);
+  // 左臂横放胸前（交叉手臂下层）
+  const offArm=new T.Group(); offArm.position.set(-.4,1.44,0); body.add(offArm);
+  add(new T.CylinderGeometry(.1,.12,.5,8),top,0,-.2,0,offArm);
+  const leftFore=add(new T.CylinderGeometry(.085,.095,.62,8),top,0,0,0,offArm);
+  leftFore.position.set(.3,-.42,.22); leftFore.rotation.z=Math.PI/2; leftFore.rotation.y=.25;
+  add(new T.SphereGeometry(.085,8,6),skin,.58,-.42,.3,offArm);
+  // 右臂弯起，胸前剪刀手（按照片招牌动作）
+  const arm=new T.Group(); arm.position.set(.42,1.44,0); body.add(arm);
+  add(new T.CylinderGeometry(.1,.12,.48,8),top,0,-.18,0,arm);
+  const mid=new T.Group(); mid.position.set(0,-.4,.02); arm.add(mid);
+  const fore=add(new T.CylinderGeometry(.08,.09,.46,8),top,0,.14,.08,mid);
+  fore.rotation.x=-.5;
+  const hand=new T.Group(); hand.position.set(-.02,.42,.18); mid.add(hand);
+  add(new T.SphereGeometry(.095,8,6),skin,0,0,0,hand);
+  for(const s of [-1,1]){
+    const finger=add(new T.CylinderGeometry(.018,.022,.17,6),skin,s*.045,.13,.02,hand);
+    finger.rotation.z=-s*.22;
+  }
+  arm.rotation.z=-.15;
+  // 头：短卷黑发 + 黑框眼镜 + 笑脸
+  add(new T.SphereGeometry(.3,16,14),skin,0,1.88,0);
+  add(new T.SphereGeometry(.325,14,12),hair,0,1.93,-.05).scale.set(1.01,.88,1);
+  add(new T.BoxGeometry(.44,.1,.15),hair,0,2.1,.13);
+  for(const [bx,by,bz] of [[-.14,2.2,-.04],[0,2.24,-.08],[.14,2.2,-.04],[-.07,2.18,.1],[.08,2.18,.1]])
+    add(new T.SphereGeometry(.075,8,6),hair,bx,by,bz);
+  for(const s of [-1,1])add(new T.SphereGeometry(.095,10,8),skin,s*.29,1.86,0);
+  for(const s of [-1,1]){
+    add(new T.SphereGeometry(.038,8,6),blackMat,s*.105,1.91,.27);
+    const lens=add(new T.TorusGeometry(.105,.022,6,18),blackMat,s*.115,1.91,.285);
+    lens.scale.set(1.15,.85,1);
+    const brow=add(new T.BoxGeometry(.13,.028,.03),hair,s*.105,2.04,.28); brow.rotation.z=-s*.1;
+  }
+  add(new T.BoxGeometry(.12,.03,.03),blackMat,0,1.94,.3);
+  add(new T.ConeGeometry(.045,.12,6),skin,0,1.84,.3).rotation.x=Math.PI/2;
+  const smile=add(new T.TorusGeometry(.065,.011,5,12,Math.PI),new T.MeshBasicMaterial({color:0x7c3a3a}),0,1.75,.28); smile.rotation.z=Math.PI;
+  const w=creatureAdapter(root,body,{});
+  w.arm=arm; w.offArm=offArm; w.hat.visible=false; w.brim.visible=false; w.hatBand.visible=false;
+  return w;
+}

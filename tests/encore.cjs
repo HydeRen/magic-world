@@ -22,7 +22,7 @@ run(async()=>{
   assert(!(await cosmetic('forge',{level:0})).ok);
   act(a,'list');
   assert.equal((await a.take('encoreList')).stamps,120);
-  a.move(-15,63);await wait(160);
+  a.move(-14,69);await wait(160);
   act(a,'solo');await a.take('encoreNotice');
   for(let level=0;level<5;level++){
     const res=await cosmetic('forge',{level});assert(res.ok,res.message);

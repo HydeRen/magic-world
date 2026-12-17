@@ -120,7 +120,7 @@ run(async()=>{
     assert(b2.combat.gold===60, 'failed shop attempt did not deduct');
 
     // Move to shop front and buy potion.
-    b2.send({type:'move',x:0,y:0,z:63,rot:0,moving:false});
+    b2.send({type:'move',x:10,y:0,z:69,rot:0,moving:false});
     await sleep(150);
     b2.send({type:'buy',act:'potion'});
     await b2.waitFor(m=>m.type==='shopResult'&&m.act==='potion',3000,'buy potion');

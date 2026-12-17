@@ -23,12 +23,12 @@ const DB_PATH = process.env.MAGIC_DB_PATH || path.join(ROOT, 'data', 'magic-worl
 const WORLD_R = 360; // 扩到 360m，给北侧机场跑道和进近线路留空间
 const SNAPSHOT_MS = 100;
 const NEARBY_RANGE = 110;
-const SHOP_FRONT = { x: 0, z: 63 };
+const SHOP_FRONT = { x: 10, z: 69 };
 const SHOP_RADIUS = 4.5;
 const FOUNTAIN_HEAL_R = 8;          // 喷泉池边回血范围 (池子障碍半径 5, 站边上即可)
 // 出生点/喷泉安全区：区内玩家不受任何伤害，反派不能进入；奥莱不设禁斗。
 // 奥莱医院（东端）：奥莱内死亡在此复活，护士从这里出诊治疗奥莱受伤玩家。
-const HOSPITAL = { x: 40, z: 69, doorX: 40, doorZ: 64.5, spawn: { x: 40, z: 64, rot: Math.PI } };
+const HOSPITAL = { x: 50, z: 74, doorX: 50, doorZ: 69.5, spawn: { x: 50, z: 66, rot: Math.PI } };
 const FOUNTAIN_HEAL_PER_SEC = 6;    // 泉边回血速度
 
 const Rules=require('../combat.js');
@@ -121,9 +121,9 @@ const MUSCLE_SUIT_OWNERS = new Set([
   'ad1ca52a-4fdc-44c6-b308-8b295bc63fc1',
   process.env.MUSCLE_SUIT_OWNER_2 || 'e6b71360-5863-4b79-ae53-da0dece3cab0',
 ]);
-const CLOTH_FRONT = { x: -15, z: 63 };
+const CLOTH_FRONT = { x: -14, z: 69 };
 // 资深硬币玩家：用金币换银币（行走/摩根）。银币是背包资产，死亡只掉金币、不掉银币。
-const COIN_TRADER = { id: 'coin-player', name: '资深硬币玩家', x: 8.2, z: 60.5, range: 5.5 };
+const COIN_TRADER = { id: 'coin-player', name: '资深硬币玩家', x: 24, z: 69, range: 5.5 };
 const SILVER_COINS = {
   walking: { id: 'walking', name: '行走', fullName: '行走自由女神半美元', basePrice: 400, img: '/walking-coin.jpg', desc: '自由女神全身走向旭日，1916–1947 年半美元。' },
   morgan: { id: 'morgan', name: '摩根', fullName: '摩根银元', basePrice: 2000, img: '/morgan-coin.jpg', desc: '自由女神侧面头像，1878–1904 年一美元银币，分量更足。' },
@@ -927,6 +927,8 @@ function publicCharacter(c) {
     inventory: normalizeInventory(c.inventory),
     stats: playerStats(c),
     recallUntil: c.recallAt || 0,
+    drunkLevel: now()<(c.drunkUntil||0)?(c.drunkLevel||0):0,
+    drunkUntil: c.drunkUntil || 0,
     pets: c.pets ? normalizePets(c.pets) : freshPets(),
     bpcc: normalizeBpcc(c.bpcc),
     muscleSuit: !!c.muscleSuit,
@@ -1142,7 +1144,7 @@ const encore=require('./encore').create({players,db,send,save:saveCharacter,sync
 const car=cars[0]; // 兼容旧快照字段 car（主车 = 奥迪 TTS）
 const carById=new Map(cars.map(c=>[c.id,c]));
 const drivenCar=p=>p?cars.find(c=>c.driver===p.identityId)||null:null;
-const AMBULANCE_HOME={x:41,z:66.5,rot:Math.PI/2};
+const AMBULANCE_HOME={x:50,z:70.5,rot:Math.PI/2};
 const NPC_DRIVER_PREFIX='npc:';
 const vehicleSavedAt=new Map();
 function saveVehicleState(c,force=false){
@@ -1618,6 +1620,7 @@ function killPlayer(target, attacker, weaponId = '') {
   target.sleepUntil = 0;
   target.moving = false;
   target.muscleSuit = false;
+  target.drunkLevel=0; target.drunkUntil=0;
 
   try {
     stmt.deathInsert.run(at, target.identityId || null, target.name || '',
@@ -1711,7 +1714,7 @@ for(const [id,name,x,z,guardZone] of [
 }
 // 奥莱商场保安：玩家在商场里打架时，保安会赶过来制止并攻击先动手的人。
 // 商场范围：奥莱广场加两侧店铺的矩形，不含喷泉主战场。
-const MALL_ZONE={x0:-48,x1:48,z0:40,z1:76};
+const MALL_ZONE={x0:-50,x1:62,z0:40,z1:78};
 const mallWanted=new Map();     // identityId -> 追捕截止时间
 const mallWarnAt=new Map();     // identityId -> 上次警告时间
 function inMall(x,z,pad=0){
@@ -1722,7 +1725,7 @@ for(const [id,name,x,z] of [['mall-guard-1','保安·大壮',-9,53],['mall-guard
     x,z,angle:0,moving:false,tx:x,tz:z,windup:0,castMs:0,nextAction:0,homeX:x,homeZ:z});
 }
 // 奥莱医院护士：奥莱内有玩家受伤（<60%）就跑过去治疗，回满后回医院。
-for(const [id,name,x,z,modelKind] of [['nurse-1','Lily',38.5,64.8,'nurseLily'],['nurse-2','Lucy',41.5,64.8,'nurseLucy']]){
+for(const [id,name,x,z,modelKind] of [['nurse-1','Lily',46.5,69.8,'nurseLily'],['nurse-2','Lucy',49.5,69.8,'nurseLucy']]){
   npcs.push({id,name,hostile:false,nurse:true,modelKind,spots:[[x,z]],maxHp:400,radius:3,
     x,z,angle:Math.PI,moving:false,tx:x,tz:z,windup:0,castMs:0,nextAction:0,homeX:x,homeZ:z,targetId:null});
 }
@@ -1780,6 +1783,12 @@ for (const [id, name, x, z] of [
 // 四十大寿后台化妆镜前：婚庆主持世安备场背词，靠近就把人挡回去（台词在客户端）
 npcs.push({id:'wedding-host',name:'婚庆主持世安',hostile:false,fan:true,weddingHost:true,modelKind:'weddingHost',spots:[[-75.9,-8]],maxHp:400,radius:3.5,
   x:-75.9,z:-8,angle:-Math.PI/2,moving:false,tx:-75.9,tz:-8,windup:0,castMs:0,nextGuardAt:0});
+// 王哲（造梦工厂门口卖白酒）：新奥莱布局中站在造梦工厂门前东侧
+npcs.push({id:'wangzhe',name:'王哲',hostile:false,fan:true,modelKind:'wangzhe',spots:[[-30,70.5]],maxHp:400,radius:3.5,
+  x:-30,z:70.5,angle:Math.PI,moving:false,tx:-30,tz:70.5,windup:0,castMs:0,nextGuardAt:0});
+const WANGZHE_POINT={x:-30,z:70.5};
+const MEI_BEER_POINT={x:-94.6,z:30.2};
+const BEER_TAP_POINT={x:-82.5,z:26};
 // 18号寿宴筹备组 + 青岛魔术聚会爱好者（靠近会说话，男男女女共 8 位，在会场西南边广场）
 for (const [id, name, x, z, angle, gender] of [
   ['prep-balloon', '气球师·阿满', -70, 11, Math.PI / 2],
@@ -1998,6 +2007,7 @@ for(const n of npcs) {
   if(n.hostile) n.hp=0;
   else spawnNpc(n,n.spots[crypto.randomInt(n.spots.length)]);
 }
+{ const wz=npcs.find(n=>n.id==='wangzhe'); if(wz) wz.angle=Math.PI; }
 // 小径两侧是地图生成时预留的空地。保留中间通往研讨厅的路线。
 const gateSpots=[[-5,-57],[5,-57],[-2,-53],[2,-53],[0,-55]];
 const raidSpots=[[-14,-24],[14,-22],[-24,-34],[12,-32],[-38,-30],[28,-40],[-46,-46],[36,-52]];
@@ -3719,6 +3729,40 @@ function handlePotion(session) {
   sendCombat(p);
   send(p.ws, { type: 'potionUsed', playerId: p.identityId });
 }
+const BAIJIU_PRICE=20, BEER_PRICE=10, BEER_HEAL=25;
+function effectiveDrunk(p,at){ return at<(p.drunkUntil||0)?(p.drunkLevel||0):0; }
+function handleDrink(session,msg){
+  const p=session.player, at=now();
+  if(!p||p.state!=='alive'||p.hp<=0)return;
+  const kind=String(msg?.kind||'');
+  if(kind==='baijiu'){
+    if(Math.hypot(p.x-WANGZHE_POINT.x,p.z-WANGZHE_POINT.z)>4.5)return sendError(p.ws,'请走到王哲跟前再买白酒。','drink');
+    if(at<(p.baijiuNextAt||0))return sendError(p.ws,'刚喝完一杯，歇一歇。','drink');
+    if(p.gold<BAIJIU_PRICE)return sendError(p.ws,`金币不够，白酒需要 ${BAIJIU_PRICE} 金。`,'drink');
+    p.gold-=BAIJIU_PRICE;
+    p.drunkLevel=Math.min(3,effectiveDrunk(p,at)+2);
+    p.drunkUntil=Math.max(p.drunkUntil||0,at)+60000;
+    p.baijiuNextAt=at+5000;
+    saveCharacter(p);sendCombat(p);
+    send(p.ws,{type:'drinkResult',kind,drunkLevel:p.drunkLevel,drunkUntil:p.drunkUntil,gold:p.gold});
+    send(p.ws,{type:'notice',text:'🍶 你喝下一杯白酒……画面开始发虚。'});
+    return;
+  }
+  if(kind==='beer'){
+    const nearMei=Math.hypot(p.x-MEI_BEER_POINT.x,p.z-MEI_BEER_POINT.z)<=4.5;
+    const nearTap=Math.hypot(p.x-BEER_TAP_POINT.x,p.z-BEER_TAP_POINT.z)<=4.5;
+    if(!nearMei&&!nearTap)return sendError(p.ws,'请找扎啤摊主·梅姐或圆形打酒柱买青岛啤酒。','drink');
+    if(at<(p.beerNextAt||0))return sendError(p.ws,'刚喝过啤酒，歇一歇。','drink');
+    if(p.hp>=p.maxHp)return sendError(p.ws,'生命已满，不用喝啤酒。','drink');
+    if(p.gold<BEER_PRICE)return sendError(p.ws,`金币不够，青岛啤酒需要 ${BEER_PRICE} 金。`,'drink');
+    const heal=Math.min(BEER_HEAL,p.maxHp-p.hp);
+    p.gold-=BEER_PRICE; p.hp+=heal; p.beerNextAt=at+10000;
+    saveCharacter(p);sendCombat(p);
+    send(p.ws,{type:'drinkResult',kind,healed:heal,gold:p.gold,hp:Math.ceil(p.hp)});
+    send(p.ws,{type:'notice',text:`🍺 青岛啤酒下肚，恢复 ${heal} 点生命！`});
+    return;
+  }
+}
 function handleSellDvd(session,msg){
   const p=session.player;
   if(!p||p.state==='dead')return;
@@ -4112,7 +4156,7 @@ function handleMessage(session, msg) {
     if(type==='club')return club.handle(session.player,msg);
     if(type==='ride')return ride(session.player,msg);
     if(cars.some(c=>c.driver===session.identityId)&&!['move','chat','getRecoveryCode','leaderboard'].includes(type))return;
-    if(session.player?.muscleSuit&&!['move','chat','club','getRecoveryCode','special','leaderboard','getPets','petAction','recall','sellDvd','getGear'].includes(type))return;
+    if(session.player?.muscleSuit&&!['move','chat','club','getRecoveryCode','special','leaderboard','getPets','petAction','recall','sellDvd','getGear','buyDrink'].includes(type))return;
     if(session.player?.hall && !combatRoom(session.player) && !['door','table','move','chat','getRecoveryCode','barDrink','getPets','petAction','getGear','equipGear','setFashion','recall','sellDvd'].includes(type)) return;
     if(session.player?.hall && session.player.room==='theater' && !['door','move','chat','getRecoveryCode','getPets','petAction','getGear','equipGear','setFashion','cast','skill','special','pickup','potion','recall','sellDvd','leaderboard','spiritMode'].includes(type)) return;
     switch (type) {
@@ -4145,7 +4189,7 @@ function handleMessage(session, msg) {
       case 'buyDream':{
         const p=session.player;
         if(!p||p.hp<=0)return;
-        if(Math.hypot(p.x-13.5,p.z-66)>6)return send(p.ws,{type:'notice',text:'请走到造梦工厂摊位前再购买。'});
+        if(Math.hypot(p.x+34,p.z-69)>6)return send(p.ws,{type:'notice',text:'请走到造梦工厂摊位前再购买。'});
         if(stmt.getDream.get(p.identityId))return send(p.ws,{type:'dreamState',owned:true,price:10000});
         if(p.gold<10000)return send(p.ws,{type:'notice',text:'金币不够，啊Force教学要 10000 金币。'});
         p.gold-=10000;
@@ -4227,6 +4271,7 @@ function handleMessage(session, msg) {
       case 'pickup': return handlePickup(session, msg);
       case 'potion': return handlePotion(session);
       case 'sellDvd': return handleSellDvd(session, msg);
+      case 'buyDrink': return handleDrink(session, msg);
       case 'recall': return handleRecall(session);
       case 'awaken': return handleAwaken(session);
       case 'getRecoveryCode': return handleRecoveryCode(session);

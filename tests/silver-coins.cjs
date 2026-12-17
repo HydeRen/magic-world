@@ -67,7 +67,7 @@ run(async () => {
   assert(farErr.message.includes('资深硬币玩家'), 'far message: ' + farErr.message);
   console.log('OK 离开资深硬币玩家太远不能换银币');
 
-  await hero.move(8.2, 60.5);
+  await hero.move(24, 69);
   const getState = async () => {
     hero.clear();
     hero.send({ type: 'getCoinTrader' });
@@ -124,7 +124,7 @@ run(async () => {
   db.close();
   const poor = new Client('银币侠');
   await poor.connect(heroToken);
-  await poor.move(8.2, 60.5);
+  await poor.move(24, 69);
   poor.clear();
   poor.send({ type: 'getCoinTrader' });
   state = await poor.waitFor(m => m.type === 'coinState', 'poor coinState');

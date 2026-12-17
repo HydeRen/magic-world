@@ -13,7 +13,7 @@ run(async()=>{
   const token='amb-'+Date.now();
   const c=await join('card',token);
   // 走到救护车旁上车
-  for(let i=0;i<8;i++){ c.move(41,68); await wait(60); }
+  for(let i=0;i<8;i++){ c.move(48,70.5); await wait(60); }
   await wait(300);
   c.send({type:'ride',carId:'ambulance'});
   let ev=await c.take('car',m=>m.cars?.find(x=>x.id==='ambulance')?.driver===c.id,3000);
@@ -33,7 +33,7 @@ run(async()=>{
   while(Date.now()<deadline && !home){
     for(const m of c.events){
       if(seen.has(m))continue; seen.add(m);
-      if(m.type==='car'){ const a=m.cars?.find(x=>x.id==='ambulance'); if(a?.driver?.startsWith('npc:'))sawCar=true; if(a&&!a.driver&&Math.hypot(a.x-41,a.z-66.5)<1.5&&sawCar)home=true; }
+      if(m.type==='car'){ const a=m.cars?.find(x=>x.id==='ambulance'); if(a?.driver?.startsWith('npc:'))sawCar=true; if(a&&!a.driver&&Math.hypot(a.x-50,a.z-70.5)<1.5&&sawCar)home=true; }
       if(m.type==='npcSay')sawSay=true;
     }
     c.events.length=0;
@@ -45,7 +45,7 @@ run(async()=>{
   // 持久化表
   const data=new DB(db);
   const row=data.prepare('SELECT * FROM vehicle_state WHERE id=?').get('ambulance');
-  assert(row && Math.hypot(row.x-41,row.z-66.5)<1.5,'vehicle_state persisted at home');
+  assert(row && Math.hypot(row.x-50,row.z-70.5)<1.5,'vehicle_state persisted at home');
   data.close();
   console.log('PASS: ambulance stays abandoned, nurse chases & returns home, vehicle_state persisted');
 });

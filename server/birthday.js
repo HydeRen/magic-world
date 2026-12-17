@@ -14,7 +14,7 @@ function phase(at,preview=false){
   return at<dates.catchup?'stage':'catchup';
 }
 const wishes=['愿你四十岁，依旧天天有新点子！','愿你的每场演出，都有满堂喝彩！','愿我们每年都能凑齐这一桌！','愿你健康自在，永远玩得尽兴！'];
-const fountain=[-7,2], cloth=[-15,63], magic=[-50,-8], cards=[-5,62], stage=[-64,0];
+const fountain=[-7,2], cloth=[-14,69], magic=[-50,-8], cards=[-5,62], stage=[-64,0];
 const clean=[[-60,7],[-68,-9],[-78,8],[-72,-12],[-58,-6],[-80,10]];
 const mice=[[-80.5,-1.2],[-78.8,-7.6],[-77,-8],[-79,-5],[-74.3,6.5]];
 const step=(id,name,desc,target,more={})=>({id,name,desc,target,need:1,radius:target===cloth?7.5:5.5,xp:8,gold:12,...more});

@@ -618,6 +618,13 @@
   body.inHall.theater #aim{display:block}
   body.inHall.theater #actionBar{display:flex}
   body.inHall.theater #snack{display:block}
+  #drunkOverlay{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .4s;
+    background:radial-gradient(ellipse at center,transparent 52%,rgba(59,26,64,.38) 100%);}
+  #drinkDialog{width:min(94vw,400px);color:#ffefd2;background:linear-gradient(165deg,#241a12,#120c08);border:1px solid #d9ab4f;border-radius:18px;padding:0;overflow:hidden}
+  #drinkDialog::backdrop{background:rgba(20,10,4,.55)}
+  #drinkDialog header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:linear-gradient(90deg,#17121f,#241a12)}
+  #drinkDialog header b{color:#ffd98a}
+  #drinkDialog .dreamBody{padding:10px 12px}
 </style>
 <link rel="stylesheet" href="/panels.css?v=6-bond">
 <style>
@@ -658,6 +665,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 </div>
 <button id="questMini" type="button" hidden>🎯 任务</button>
 <div id="loading">✨ 正在开启魔术世界…</div>
+<div id="drunkOverlay" aria-hidden="true"></div>
 
 <button id="raceNear" type="button" hidden>🏁 环岛赛 · E</button>
 <button id="raceGuide" type="button" hidden title="停止导航"></button>
@@ -874,6 +882,15 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
     <div id="bpccCounts" style="color:#ffd76a;font-weight:800;margin-bottom:8px">清点中……</div>
     <div id="bpccSellList"></div>
     <div class="tigerNote">金边牌约四分之一，夜光牌约二十分之一；机器冷却 20 秒。</div>
+  </div>
+</dialog>
+<dialog id="drinkDialog">
+  <header><div><b id="drinkTitle">买酒</b><small id="drinkSub"></small></div><button id="closeDrink" aria-label="关闭买酒">✕</button></header>
+  <div class="dreamBody">
+    <div id="drinkDesc" style="line-height:1.6;font-size:14px"></div>
+    <div id="drinkState" style="color:#ffd76a;font-weight:800;margin:10px 0">—</div>
+    <div class="tigerRow"><span id="drinkPrice">—</span><button id="drinkBuy">购买</button></div>
+    <div class="tigerNote" id="drinkNote"></div>
   </div>
 </dialog>
 <dialog id="coinShop">
@@ -1111,7 +1128,7 @@ import {starParty,prepareStars} from '/star-party.js?v=17';
 import {cardView} from '/flying-card.js?v=4';
 import {fashionPanel} from '/fashion-ui.js?v=2';
 import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=12-quality';
-import {decorate, batchScenery, buildWorldChunks, refreshWorldChunks, makeWorldLod, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature,makeSunzhengCreature,makeShillCreature} from '/art.js?v=3-sunzheng-hair';
+import {decorate, batchScenery, buildWorldChunks, refreshWorldChunks, makeWorldLod, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature,makeSunzhengCreature,makeShillCreature,makeWangZheCreature} from '/art.js?v=3-wangzhe';
 
 /* 入口统一：所有人只用 IP 入口（http://107.174.42.43:8000/）。
    从域名入口打开时，把本机已有的游客设备身份放到 URL 片段带过去并跳转；
@@ -1467,8 +1484,8 @@ function freeSpot(minR){
   return null;
 }
 /* ---------- 魔术奥莱大道 · 美式小镇式店面（培根魔术居中，两侧服饰与招商店） ---------- */
-const SHOP_POS = new THREE.Vector3(0, 0, 69);
-const SHOP_FRONT = new THREE.Vector3(0, 0, 63);
+const SHOP_POS = new THREE.Vector3(10, 0, 74);
+const SHOP_FRONT = new THREE.Vector3(10, 0, 69);
 let shopRing = null;
 const OM = {
   stone: std(0xbdb4a5), stoneDark: std(0x8f8577), stoneLight: std(0xd8d0c0),
@@ -1621,7 +1638,7 @@ function ambulanceCurbTexture(){
 // 单栋店面：局部坐标前脸在 z=0 朝 -z，楼体向 +z 延伸；rotY 决定朝向。
 function addOutletBuilding(x, z, rotY, opt){
   const g=new THREE.Group();
-  const w=opt.w||13, d=6, h=opt.h||6.4;
+  const w=opt.w||13, d=opt.d||6, h=opt.h||6.4;
   const bodyMat=std(opt.body), trimMat=std(opt.trim);
   const interior=opt.interior||OM.warm;
   const add=(geo,mat,px,py,pz,parent=g)=>{
@@ -1704,12 +1721,14 @@ function addOutletBuilding(x, z, rotY, opt){
     add(new THREE.BoxGeometry(.13,.3,.13), OM.brass, sx*1.32, 3.0, -.28);
     add(new THREE.BoxGeometry(.15,2.3,.12), trimMat, sx*1.32, 1.6, -.24);
   }
-  // 二层窗与百叶（医院改用成排小窗格，不套这组大窗）
+  // 二层及以上窗与百叶（医院改用成排小窗格，不套这组大窗；高楼多排）
   if(h>=6 && opt.mode!=='hospital'){
-    for(const sx of [-1,1]){
-      add(new THREE.BoxGeometry(1.5,1.75,.14), trimMat, sx*w/3.1, h-2.95, -.12);
-      add(new THREE.PlaneGeometry(1.24,1.5), OM.glass, sx*w/3.1, h-2.95, -.2).rotation.y=Math.PI;
-      for(const ex of [-1,1]) add(new THREE.BoxGeometry(.3,1.6,.09), std(opt.trim), sx*w/3.1+ex*1.0, h-2.95, -.17);
+    for(let wy=h-2.95; wy>4.4; wy-=2.7){
+      for(const sx of [-1,1]){
+        add(new THREE.BoxGeometry(1.5,1.75,.14), trimMat, sx*w/3.1, wy, -.12);
+        add(new THREE.PlaneGeometry(1.24,1.5), OM.glass, sx*w/3.1, wy, -.2).rotation.y=Math.PI;
+        for(const ex of [-1,1]) add(new THREE.BoxGeometry(.3,1.6,.09), std(opt.trim), sx*w/3.1+ex*1.0, wy, -.17);
+      }
     }
   }
   // 门牌号
@@ -1871,21 +1890,22 @@ function addOutletBuilding(x, z, rotY, opt){
   { const pts=[]; for(let lx=-w/2+1.2;lx<=w/2-1.1;lx+=2.2) pts.push([lx,d-0.4]); bChain(pts); }
   return g;
 }
-addOutletBuilding(0, 69, 0, { mode:'bacon', pediment:true, h:7.2, body:0xf0e3c8, trim:0x8d2b2b, awning:['#a53333','#f7ead2'],
-  sign:'培根魔术', sub:'BACON MAGIC', fg:'#6f1c1c', bg:'#fffaf0', logo:document.getElementById('shopLogo') });
-addOutletBuilding(-15, 69, 0, { mode:'cloth', pediment:true, h:5.6, body:0xdcefe9, trim:0x14665c, awning:['#14665c','#eafffb'],
-  sign:'魔术服饰', sub:'OUTLET · 装备', fg:'#0d4a42', bg:'#f4fffc' });
-addOutletBuilding(13.5, 69, 0, { mode:'dream', w:10, h:6.8, squareSign:dreamLogoTexture(), body:0x1c1a24, trim:0x3a3448,
+// 奥莱整体重排（样板区）：建筑线退到 z=74，五栋大建筑拉开间距，高度按正常美式主街 8–12 米错落，不做千篇一律
+addOutletBuilding(-34, 74, 0, { mode:'dream', w:16, d:8, h:9.5, squareSign:dreamLogoTexture(), body:0x1c1a24, trim:0x3a3448,
   interior:new THREE.MeshBasicMaterial({color:0xc9a4ff,toneMapped:false}),
   awning:['#17121f','#2b2138'], sign:'造梦工厂', sub:'DREAM FACTORY', fg:'#ffe6b0', bg:'#17121f' });
-addOutletBuilding(27, 69, 0, { mode:'rent', w:12, h:5.8, body:0xcfc6b6, trim:0x77685a, awning:['#8a8f98','#efe9dd'],
+addOutletBuilding(-14, 74, 0, { mode:'cloth', pediment:true, w:18, d:8, h:9, body:0xdcefe9, trim:0x14665c, awning:['#14665c','#eafffb'],
+  sign:'魔术服饰', sub:'OUTLET · 装备', fg:'#0d4a42', bg:'#f4fffc' });
+addOutletBuilding(10, 74, 0, { mode:'bacon', pediment:true, w:20, d:9, h:11, body:0xf0e3c8, trim:0x8d2b2b, awning:['#a53333','#f7ead2'],
+  sign:'培根魔术', sub:'BACON MAGIC', fg:'#6f1c1c', bg:'#fffaf0', logo:document.getElementById('shopLogo') });
+addOutletBuilding(30, 74, 0, { mode:'rent', w:14, d:7, h:8.5, body:0xcfc6b6, trim:0x77685a, awning:['#8a8f98','#efe9dd'],
   sign:'招商中', sub:'SUITE 03 · 火热招租', fg:'#6b4a1f', bg:'#f7eeda' });
-addOutletBuilding(-36, 57, -Math.PI/2, { mode:'rent', w:11, h:7.0, body:0xb7c2ce, trim:0x54606e, awning:['#71808f','#eef2f6'],
-  sign:'招商中', sub:'SUITE 04', fg:'#6b4a1f', bg:'#f7eeda' });
-addOutletBuilding(40, 54, Math.PI/2, { mode:'rent', w:11, h:6.0, body:0xcbae8f, trim:0x7a6a55, awning:['#a68a64','#f6ecd7'],
+addOutletBuilding(68, 74, 0, { mode:'rent', w:12, d:7, h:8, body:0xcbae8f, trim:0x7a6a55, awning:['#a68a64','#f6ecd7'],
   sign:'招商中', sub:'SUITE 05', fg:'#6b4a1f', bg:'#f7eeda' });
-// 奥莱医院（东端南侧）：奥莱内死亡的复活点，护士站在此出诊。大体量美式医院：比小店高一半多，屋顶巨型招牌 + 垂直刀旗牌
-addOutletBuilding(41, 69, 0, { mode:'hospital', w:12, h:9.5, noAwning:true, body:0xe9edf1, trim:0x27435f, awning:['#b03a30','#ffffff'],
+addOutletBuilding(-48, 57, -Math.PI/2, { mode:'rent', w:12, h:8, body:0xb7c2ce, trim:0x54606e, awning:['#71808f','#eef2f6'],
+  sign:'招商中', sub:'SUITE 04', fg:'#6b4a1f', bg:'#f7eeda' });
+// 奥莱医院（东端）：随奥莱一起做大，奥莱内死亡的复活点，护士站在此出诊
+addOutletBuilding(50, 74, 0, { mode:'hospital', w:20, d:9, h:12, noAwning:true, body:0xe9edf1, trim:0x27435f, awning:['#b03a30','#ffffff'],
   sign:'Luo Shan Ji Di 2 People Hospital', sub:'EMERGENCY · OPEN 24 HOURS', fg:'#b03a30', bg:'#ffffff' });
 {
   shopRing = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.15, 36),
@@ -1928,20 +1948,20 @@ function nearShop(){
     t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(14,3.2);
     return t;
   })();
-  const plaza=new THREE.Mesh(new THREE.BoxGeometry(84,.12,19), new THREE.MeshLambertMaterial({map:brickTex}));
-  plaza.position.set(0,.06,58.2); plaza.receiveShadow=true; scene.add(plaza);
-  const plazaEdge=new THREE.Mesh(new THREE.BoxGeometry(84,.16,.7), OM.stoneLight);
-  plazaEdge.position.set(0,.09,48.9); plazaEdge.receiveShadow=true; scene.add(plazaEdge);
+  const plaza=new THREE.Mesh(new THREE.BoxGeometry(118,.12,26), new THREE.MeshLambertMaterial({map:brickTex}));
+  plaza.position.set(4,.06,60); plaza.receiveShadow=true; scene.add(plaza);
+  const plazaEdge=new THREE.Mesh(new THREE.BoxGeometry(118,.16,.7), OM.stoneLight);
+  plazaEdge.position.set(4,.09,47.2); plazaEdge.receiveShadow=true; scene.add(plazaEdge);
   const apron=new THREE.Mesh(new THREE.BoxGeometry(9,.1,7), OM.stone);
   apron.position.set(0,.05,45.2); apron.receiveShadow=true; scene.add(apron);
   /* 奥莱地面整体装修：扩铺装 + 路缘 + 斑马线 + 车道线 + 喷泉环铺 */
   {
-    const baseSlab=new THREE.Mesh(new THREE.BoxGeometry(98,.06,24), std(0x9a8f82));
-    baseSlab.position.set(4,.03,58.2); baseSlab.receiveShadow=true; scene.add(baseSlab);
-    const southCurb=new THREE.Mesh(new THREE.BoxGeometry(92,.14,.6), OM.stoneLight);
-    southCurb.position.set(4,.07,67.9); southCurb.receiveShadow=true; scene.add(southCurb);
-    const westCurb=new THREE.Mesh(new THREE.BoxGeometry(.6,.14,19), OM.stoneLight);
-    westCurb.position.set(-42.2,.07,58.2); westCurb.receiveShadow=true; scene.add(westCurb);
+    const baseSlab=new THREE.Mesh(new THREE.BoxGeometry(124,.06,29), std(0x9a8f82));
+    baseSlab.position.set(4,.03,59.5); baseSlab.receiveShadow=true; scene.add(baseSlab);
+    const southCurb=new THREE.Mesh(new THREE.BoxGeometry(118,.14,.6), OM.stoneLight);
+    southCurb.position.set(4,.07,72.9); southCurb.receiveShadow=true; scene.add(southCurb);
+    const westCurb=new THREE.Mesh(new THREE.BoxGeometry(.6,.14,26), OM.stoneLight);
+    westCurb.position.set(-54.8,.07,60); westCurb.receiveShadow=true; scene.add(westCurb);
     const inlayMat=std(0x5d4038);
     for(let x=-36;x<=37;x+=12){
       const strip=new THREE.Mesh(new THREE.BoxGeometry(5.8,.02,18.6), inlayMat);
@@ -1953,9 +1973,9 @@ function nearShop(){
       const stripe=new THREE.Mesh(new THREE.BoxGeometry(.55,.02,2.4), OM.paint);
       stripe.position.set(i*1.05,.135,49.8); stripe.receiveShadow=true; scene.add(stripe);
     }
-    for(const dx of [-15,0,13.5,40]){
+    for(const dx of [-34,-14,10,50]){
       const th=new THREE.Mesh(new THREE.BoxGeometry(3,.02,.6), OM.paint);
-      th.position.set(dx,.135,68.25); th.receiveShadow=true; scene.add(th);
+      th.position.set(dx,.135,73.3); th.receiveShadow=true; scene.add(th);
     }
     for(let x=-38;x<=48;x+=6){
       if(Math.abs(x)<4) continue;
@@ -2087,7 +2107,7 @@ function nearShop(){
     addObstacle(sx,43.6,.25);
   }
   // 时钟塔（东端地标）
-  const tower=new THREE.Group(); tower.position.set(47,0,71);
+  const tower=new THREE.Group(); tower.position.set(36,0,70);
   const tBody=new THREE.Mesh(new THREE.BoxGeometry(3.6,9,3.6), std(0xe4d6bd)); tBody.position.y=4.5; tower.add(tBody);
   const tBase=new THREE.Mesh(new THREE.BoxGeometry(4.2,.6,4.2), OM.stoneLight); tBase.position.y=.3; tower.add(tBase);
   const tBand=new THREE.Mesh(new THREE.BoxGeometry(3.9,.4,3.9), std(0x8d2b2b)); tBand.position.y=9.1; tower.add(tBand);
@@ -2101,41 +2121,41 @@ function nearShop(){
   const tFin=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8), OM.brass); tFin.position.y=12.7; tower.add(tFin);
   tower.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} });
   scene.add(tower);
-  addObstacle(47,71,2.6);
+  addObstacle(36,70,2.6);
   // 商店后巷（往南拓展）：后门灯、货箱、垃圾桶，让奥莱背面也有秩序
   {
-    const lane=new THREE.Mesh(new THREE.BoxGeometry(96,.05,6), OM.asphalt);
-    lane.position.set(0,.025,82); lane.receiveShadow=true; scene.add(lane);
-    for(const lz of [79.3,84.7]){
-      const line=new THREE.Mesh(new THREE.BoxGeometry(96,.02,.18), OM.paint);
-      line.position.set(0,.055,lz); scene.add(line);
+    const lane=new THREE.Mesh(new THREE.BoxGeometry(124,.05,6), OM.asphalt);
+    lane.position.set(4,.025,87); lane.receiveShadow=true; scene.add(lane);
+    for(const lz of [84.3,89.7]){
+      const line=new THREE.Mesh(new THREE.BoxGeometry(124,.02,.18), OM.paint);
+      line.position.set(4,.055,lz); scene.add(line);
     }
     for(const bx of [-30,-12,8,26]){
       const dump=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.05,.95), std(0x3f6b4f));
-      dump.position.set(bx,.55,77.8); dump.castShadow=true; dump.receiveShadow=true; scene.add(dump);
+      dump.position.set(bx,.55,85.5); dump.castShadow=true; dump.receiveShadow=true; scene.add(dump);
       const lid=new THREE.Mesh(new THREE.BoxGeometry(1.6,.12,1.05), std(0x2b4a38));
       lid.position.set(bx,1.12,77.8); lid.castShadow=true; scene.add(lid);
       const crate=new THREE.Mesh(new THREE.BoxGeometry(.85,.7,.85), OM.wood);
-      crate.position.set(bx+1.25,.35,77.6); crate.rotation.y=.4; crate.castShadow=true; scene.add(crate);
-      addObstacle(bx,77.8,.85);
+      crate.position.set(bx+1.25,.35,85.3); crate.rotation.y=.4; crate.castShadow=true; scene.add(crate);
+      addObstacle(bx,85.5,.85);
     }
-    for(const lx of [-15,0,13.5,27,40]){
+    for(const lx of [-34,-14,10,30,50]){
       const lamp=new THREE.Mesh(new THREE.SphereGeometry(.17,10,8), OM.lamp);
-      lamp.position.set(lx,2.6,75.35); scene.add(lamp);
+      lamp.position.set(lx,2.6,83.2); scene.add(lamp);
       const bracket=new THREE.Mesh(new THREE.BoxGeometry(.08,.08,.5), OM.metal);
-      bracket.position.set(lx,2.75,75.15); scene.add(bracket);
+      bracket.position.set(lx,2.75,83.4); scene.add(bracket);
     }
     const court=new THREE.Mesh(new THREE.RingGeometry(5,8.5,40), OM.stoneLight);
-    court.rotation.x=-Math.PI/2; court.position.set(0,.06,92); court.receiveShadow=true; scene.add(court);
+    court.rotation.x=-Math.PI/2; court.position.set(0,.06,97); court.receiveShadow=true; scene.add(court);
     const courtCenter=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.3,.7,16), OM.stone);
-    courtCenter.position.set(0,.35,92); courtCenter.castShadow=true; scene.add(courtCenter);
+    courtCenter.position.set(0,.35,97); courtCenter.castShadow=true; scene.add(courtCenter);
     const courtBall=new THREE.Mesh(new THREE.SphereGeometry(.42,12,10), OM.pink);
-    courtBall.position.set(0,1.15,92); scene.add(courtBall);
-    addObstacle(0,92,1.5);
+    courtBall.position.set(0,1.15,97); scene.add(courtBall);
+    addObstacle(0,97,1.5);
   }
   // 东侧露天停车场
-  const lot=new THREE.Mesh(new THREE.BoxGeometry(30,.04,22), OM.asphalt);
-  lot.position.set(66,.02,59); lot.receiveShadow=true; scene.add(lot);
+  const lot=new THREE.Mesh(new THREE.BoxGeometry(40,.04,28), OM.asphalt);
+  lot.position.set(70,.02,57); lot.receiveShadow=true; scene.add(lot);
   // 正规车位：北排与南排各 8 个（深5.8米，整车能停进位），中间留行车道；西侧入口进场
   for(const rowZ of [51.3, 66.9]){
     for(let i=0;i<=8;i++){
@@ -2157,8 +2177,8 @@ function nearShop(){
   }
   // 停车场围边：北/南/东三面完整，西侧留入口缺口
   for(const [w,h,d,x,y,z] of [
-    [30,.16,.5,66,.08,48.2],[30,.16,.5,66,.08,69.8],[.5,.16,22,80.8,.08,59],
-    [.5,.16,7,51.2,.08,51.5],[.5,.16,7,51.2,.08,66.5],
+    [40,.16,.5,70,.08,43.2],[40,.16,.5,70,.08,70.8],[.5,.16,28,89.8,.08,57],
+    [.5,.16,7,50.2,.08,49.5],[.5,.16,7,50.2,.08,64.5],
   ]){
     const curb=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), OM.stoneLight);
     curb.position.set(x,y,z); curb.receiveShadow=true; scene.add(curb);
@@ -2202,7 +2222,7 @@ function nearShop(){
   const clothRing=new THREE.Mesh(new THREE.RingGeometry(1.7,2.15,36),
     new THREE.MeshBasicMaterial({ color:0x2ee6c8, transparent:true, opacity:.6, side:THREE.DoubleSide }));
   clothRing.rotation.x=-Math.PI/2;
-  clothRing.position.set(-15,.14,63);
+  clothRing.position.set(-14,.14,68);
   scene.add(clothRing);
 }
 
@@ -3404,12 +3424,15 @@ lantern(-6.8, -12, true); lantern(6.8, -26, true); lantern(-6.8, -40, false); la
   }
   // 核心花点：一层 Points 完成，不增加太多 draw call
   {
-    const n = 420, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const n = 260, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
     const cols = [new THREE.Color(0xff8fb3), new THREE.Color(0xffd76a), new THREE.Color(0xffffff), new THREE.Color(0xb79cff), new THREE.Color(0x7ee0d2)];
+    const flowerClusters=[[0,28,17],[-64,0,16],[4,60,30],[-90,25,11],[0,-58,15]];
     let made = 0;
     for (let i = 0; i < 2400 && made < n; i++) {
-      const x = (rand() * 2 - 1) * 104, z = (rand() * 2 - 1) * 104;
-      if (Math.hypot(x, z) > 104 || Math.hypot(x, z) < 11) continue;
+      const [cx,cz,cr]=flowerClusters[i%flowerClusters.length];
+      const fa=rand()*Math.PI*2, fr=Math.sqrt(rand())*cr;
+      const x=cx+Math.cos(fa)*fr, z=cz+Math.sin(fa)*fr;
+      if (Math.hypot(x, z) < 11) continue;
       if (Math.abs(x) < 3.4 || Math.abs(z) < 3.4) continue;
       if (Math.abs(x) < 32 && z < -44) continue;
       if (Math.hypot(x - 125, z + 125) < 43) continue;
@@ -4031,11 +4054,14 @@ const worldParts=[...scene.children];
 /* ---------- 萤火虫 ---------- */
 let fireflies, fireflyBase;
 {
-  const n = 520; fireflyBase = new Float32Array(n*4); // x,y,z,phase
+  // 萤火虫只留在景点周围（喷泉、城堡前、庆典、青岛广场、祭坛、草甸、农场、市场、机场），不再全岛乱撒
+  const scenic=[[0,28,16],[0,-58,14],[-64,0,16],[-90,25,11],[125,-125,18],[-150,48,16],[-20,150,18],[128,92,18],[0,-140,22],[4,60,26]];
+  const n = 180; fireflyBase = new Float32Array(n*4); // x,y,z,phase
   const pos = new Float32Array(n*3);
   for(let i=0;i<n;i++){
-    const a = rand()*Math.PI*2, r = rand()*100;
-    fireflyBase[i*4]=Math.cos(a)*r; fireflyBase[i*4+1]=0.6+rand()*4.5; fireflyBase[i*4+2]=Math.sin(a)*r; fireflyBase[i*4+3]=rand()*Math.PI*2;
+    const [cx,cz,cr]=scenic[i%scenic.length];
+    const a = rand()*Math.PI*2, r = Math.sqrt(rand())*cr;
+    fireflyBase[i*4]=cx+Math.cos(a)*r; fireflyBase[i*4+1]=0.6+rand()*4.0; fireflyBase[i*4+2]=cz+Math.sin(a)*r; fireflyBase[i*4+3]=rand()*Math.PI*2;
     pos[i*3]=fireflyBase[i*4]; pos[i*3+1]=fireflyBase[i*4+1]; pos[i*3+2]=fireflyBase[i*4+2];
   }
   const geo = new THREE.BufferGeometry();
@@ -4107,7 +4133,7 @@ for(const [id,kind,name,x,z,color,rot] of [
   ['audi-tt-outlet','audi','奥迪 TTS · 奥莱',54.5,51.3,0x2f6fd0],
   ['bmw320-outlet','bmw','宝马 320 · 奥莱',61.3,51.3,0x2b2f36],
   ['wagon-outlet','wagon','旅行车 · 奥莱',71.5,66.9,0xe8e2d2],
-  ['ambulance','ambulance','救护车',41,66.5,null,Math.PI/2],
+  ['ambulance','ambulance','救护车',50,70.5,null,Math.PI/2],
 ]){
   const view=kind==='ambulance'?makeAmbulance():makeCar(kind, color?{color}:undefined);
   view.car.position.set(x,0,z);
@@ -4439,6 +4465,42 @@ const snackPlates=[];
   qCyl(.07,.09,1.35,std(0x6e4f35),-95.6,.67,27.6);
   gull(-95.6,1.35,27.6,-.9);
   addObstacle(-96.3,22.1,.4,1.4); addObstacle(-95.6,27.6,.4,1.6);
+  // 青岛啤酒交易所式环形打酒柱：银灰圆柱 + 环形电子屏 + 一圈酒头（与梅姐摊位同卖回血青岛啤酒）
+  {
+    const tap=new THREE.Group(); tap.position.set(-82.5,0,26); qd.add(tap);
+    const silver=new THREE.MeshStandardMaterial({color:0xb9bec6,metalness:.65,roughness:.32});
+    const darkM=new THREE.MeshStandardMaterial({color:0x2b2f36,metalness:.4,roughness:.5});
+    const goldM=new THREE.MeshStandardMaterial({color:0xd9ab4f,metalness:.65,roughness:.32});
+    const tAdd=(geo,mat,x,y,z,parent=tap)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m;};
+    tAdd(new THREE.CylinderGeometry(2.35,2.5,.32,28),darkM,0,.16,0);
+    tAdd(new THREE.CylinderGeometry(1.35,1.5,2.15,24),silver,0,1.28,0);
+    tAdd(new THREE.TorusGeometry(1.52,.09,8,32),goldM,0,2.42,0).rotation.x=Math.PI/2;
+    tAdd(new THREE.CylinderGeometry(1.72,1.72,.2,28),darkM,0,3.18,0);
+    tAdd(new THREE.ConeGeometry(1.15,.55,24),goldM,0,3.55,0);
+    tAdd(new THREE.SphereGeometry(.18,12,10),new THREE.MeshBasicMaterial({color:0xffe9a0,toneMapped:false}),0,3.92,0);
+    // 环形电子屏（圆柱侧面纹理滚动显示花色名，实际售卖同一种青岛啤酒）
+    const scr=document.createElement('canvas'); scr.width=1024; scr.height=160;
+    const sg=scr.getContext('2d');
+    sg.fillStyle='#101826'; sg.fillRect(0,0,1024,160);
+    sg.strokeStyle='#7fdcff'; sg.lineWidth=6; sg.strokeRect(6,6,1012,148);
+    sg.fillStyle='#ffe9a0'; sg.textAlign='center'; sg.textBaseline='middle';
+    sg.font='bold 52px system-ui, sans-serif';
+    sg.fillText('青岛啤酒交易所 · 原浆 纯生 白啤 黑啤 四厂鲜啤',512,82);
+    const scrTex=new THREE.CanvasTexture(scr); scrTex.colorSpace=THREE.SRGBColorSpace; scrTex.wrapS=THREE.RepeatWrapping;
+    const screen=new THREE.Mesh(new THREE.CylinderGeometry(1.56,1.56,.72,28,1,true),new THREE.MeshBasicMaterial({map:scrTex,toneMapped:false,side:THREE.DoubleSide}));
+    screen.position.y=2.72; tap.add(screen);
+    // 一圈酒头 + 接酒杯
+    for(let i=0;i<10;i++){
+      const a=i/10*Math.PI*2, tx=Math.cos(a)*1.52, tz=Math.sin(a)*1.52;
+      tAdd(new THREE.BoxGeometry(.16,.42,.16),darkM,tx,1.62,tz);
+      const nozzle=tAdd(new THREE.CylinderGeometry(.035,.045,.3,8),silver,tx*.96,1.34,tz*.96);
+      nozzle.rotation.z=Math.cos(a)*.5; nozzle.rotation.x=-Math.sin(a)*.5;
+      tAdd(new THREE.CylinderGeometry(.05,.06,.1,8),std(0xf2f0e8),tx*1.18,1.02,tz*1.18);
+    }
+    const tapSign=makeNameSprite('青岛啤酒交易所');
+    tapSign.material.color.setHex(0xffe9a0); tapSign.scale.set(4.2,1.05,1); tapSign.position.set(0,4.35,0); tap.add(tapSign);
+    addObstacle(-82.5,26,2.6,3.4);
+  }
   // 广场招牌
   const qdSign=makeNameSprite('青岛魔术聚会');
   qdSign.material.color.setHex(0xffe6b0);
@@ -4758,15 +4820,16 @@ const partyCleanPiles = [], partyMice = [], partyDecor = {};
     }
   }
   {
-    const n = 420, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const n = 300, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
     const cols = [new THREE.Color(0xff8fb3), new THREE.Color(0xffd76a), new THREE.Color(0xffffff), new THREE.Color(0xb79cff)];
+    const outerClusters=[[128,92,18],[-20,150,20],[-150,45,20],[-175,-110,18],[125,-125,20],[0,-140,24]];
     let made = 0;
     for (let i = 0; i < 900 && made < n; i++) {
-      const a = rr() * Math.PI * 2, d = 112 + rr() * 92;
-      const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (centers.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 20)) continue;
-      if (d > 104 && d < 128) continue;
-      if (nearOuterRoad(x, z, 4.5) || inAirport(x, z)) continue;
+      const [cx,cz,cr]=outerClusters[i%outerClusters.length];
+      const a = rr() * Math.PI * 2, d = Math.sqrt(rr()) * cr;
+      const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+      if (d > 104 && d < 128 && Math.abs(cx) < 130 && Math.abs(cz) < 130) continue;
+      if (nearOuterRoad(x, z, 4.5)) continue;
       pos[made * 3] = x; pos[made * 3 + 1] = terrainHeight(x, z) + .28; pos[made * 3 + 2] = z;
       const c = cols[made % cols.length]; col[made * 3] = c.r; col[made * 3 + 1] = c.g; col[made * 3 + 2] = c.b;
       made++;
@@ -5652,7 +5715,7 @@ player.root.rotation.y = Math.PI; // 面向北方的喷泉/城堡
 let combat = null;
 function freshCombat(classId){
   const cls = CLASSES[classId] || CLASSES.card;
-  return { hp:cls.hp, maxHp:cls.hp, level:1, xp:0, letters:0, invite:false, gold:50, kills:0, wandId:'', potions:0, silver:{walking:0,morgan:0}, inventory:{dvd:0}, stats:null, recallUntil:0,
+  return { hp:cls.hp, maxHp:cls.hp, level:1, xp:0, letters:0, invite:false, gold:50, kills:0, wandId:'', potions:0, silver:{walking:0,morgan:0}, inventory:{dvd:0}, stats:null, recallUntil:0, drunkLevel:0, drunkUntil:0,
            dead:false, deadUntil:0, rerollShown:false, deathSeq:0,
            vulnerableUntil:0, slowUntil:0, shieldUntil:0, stunUntil:0, sleepUntil:0, forcedBoost:false, mySpecials:[], pets:null, lastAttackerId:null, lastAttackerName:'' };
 }
@@ -5687,6 +5750,8 @@ function applyServerCharacter(ch, opts = {}){
   combat.inventory = { dvd: Math.max(0, Math.floor(Number(ch.inventory?.dvd || 0)) || 0) };
   combat.stats = ch.stats || null;
   combat.recallUntil = Number(ch.recallUntil || 0);
+  combat.drunkLevel = ch.drunkLevel || 0;
+  combat.drunkUntil = localDeadline(ch.drunkUntil);
   snack.hidden=!ch.skewer;
   combat.dead = !!ch.dead;
   combat.deadUntil = ch.dead ? localDeadline(ch.deadUntil) : 0;
@@ -7139,6 +7204,10 @@ const smallTalk={
     ['垃圾哪儿多？',['舞台后场一圈，扫完才算筹备齐，先去东头看看。','舞台后场一圈最多。先去东头看看，那边刚清完。']],
     ['老鼠呢？',['粮仓边有动静就去抓，听见吱吱声别犹豫。','听见吱吱声别犹豫，粮仓边的鼠窝我都标记好了。']]],
     {today:['寿宴今天！后场我扫了三遍，亮堂堂的，寿星走过都带风！']}],
+  wangzhe:[['喝点吗？','来一杯白酒？','今儿整点白的？'],[
+    ['多少钱？',['二十金一杯，烈是烈了点，先干为敬。']],
+    ['造梦工厂卖什么？',['啊Force教学，旁边摊位就能买，我这儿只管酒。']],
+    ['喝多了怎么样？',['画面发虚，头晕乎乎的，醒醒酒就好。别开车。']]]],
   'qd-fan1':[['这张通缉令你看了吗？没看过胖虎四十大寿的，今晚都要被通缉！','通缉令都贴墙上了，寿宴还没看的，今晚按头看！','老牌友鲍叔在此，通缉令就是我起草的。'],[
     ['通缉谁呀？',['通缉没看过寿星开场的人，抓到就罚他喊三声生日快乐。','通缉没看过寿星开场的人，抓到罚喊三声生日快乐，不许耍赖。']],
     ['悬赏是什么？',['一场热闹的魔术聚会，啤酒管够，牌管够。','悬赏就是这场聚会：啤酒管够，牌管够，热闹管够。']]],
@@ -7387,6 +7456,39 @@ document.getElementById('oracleForm').addEventListener('submit', async e=>{
   }
 });
 
+/* ---------- 买酒：王哲白酒（晕）/ 青岛啤酒（回血，梅姐与环形打酒柱双入口） ---------- */
+const drinkDialog=document.getElementById('drinkDialog');
+let drinkKind='beer';
+function drunkLevelNow(){
+  return (combat.drunkUntil||0)>performance.now()?(combat.drunkLevel||0):0;
+}
+function openDrink(kind){
+  drinkKind=kind==='baijiu'?'baijiu':'beer';
+  const buy=document.getElementById('drinkBuy');
+  if(drinkKind==='baijiu'){
+    document.getElementById('drinkTitle').textContent='王哲 · 白酒';
+    document.getElementById('drinkSub').textContent='造梦工厂门口';
+    document.getElementById('drinkDesc').textContent='王哲：喝点吗？二十金一杯，够劲。喝了画面会发虚，最高三层，别开车。';
+    document.getElementById('drinkPrice').textContent='白酒 · 20 金币';
+    const lv=drunkLevelNow();
+    document.getElementById('drinkState').textContent=lv>0?`当前醉意：${lv}/3 · 金币 ${combat.gold}`:`当前清醒 · 金币 ${combat.gold}`;
+    document.getElementById('drinkNote').textContent='喝下一杯，醉意 +2 层（最高 3 层），约 60 秒醒。';
+  }else{
+    document.getElementById('drinkTitle').textContent='青岛啤酒';
+    document.getElementById('drinkSub').textContent='青岛魔术通缉令广场';
+    document.getElementById('drinkDesc').textContent='冰镇青岛啤酒，十金一杯，喝了回 25 点生命。梅姐摊位和环形打酒柱都能买。';
+    document.getElementById('drinkPrice').textContent='青岛啤酒 · 10 金币 · 回 25';
+    document.getElementById('drinkState').textContent=`生命 ${Math.ceil(combat.hp)}/${combat.maxHp} · 金币 ${combat.gold}`;
+    document.getElementById('drinkNote').textContent='生命已满时不能购买；两杯之间歇 10 秒。';
+  }
+  buy.disabled=false;
+  closeOtherPanels(drinkDialog);
+  if(!drinkDialog.open)drinkDialog.showModal();
+}
+document.getElementById('drinkBuy').onclick=()=>{
+  Multiplayer.sendEvent({type:'buyDrink',kind:drinkKind});
+};
+document.getElementById('closeDrink').onclick=()=>drinkDialog.close();
 /* ---------- 造梦工厂 · 啊Force教学（100 金币买断，游戏内播放） ---------- */
 const dreamShop=document.getElementById('dreamShop'), dreamPlayer=document.getElementById('dreamPlayer');
 const dreamVideo=document.getElementById('dreamVideo'), dreamBtn=document.getElementById('dreamBtn');
@@ -7520,7 +7622,7 @@ document.getElementById('closeBpcc').onclick=()=>bpccPanel.close();
 
 /* ---------- 魔术服饰（奥莱街）· 带属性装备 ---------- */
 const clothShop=document.getElementById('clothShop'), clothBtn=document.getElementById('clothBtn'), rentBtn=document.getElementById('rentBtn'), inviteBtn=document.getElementById('inviteBtn');
-function nearClothPos(){ return !inHall && Math.hypot(player.root.position.x + 15, player.root.position.z - 63) < 7.5; }
+function nearClothPos(){ return !inHall && Math.hypot(player.root.position.x + 14, player.root.position.z - 69) < 7.5; }
 const closet=wardrobe({
   createWizard,outfit,identity:()=>identity,gold:()=>combat.gold,near:nearClothPos,
   send(msg){
@@ -7569,7 +7671,7 @@ const COIN_DEFS=[
 let coinTraderState=null;
 function silverCount(id){ const n=Math.floor(Number((combat.silver||{})[id] || 0)); return Number.isFinite(n) && n>0 ? n : 0; }
 function coinPrice(id){ return coinTraderState?.coins?.find(c=>c.id===id)?.price || COIN_DEFS.find(c=>c.id===id)?.basePrice || 0; }
-function nearCoinTraderPos(){ const p=player.root.position; return sessionStatus==='alive' && !combat.dead && !inHall && Math.hypot(p.x-8.2,p.z-60.5)<6.5; }
+function nearCoinTraderPos(){ const p=player.root.position; return sessionStatus==='alive' && !combat.dead && !inHall && Math.hypot(p.x-24,p.z-69)<6.5; }
 function renderCoinTrader(){
   const box=document.getElementById('coinList'); if(!box) return;
   const goldEl=document.getElementById('coinGold'); if(goldEl) goldEl.textContent=`🪙 ${combat.gold||0} 金币`;
@@ -8019,7 +8121,7 @@ function updatePlayer(dt, t){
   const moving = mag > 0.08 && !blocked;
   const armBaseZ = .51;
   player.body.position.y = moving ? Math.abs(Math.sin(walkPhase))*.12 : Math.sin(t*2)*0.03;
-  player.body.rotation.z = moving ? Math.sin(walkPhase)*0.05 : 0;
+  player.body.rotation.z = moving ? Math.sin(walkPhase)*(0.05+drunkLevelNow()*0.045) : Math.sin(t*1.1)*drunkLevelNow()*0.03;
   const stride=moving?Math.sin(walkPhase):0;
   player.boots[0].position.z=.14+stride*.18;
   player.boots[1].position.z=.14-stride*.18;
@@ -8320,7 +8422,7 @@ function setNpcs(items){
         'mall-guard-1':0x2c5545,'mall-guard-2':0x2c4a63,'camp-f1':0x2c7a5e,'camp-f2':0xb06236,'camp-healer':0x8a4a6b,
         'gate-guard-1':0x24344d,'gate-guard-2':0x46525e,gatekeeper:0x6b4a2f,'nurse-1':0xf2e8dc,'nurse-2':0xf2e8dc,'coin-player':0xb9974f,
         'market-admin':0x8a6a45,'market-farmer':0x6d8a4f,'market-flower':0xd979a8,'market-fish':0x2e7fd9,'airport-info':0x214a7a,'airport-ground':0x214a7a,
-        'farm-herb':0x5da244,'farm-keeper':0x9a7a52,'west-shepherd':0xb06236,'west-fisher':0x5a7a8a,'north-hermit':0x8a8578,'side-usher':0x7a1f2b,'wedding-host':0x74839c,'prep-balloon':0xd979a8,'prep-sound':0x2e7fd9,'prep-cake':0xffb9d9,'prep-carpet':0xc23b6e,'prep-gifts':0xb06236,'prep-clean':0x5da244,'qd-fan1':0x8a6a45,'qd-fan2':0x2e7fd9,'qd-fan3':0x2f9e6e,'qd-fan4':0xc26a2a,'qd-fan5':0xd979a8,'qd-fan6':0x36a9a0,'qd-fan7':0x8a8578,'qd-fan8':0xb06236,sunzheng:0xff6b6b,'shill-a':0x9aa0a6,'shill-b':0xb0b6c0};
+        'farm-herb':0x5da244,'farm-keeper':0x9a7a52,'west-shepherd':0xb06236,'west-fisher':0x5a7a8a,'north-hermit':0x8a8578,'side-usher':0x7a1f2b,'wedding-host':0x74839c,'prep-balloon':0xd979a8,'prep-sound':0x2e7fd9,'prep-cake':0xffb9d9,'prep-carpet':0xc23b6e,'prep-gifts':0xb06236,'prep-clean':0x5da244,'qd-fan1':0x8a6a45,'qd-fan2':0x2e7fd9,'qd-fan3':0x2f9e6e,'qd-fan4':0xc26a2a,'qd-fan5':0xd979a8,'qd-fan6':0x36a9a0,'qd-fan7':0x8a8578,'qd-fan8':0xb06236,wangzhe:0x2b2b33,sunzheng:0xff6b6b,'shill-a':0x9aa0a6,'shill-b':0xb0b6c0};
       const looks={'npc-0':'keeper','npc-1':'healer','npc-2':'gate','npc-3':'card','npc-4':'escape',
         'npc-5':'raider','npc-6':'mentalist',cards:'card',coin:'mentalist',fan:'stage',
         'party-fan':'escape','party-mage':'stage','mall-guard-1':'guard','mall-guard-2':'guard',
@@ -8334,7 +8436,8 @@ function setNpcs(items){
       const displayName=data.hostile?`◆ ${data.name}`:isGuard?`🛡 ${data.name}`:talkable?`💬 ${data.name}`:data.name;
       const robeColor=colors[data.id]||(String(data.id).startsWith('party-thief')?0x7a2b3a:String(data.id).startsWith('market-')?0x9a7a52:String(data.id).startsWith('farm-')?0x6d8a4f:String(data.id).startsWith('west-')?0x5a7a8a:0x138473);
       let wizard;
-      if(data.modelKind==='sunzheng') wizard=makeSunzhengCreature();
+      if(data.modelKind==='wangzhe') wizard=makeWangZheCreature();
+      else if(data.modelKind==='sunzheng') wizard=makeSunzhengCreature();
       else if(data.modelKind==='shill') wizard=makeShillCreature(data.id==='shill-b'?'b':'a');
       else if(data.modelKind==='rabbit') wizard=makeRabbitCreature();
       else if(data.modelKind==='dove') wizard=makeDoveCreature();
@@ -8351,7 +8454,7 @@ function setNpcs(items){
       if(!wizard.root.parent) scene.add(wizard.root);
       if(!wizard.label){
         wizard.label=makeNameSprite(displayName);
-        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:data.modelKind==='sunzheng'?2.85:data.modelKind==='shill'?2.65:2.6;
+        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:data.modelKind==='sunzheng'?2.85:data.modelKind==='shill'?2.65:data.modelKind==='wangzhe'?2.8:2.6;
         wizard.root.add(wizard.label);
       }
       wizard.label.material.color.setHex(color);
@@ -8368,7 +8471,7 @@ function setNpcs(items){
       ring.renderOrder=3;
       scene.add(ring);
       if(data.rank){
-        const custom=data.modelKind==='sunzheng'||data.modelKind==='shill';
+        const custom=data.modelKind==='sunzheng'||data.modelKind==='shill'||data.modelKind==='wangzhe';
         const scale=inEncore&&data.modelKind==='dove'?0.81:custom?(data.modelKind==='sunzheng'?1.08:1.0):(data.rank==='boss'?1.65:1.16);
         wizard.body.scale.setScalar(scale);
         if(!custom)wizard.label.position.y=2.9*scale;
@@ -9078,6 +9181,7 @@ const SHORT_LINES={
   'prep-carpet':['红毯铺直了！贵客从这儿上场，踩出喜气来！','边角都压平了，寿星的道儿必须体面！'],
   'prep-gifts':['这箱最沉，寿星的面子在里面，扶稳了！','搬完这箱还剩两箱——寿宴的排面，我扛住了！'],
   'prep-clean':['后场扫干净了，寿星进来才体面！','扫帚一挥，垃圾全进桶——看着就是舒坦。'],
+  wangzhe:['喝点吗？','来一杯白酒？'],
   'qd-fan1':['通缉令看了吗？没看的罚站前排！','寿宴还没看？鲍叔先把你登记上。'],
   'qd-fan2':['啤酒冰上了！牌带来了吗？','青岛来的牌友都齐了，啤酒管够！'],
   'qd-fan3':['灯塔底下碰头，迟到请扎啤！','赶海回来手上带海味，牌是真香。'],
@@ -9436,7 +9540,7 @@ function updateNpcs(t,dt){
   if(nearbyFan)askFan.textContent='闲聊 · '+nearbyFan.name.split('·').pop();
   askOracle.hidden=!nearbyOracle||shopOpen||chatBox.open||profile.open||oracle.open||creationOpen;
   if(nearbyOracle)askOracle.textContent='请教 · '+nearbyOracle.name;
-  const nearDream=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&Math.hypot(p.x-13.5,p.z-66)<6.5;
+  const nearDream=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&Math.hypot(p.x+34,p.z-69)<6.5;
   dreamBtn.hidden=!nearDream||shopOpen||chatBox.open||profile.open||oracle.open||dreamShop.open||clothShop.open||creationOpen;
   const dragonD=Math.hypot(p.x+79.5,p.z-2.2);
   const nearDragon=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&dragonD<6.5;
@@ -9444,13 +9548,13 @@ function updateNpcs(t,dt){
   if(nearDragon&&!dragonGreeted){ dragonGreeted=true; showToast('龙龙：有攒劲的视频要吗？'); }
   if(dragonD>9)dragonGreeted=false;
   tigerBtn.hidden=!nearDragonPrompt||shopOpen||chatBox.open||profile.open||oracle.open||dreamShop.open||tigerShop.open||clothShop.open||creationOpen;
-  const nearCloth=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&Math.hypot(p.x+15,p.z-63)<7.5;
+  const nearCloth=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&Math.hypot(p.x+14,p.z-69)<7.5;
   clothBtn.hidden=!nearCloth||shopOpen||chatBox.open||profile.open||oracle.open||dreamShop.open||clothShop.open||creationOpen;
-  const rentSpots=[[-31,57],[27,63],[33,57]];
+  const rentSpots=[[30,69],[-44,57],[68,69]];
   const nearRentDist=Math.min(...rentSpots.map(([x,z])=>Math.hypot(p.x-x,p.z-z)));
   const nearRent=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&nearRentDist<7.5;
   rentBtn.hidden=!nearRent||shopOpen||chatBox.open||profile.open||oracle.open||clothShop.open||creationOpen;
-  const nearCoinTrader=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&Math.hypot(p.x-8.2,p.z-60.5)<5.5;
+  const nearCoinTrader=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving&&Math.hypot(p.x-24,p.z-69)<5.5;
   const bpccNearBase=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving;
   const bpccDStore=Math.hypot(p.x-84.5,p.z-18.5), bpccDPress=Math.hypot(p.x-84.5,p.z-29.5), bpccDBoss=Math.hypot(p.x-83.5,p.z-24);
   if(coinBtn) coinBtn.hidden=!nearCoinTrader||shopOpen||chatBox.open||profile.open||oracle.open||clothShop.open||coinShop.open||bagDialog.open||creationOpen;
@@ -9465,14 +9569,18 @@ function updateNpcs(t,dt){
     const candidates=[];
     if(distTo(125,-125)<=6)candidates.push({key:'encore',priority:120,dist:distTo(125,-125),icon:'♠',
       title:'进入魔术秘境',sub:'五幕加演 · 组队 · 印章兑换',action:()=>{sendPosition();encore.open()}});
+    if(distTo(-30,70.5)<=4.5)candidates.push({key:'baijiu',priority:95,dist:distTo(-30,70.5),icon:'🍶',title:'王哲 · 白酒',sub:'喝点吗？白酒 20 金',action:()=>{sendPosition();openDrink('baijiu')}});
+    { const mei=npcViews.get('qd-fan5'); const meiDist=mei?Math.hypot(p.x-mei.x,p.z-mei.z):Infinity;
+      if(meiDist<=4.5)candidates.push({key:'beer-mei',priority:90,dist:meiDist,icon:'🍺',title:'青岛啤酒',sub:'梅姐摊位 · 10 金 · 回血',action:()=>{sendPosition();openDrink('beer')}}); }
+    if(distTo(-82.5,26)<=4.5)candidates.push({key:'beer-tap',priority:90,dist:distTo(-82.5,26),icon:'🍺',title:'打青岛啤酒',sub:'环形打酒柱 · 10 金 · 回血',action:()=>{sendPosition();openDrink('beer')}});
     if(nearbyFan&&!driving) candidates.push({key:'fan:'+nearbyFan.id,priority:30,dist:distTo(nearbyFan.x,nearbyFan.z),icon:'💬',title:nearbyFan.name,sub:'闲聊一下',action:()=>askFan.click()});
     if(nearbyOracle) candidates.push({key:'oracle:'+nearbyOracle.id,priority:45,dist:nearbyOracle.d,icon:'🔮',title:nearbyOracle.name,sub:'请教神明',action:()=>askOracle.click()});
     if(nearRent) candidates.push({key:'rent',priority:55,dist:nearRentDist,icon:'🏪',title:'奥莱店面',sub:'招商中 · 敬请期待',action:()=>rentBtn.click()});
-    if(nearDream) candidates.push({key:'dream',priority:70,dist:distTo(13.5,66),icon:'🎬',title:'造梦工厂',sub:'啊Force教学 · 10000金币',action:()=>dreamBtn.click()});
+    if(nearDream) candidates.push({key:'dream',priority:70,dist:distTo(-34,69),icon:'🎬',title:'造梦工厂',sub:'啊Force教学 · 10000金币',action:()=>dreamBtn.click()});
     if(nearDragonPrompt) candidates.push({key:'dragon',priority:99,dist:dragonD,icon:'🎬',title:'龙龙',sub:'摊位 · 私密视频',action:()=>tigerBtn.click()});
-    if(nearCloth) candidates.push({key:'cloth',priority:75,dist:distTo(-15,63),icon:'👕',title:'魔术服饰',sub:'装备店 · 试穿购买',action:()=>clothBtn.click()});
+    if(nearCloth) candidates.push({key:'cloth',priority:75,dist:distTo(-14,69),icon:'👕',title:'魔术服饰',sub:'装备店 · 试穿购买',action:()=>clothBtn.click()});
     if(nearShop()) candidates.push({key:'shop',priority:80,dist:distTo(0,63),icon:'🛒',title:'培根魔术',sub:'购买治疗药水',action:()=>locationAction.click()});
-    if(nearCoinTrader) candidates.push({key:'coin',priority:90,dist:distTo(8.2,60.5),icon:'🪙',title:'资深硬币玩家',sub:'换银币 · 行走 / 摩根',action:()=>coinBtn.click()});
+    if(nearCoinTrader) candidates.push({key:'coin',priority:90,dist:distTo(24,69),icon:'🪙',title:'资深硬币玩家',sub:'换银币 · 行走 / 摩根',action:()=>coinBtn.click()});
     if(bpccNearBase&&bpccDStore<3.6) candidates.push({key:'bpcc-store',priority:84,dist:bpccDStore,icon:'🧻',title:'原料棚',sub:'领取纸和墨',action:()=>Multiplayer.sendEvent({type:'bpccTake'})});
     if(bpccNearBase&&bpccDPress<3.6) candidates.push({key:'bpcc-press',priority:86,dist:bpccDPress,icon:'🖨',title:'印刷机',sub:'印一副牌',action:()=>Multiplayer.sendEvent({type:'bpccPrint'})});
     if(bpccNearBase&&bpccDBoss<3.6) candidates.push({key:'bpcc-boss',priority:84,dist:bpccDBoss,icon:'🃏',title:'印厂厂长',sub:'BPCC · 清点卖牌',action:()=>openBpccPanel()});
@@ -9491,7 +9599,7 @@ function updateNpcs(t,dt){
   updateQuestDistance();
 }
 /* 面板互斥 + 离开范围自动关：同一时刻只允许一个摊位/店铺面板，走开就收 */
-const SHOP_PANEL_IDS=['dreamShop','dreamPlayer','clothShop','bagDialog','tigerShop','tigerPlayer','sealedDialog','coinShop','questLog','bpccPanel'];
+const SHOP_PANEL_IDS=['dreamShop','dreamPlayer','clothShop','bagDialog','tigerShop','tigerPlayer','sealedDialog','coinShop','questLog','bpccPanel','drinkDialog'];
 function closeOtherPanels(keep){
   for(const id of SHOP_PANEL_IDS){
     const d=document.getElementById(id);
@@ -9528,9 +9636,12 @@ function autoClosePanels(){
   const p=player.root.position;
   const canShop=sessionStatus==='alive'&&!combat.dead&&!inHall&&!driving;
   const nearDragon=canShop&&Math.hypot(p.x+79.5,p.z-2.2)<6.5;
-  const nearDream=canShop&&Math.hypot(p.x-13.5,p.z-66)<6.5;
-  const nearCloth=canShop&&Math.hypot(p.x+15,p.z-63)<7.5;
-  const nearCoinTrader=canShop&&Math.hypot(p.x-8.2,p.z-60.5)<7;
+  const nearDream=canShop&&Math.hypot(p.x+34,p.z-69)<6.5;
+  const nearCloth=canShop&&Math.hypot(p.x+14,p.z-69)<7.5;
+  const nearCoinTrader=canShop&&Math.hypot(p.x-24,p.z-69)<7;
+  const nearBaijiu=canShop&&Math.hypot(p.x+30,p.z-70.5)<6.5;
+  const nearBeer=canShop&&(Math.hypot(p.x+94.6,p.z-30.2)<6.5||Math.hypot(p.x+82.5,p.z-26)<6.5);
+  if(drinkDialog.open&&!nearBaijiu&&!nearBeer)drinkDialog.close();
   if(!nearCoinTrader&&coinShop.open){ coinShop.close(); }
   if(!nearDragon){
     for(const id of ['tigerShop','tigerPlayer','sealedDialog']){
@@ -9928,6 +10039,11 @@ const Multiplayer = {
     }
     if(data.type==='dvdSold'){
       if(bagDialog.open)renderBag();
+      return;
+    }
+    if(data.type==='drinkResult'){
+      if(data.kind==='baijiu'){ combat.drunkLevel=data.drunkLevel||0; combat.drunkUntil=localDeadline(data.drunkUntil); }
+      if(drinkDialog.open)openDrink(drinkKind);
       return;
     }
     if(data.type==='notice'){showToast(data.text);return;}
@@ -10467,6 +10583,19 @@ function animate(now){
       blimp.rotation.y=Math.atan2(-Math.sin(ba)*168,Math.cos(ba)*118);
       blimp.rotation.z=Math.sin(t*.45)*.025;
     }
+    { // 醉酒画面：模糊压暗 + 镜头轻晃（减少动态时只保留模糊）
+      const lv=drunkLevelNow();
+      const ov=document.getElementById('drunkOverlay');
+      if(ov){
+        ov.style.opacity=lv>0?String(Math.min(1,.35+lv*.3)):'0';
+        ov.style.backdropFilter=lv>0?`blur(${lv*1.6}px) saturate(${1+lv*.12})`:'none';
+        ov.style.webkitBackdropFilter=ov.style.backdropFilter;
+      }
+      if(lv>0&&!reducedMotion&&!track.active){
+        camera.position.y+=Math.sin(t*1.7)*.06*lv;
+        camera.rotation.z+=Math.sin(t*.9)*.012*lv;
+      }
+    }
     renderer.render(scene, camera);
     updateBubbles();
   }
@@ -10504,12 +10633,12 @@ qualitySelect.addEventListener('change',()=>{
   renderer.shadowMap.enabled=quality.shadows;
   renderer.shadowMap.needsUpdate=true;
   scene.traverse(o=>{ if(o.material){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true); } });
-  fireflies.geometry.setDrawRange(0,Math.round(420*quality.particles));
+  fireflies.geometry.setDrawRange(0,Math.round(180*quality.particles));
   try{localStorage.setItem('mw-quality',qualitySelect.value);}catch{}
   camera.far=qualitySelect.value==='high'?420:300; camera.updateProjectionMatrix();
   applyViewport();
 });
-fireflies.geometry.setDrawRange(0,Math.round(420*quality.particles));
+fireflies.geometry.setDrawRange(0,Math.round(180*quality.particles));
 camera.position.set(0, 6, 26);
 applyViewport();
 /* ---------- 主世界分块与距离分级，只控制绘制 ---------- */

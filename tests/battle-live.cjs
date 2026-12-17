@@ -63,7 +63,7 @@ async function main(){
   m.move(110,30);await wait(900);
   b.events.length=0;
   let bossHit=null;
-  for(let i=0;i<28&&!bossHit;i++){
+  for(let i=0;i<40&&!(bossHit&&b.events.filter(v=>v.type==='strike'&&v.targetId==='shadow-boss').length>=4);i++){
     n=npc(b,'shadow-boss');if(!n)break;
     b.move(n.x,n.z-1.5);b.cast(n.id);await wait(700);
     bossHit=b.events.find(v=>v.type==='hit'&&v.from==='shadow-boss'&&v.dmg>0);

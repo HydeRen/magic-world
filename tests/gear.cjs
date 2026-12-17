@@ -38,7 +38,7 @@ run(async()=>{
   const reject=async c=>c.take('error',m=>m.code==='gear');
   buy(a,'wand-heart');await reject(a);
   equip('wand','wand-heart');await reject(a);equip('robe','hat-star');await reject(a);
-  b.move(-15,63);buy(b,'wand-heart');await reject(b);
+  b.move(-14,69);buy(b,'wand-heart');await reject(b);
   assert(!(await inspect(b)).items.some(i=>i.owned));
   a.move(90,45);b.move(90,49);await wait(120);
   b.cast(a.id,Math.PI);
@@ -46,7 +46,7 @@ run(async()=>{
   assert.equal(hit.dmg,R.mitigate(hit.crit?17:11,R.armorFor(1,7)));
   a.cast(b.id);await a.take('cast',m=>m.from===a.id&&m.fx==='red'&&m.dmg===17);
   console.log('PASS: far, poor, wrong slot and unowned rejected, legacy armor and ruby damage');
-  a.move(-15,63);await wait(130);
+  a.move(-14,69);await wait(130);
   const quest=action=>a.send({type:'questInteract',lineId:'sideDress',action});
   quest('accept');await a.take('questState',m=>m.lines.sideDress.current?.id==='tryOn');
   quest('tryOn');await a.take('questState',m=>m.lines.sideDress.current?.id==='bow');
