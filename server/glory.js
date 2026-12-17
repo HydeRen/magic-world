@@ -11,6 +11,8 @@ for(const [id,name,color,rule] of [
   ['cards','牌灵收藏家','#f9bfff','集齐 52 张牌灵'],['rich','岛上首富','#ffe785','当前金币榜第一'],
   ['fast','极速传说','#ff8059','当前赛车总成绩第一'],['hand','神之手','#ffcf65','武器强化至 +5']
 ])add('title',id,name,color,0,0,rule);
+add('title','archmage','幻术宗师','#efc5ff',0,0,'到幻术大陆神秘商店兑换');
+add('ring','aurora','暮光星环','#ffdda6',0,0,'到幻术大陆神秘商店兑换');
 add('title','cash','钞能力者','#ffbcf0',200000);
 for(const row of [
   ['sigil','魔法阵','#be89ff',20000,8],['poker','扑克领域','#e2c2ff',30000,12],
@@ -27,7 +29,7 @@ for(const [id,name,slot] of [['destiny','命运掌控者','title'],['wheel','命
 const num=v=>Number.isSafeInteger(v)&&v>0?v:0;
 function read(v={}){
   return {fateWins:num(v?.fateWins),stamps:num(v?.stamps),wins:num(v?.wins),plus:Math.min(num(v?.plus),5),
-    bought:items.filter(i=>i.gold&&Array.isArray(v?.bought)&&v.bought.includes(i.id)).map(i=>i.id),
+    bought:items.filter(i=>(i.gold||i.id==='archmage'||i.id==='aurora')&&Array.isArray(v?.bought)&&v.bought.includes(i.id)).map(i=>i.id),
     title:v?.title||'',ring:v?.ring||'',trail:v?.trail||''};
 }
 function create({db,stmt,save,send,combat,nearShop,nearCloth,fullDeck}){

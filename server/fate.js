@@ -3,6 +3,7 @@ const {randomUUID,randomInt}=require('node:crypto');
 const {Run,rooms}=require('./fate-fight');
 const {libs,byId}=require('./fate-cards');
 const Glory=require('./glory');
+const {POTION_MS}=require('../combat');
 function create({db,send,players,now,save,enter,leave,refresh,eligible,clean,armor,power,absorb,sync}){
   let lib;
   libs.then(x=>{lib=x},e=>console.error('Fate dependencies unavailable',e.message));
@@ -114,8 +115,8 @@ function create({db,send,players,now,save,enter,leave,refresh,eligible,clean,arm
   }
   function potion(p){
     const r=p.fate;
-    if(r.phase!=='fight'||!p.hp||p.hp>=p.maxHp||r.potions<1||now()<r.drinkAt)return;
-    p.potions=--r.potions;r.drinkAt=now()+1000;
+    if(r.phase!=='fight'||!p.hp||p.hp>=p.maxHp||r.potions<1||now()<p.potionUntil)return;
+    p.potions=--r.potions;p.potionUntil=now()+POTION_MS;
     p.hp=Math.min(p.maxHp,p.hp+Math.round(p.maxHp*.4));
     refresh(p);send(p.ws,{type:'potionUsed',playerId:p.identityId});
   }

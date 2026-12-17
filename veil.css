@@ -1,0 +1,276 @@
+.vpanel {
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  color: #fff4df;
+  --trim: #ccab73;
+  --ink: #211933;
+  --gold: #ffe1a2;
+}
+.vpanel,
+.vpanel *,
+.vland * {
+  box-sizing: border-box;
+}
+.vpanel[open] {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(96vw, 620px);
+  max-height: 92dvh;
+  height: fit-content;
+  overflow: hidden;
+  border: 1px solid var(--trim);
+  outline: 3px double #af896654;
+  outline-offset: -6px;
+  background: radial-gradient(ellipse at top, #47325b, #1b1729 67%);
+  border-radius: 19px;
+  box-shadow: 0 20px 80px #100621a8;
+  z-index: 1200;
+}
+.vpanel::backdrop {
+  background: #09081c99;
+}
+.vpanel header,
+.vrow,
+.vpanel nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 5px 0;
+}
+.vpanel header {
+  justify-content: space-between;
+  color: var(--gold);
+  font-size: 19px;
+  letter-spacing: 0.06em;
+}
+.vpanel header small {
+  font-size: 13px;
+}
+.vpanel section {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  touch-action: pan-y;
+}
+.vpanel button,
+.vland button {
+  font:
+    600 14px/1.4 system-ui,
+    sans-serif;
+  min-height: 38px;
+  min-width: 36px;
+  cursor: pointer;
+  width: auto;
+  padding: 8px 11px;
+  white-space: pre-line;
+  border-radius: 10px;
+  border: 1px solid #bd9c7563;
+  background: linear-gradient(#403352ef, #251c38f5);
+  color: #fff0d4;
+  box-shadow:
+    inset 0 1px #ffefcd19,
+    0 2px 5px #140e2e44;
+  touch-action: manipulation;
+}
+.vpanel button.sel,
+.vland #use,
+.vland #attack {
+  color: #332040;
+  background: linear-gradient(#ffe7a5, #e9af64);
+  border-color: #ffedbf;
+}
+.vpanel button:disabled {
+  opacity: 0.56;
+}
+.vpanel button:active,
+.vland button:active {
+  filter: brightness(1.4);
+}
+.vpanel .vslots {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1fr;
+  gap: 6px;
+  align-items: stretch;
+}
+.vpanel .vslots button {
+  font-size: 13px;
+  padding: 4px;
+  min-height: 56px;
+  overflow-wrap: anywhere;
+}
+.vhero {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, #bb8fff45, transparent 70%);
+}
+.vhero canvas {
+  width: min(28vw, 154px);
+  touch-action: none;
+  cursor: grab;
+}
+.vpanel .q0 {
+  color: #fff;
+}
+.vpanel .q1 {
+  color: #84efab;
+}
+.vpanel .q2 {
+  color: #8dcdff;
+}
+.vpanel .q3 {
+  color: #d8a7ff;
+}
+.vpanel .q4 {
+  color: #ffb45c;
+}
+.vpanel input {
+  color: #ffedce;
+  background: #1a122c;
+  border: 1px solid #887394;
+  border-radius: 8px;
+  min-width: 0;
+  width: 42%;
+  padding: 7px;
+  font-size: 16px;
+}
+.vpanel small {
+  display: block;
+  color: #e1d2f2;
+}
+.vpanel p {
+  font-size: 13px;
+  color: var(--gold);
+  margin: 8px 0;
+}
+.vgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 5px;
+  margin: 8px 0;
+}
+.vgrid button {
+  font-size: 12px;
+}
+.vrow[hidden] {
+  display: none;
+}
+.vnotice {
+  position: sticky;
+  bottom: 0;
+  text-align: center;
+  color: var(--gold);
+  background: #271d38;
+}
+.vland {
+  margin: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  background: #373254;
+}
+#land {
+  width: 100vw;
+  height: 100dvh;
+  display: block;
+}
+
+#btnSquad.invited {
+  outline: 2px solid #ffc95e;
+  box-shadow: 0 0 12px #ffca5c;
+}
+.vland #minimap {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.vland #toast {
+  z-index: 12;
+}
+.vland #chatFeed {
+  pointer-events: none;
+}
+.vland #questRoom {
+  overflow-wrap: anywhere;
+}
+.vland #btnPotion {
+  white-space: nowrap;
+}
+.vland #landPanel input {
+  flex: 1;
+  min-width: 90px;
+  padding: 10px;
+  border-radius: 8px;
+}
+.vland #hud #trade {
+  color: #ffe594;
+}
+.vland #landPanel section {
+  white-space: pre-line;
+}
+body dialog.vpanel {
+  background: linear-gradient(165deg, #192d45, #111932);
+  border-color: #c9a359;
+  color: #fff4db;
+  touch-action: auto;
+}
+body dialog.vpanel section {
+  overflow: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+body dialog.vpanel button {
+  background: linear-gradient(#344c65, #172642);
+  border-color: #c8ac7288;
+}
+body dialog.vpanel button.sel {
+  background: linear-gradient(#ffe6a1, #d99f44);
+  color: #302214;
+}
+body dialog.vpanel .vnotice {
+  background: #19253d;
+}
+@media (max-height: 540px) {
+  body #zoomControls #btnSquad {
+    position: absolute;
+    left: calc(100% + 8px);
+    top: 0;
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  body #interactPrompt {
+    bottom: calc(var(--low) + 226px);
+    min-height: 50px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  body #interactPrompt {
+    width: min(42vw, 380px);
+    bottom: calc(var(--low) + 16px);
+    min-height: 48px;
+  }
+}
+.vpanel header {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+.vpanel header small {
+  margin-left: auto;
+  text-align: right;
+  font-size: 12px;
+}
+.vpanel header b {
+  flex-shrink: 0;
+}
+.vpanel header button {
+  min-width: 36px;
+  flex-shrink: 0;
+}
+.vland .vpanel {
+  touch-action: pan-y;
+}

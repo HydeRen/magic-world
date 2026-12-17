@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+<script>try{if(!location.hash&&!location.search&&localStorage.getItem('mw_veil')==='1')location.replace('/veil.html')}catch{}</script>
 <meta name="mw-build" content="2026-12-15-wardrobe-3">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <title>魔术世界 · Magic World</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
-<style>
+<!--shared:styles--><style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; height:100%; overflow:hidden; background:#17102e;
     font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color:#fff; }
@@ -657,16 +658,17 @@
 body #actionBar button.foretold,body #classBtns button.foretold{outline:2px solid #c0f4ff;box-shadow:0 0 14px #9873fb;background:#534193}
 </style>
 <link rel="stylesheet" href="/circuit.css?v=13">
-<link rel="stylesheet" href="/encore.css?v=19">
+<!--shared:styles--><link rel="stylesheet" href="/encore.css?v=19">
 <link rel="stylesheet" href="/fate.css?v=20">
 <link rel="stylesheet" href="/stack.css?v=21">
 </head>
 <body>
 <div id="app"></div>
-<svg id="aim" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2v5m0 12v5M2 13h5m12 0h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="13" cy="13" r="1.8" fill="currentColor"/></svg>
+<!--shared:zoom--><svg id="aim" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2v5m0 12v5M2 13h5m12 0h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="13" cy="13" r="1.8" fill="currentColor"/></svg>
 <div id="zoomControls" aria-label="视角与移动">
   <button class="hudShortcut" id="zoomIn" type="button" aria-label="拉近镜头" title="拉近镜头">+<span>拉近</span></button>
   <button class="hudShortcut" id="zoomOut" type="button" aria-label="拉远镜头" title="拉远镜头">-<span>拉远</span></button>
+  <button class="hudShortcut" id="btnSquad" type="button" aria-label="组队" title="队伍与共享拾取"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 6 0 0 1 14 0v2M16 4a3 3 0 0 1 0 6m2 3q4 1 4 6"/></svg><span>组队</span></button>
   <button class="hudShortcut" id="runToggle" type="button" aria-label="跑步模式" aria-pressed="false" title="切换到跑步">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="15" cy="4" r="2" fill="currentColor" stroke="none"/>
@@ -675,12 +677,12 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
     <span>走路</span>
   </button>
 </div>
-<div id="hallTitle">✦ 魔术城堡 · 和平区</div>
+<!--shared:zoom--><div id="hallTitle">✦ 魔术城堡 · 和平区</div>
 <button hidden id="locationAction">培根魔术 · 购物</button>
 <button hidden id="rideBtn">上车 · TTS</button><button id="brake">刹车</button>
 <button hidden id="wish">🎂 生日快乐！</button>
 <button hidden id="snack">🍢 烤串 +30</button>
-<button id="interactPrompt" type="button" hidden aria-live="polite">
+<!--shared:prompt--><button id="interactPrompt" type="button" hidden aria-live="polite">
   <span id="interactIcon" aria-hidden="true">💬</span>
   <span class="interactText"><b id="interactTitle"></b><small id="interactSub"></small></span>
   <span id="interactKey" aria-hidden="true">E</span>
@@ -692,7 +694,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="questRoom"></div>
 </div>
 <button id="questMini" type="button" hidden>🎯 任务</button>
-<div id="loading">✨ 正在开启魔术世界…</div>
+<!--shared:prompt--><div id="loading">✨ 正在开启魔术世界…</div>
 <div id="drunkOverlay" aria-hidden="true"></div>
 
 <button id="raceNear" type="button" hidden>🏁 环岛赛 · E</button>
@@ -730,12 +732,12 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <p>手机：左摇杆走，右手按住普攻键连发、拖动转视角。</p>
   <span id="badge">✦ 多人对战版 · 自由混战</span>
   <p class="keys">1–4 职业技能 · Q 第一技能 · X 特殊技能 · 回车 聊天</p>
-  <button class="hudShortcut" id="btnChat" aria-label="聊天" title="聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h14q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 2-3Z"/><path d="M7 10h11M7 14h7"/></svg><span>聊天</span></button>
+<!--shared:menu-->  <button class="hudShortcut" id="btnChat" aria-label="聊天" title="聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h14q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 2-3Z"/><path d="M7 10h11M7 14h7"/></svg><span>聊天</span></button>
   <button class="hudShortcut" id="menuButton" aria-label="设置" title="角色与设置"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>设置</span></button>
   <button class="hudShortcut" id="btnQuestLog" aria-label="任务日志" title="任务日志"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h13a1 1 0 0 1 1 1v17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 17h15M8 7h7M8 11h4M15 3v6l2-1 2 1"/></svg><span>任务</span></button>
   <button class="hudShortcut" id="btnBoards" aria-label="排行榜" title="金币榜 · 在线时间榜 · 赛车榜"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2v2a5 5 0 0 0 5 5M18 5h4v2a5 5 0 0 1-5 5M12 14v6M7 21h10"/></svg><span>排行榜</span></button>
   <button class="hudShortcut" id="btnPets" aria-label="牌灵馆" title="牌灵馆"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h10a1 1 0 0 1 1 1v16H10ZM7 5 2 7l5 14M15.5 8l3 3.5-3 3.5-3-3.5Z"/></svg><span>牌灵馆</span></button>
-  <button class="hudShortcut" id="btnRace" aria-label="赛车" title="环岛大奖赛"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 22V3h16v12H4"/><path fill="currentColor" stroke="none" d="M4 3h5v4H4zm10 0h6v4h-6zM9 7h5v4H9zm-5 4h5v4H4zm10 0h6v4h-6z"/></svg><span>赛车</span></button>
+<!--shared:menu-->  <button class="hudShortcut" id="btnRace" aria-label="赛车" title="环岛大奖赛"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 22V3h16v12H4"/><path fill="currentColor" stroke="none" d="M4 3h5v4H4zm10 0h6v4h-6zM9 7h5v4H9zm-5 4h5v4H4zm10 0h6v4h-6z"/></svg><span>赛车</span></button>
   <button id="ptt" hidden>按住说话</button>
   <button id="askFan" hidden>闲聊</button>
   <button id="npcTalkBtn" hidden>💬 闲聊</button>
@@ -1058,7 +1060,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   </div>
 </dialog>
 
-<div id="combatHud" class="panel">
+<!--shared:combat--><div id="combatHud" class="panel">
   <div class="unitHead"><span id="classGlyph">🃏</span><b id="hudName">魔术师</b></div>
   <div class="hpRow"><div id="hpBarWrap"><div id="hpBar"></div></div><span id="hpText">100</span></div>
   <div id="xpBarWrap"><div id="xpBar"></div></div>
@@ -1076,12 +1078,12 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="tfHpWrap"><div id="tfHpBar"></div></div>
   <div id="tfCastWrap" hidden><div id="tfCastBar"></div><span id="tfCastText">施法中</span></div>
   <div id="tfStatus"></div>
-</div>
+</div><!--shared:combat-->
 
 <div id="creation" class="overlay hidden">
   <div class="sheet panel">
     <h2>✨ 建立你的魔术师</h2>
-    <p class="sub">选好就锁定啦。死亡掉落 50% 金币，不足 10 金不掉，倒计时结束后，同一个角色会在出生点复活。等级最高 10 级，击杀和探索得经验，血量与伤害小幅成长，死亡不掉级。</p>
+    <p class="sub">选好就锁定啦。死亡掉落 50% 金币，不足 10 金不掉，倒计时结束后，同一个角色会在出生点复活。主岛可升至 10 级，之后前往幻术大陆打怪升至 20 级。死亡不掉级。</p>
     <button class="ghostBtn" id="btnCreateAccountSwitch" type="button">已有账号或恢复码？登录找回（换手机不丢号）</button>
     <label for="createName">名字（头顶会显示）</label>
     <input type="text" id="createName" maxlength="12" placeholder="小巫师" autocomplete="off" />
@@ -1136,7 +1138,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <div id="chatFeed" aria-live="polite" aria-label="当前场景聊天记录"></div>
 <div id="hitEdge" aria-hidden="true"></div>
 
-<div id="actionBar" class="panel" aria-label="动作条">
+<!--shared:actions--><div id="actionBar" class="panel" aria-label="动作条">
 
   <div id="actionExtra">
     <button class="actionBtn" id="abBasic" type="button" aria-label="普攻"><span class="basicLabel">普攻</span><em>F</em></button>
@@ -1156,7 +1158,9 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="specialBtns"></div>
 </div>
 
-<script src="/combat.js?v=21-stack"></script>
+<!--shared:actions--><link rel="stylesheet" href="/veil.css">
+<script src="/veil-core.js"></script>
+<script src="/combat.js?v=29-level"></script>
 <script src="/sounds.js?v=18"></script>
 <script type="importmap">
 { "imports": { "three": "/three.module.js" } }
@@ -1164,10 +1168,13 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 
 <script type="module">
 import * as THREE from 'three';
+import {gate as veilGate,label as veilLabel} from '/veil-map.js';
+import {createSquad} from '/team-ui.js';
+import {createUI as veilUI} from '/veil-ui.js';
 import {circuit} from '/circuit.js?v=15';
 import {machine} from '/stack-machine.js?v=21';
 import {encoreUI} from '/encore.js?v=20';
-import {styleActor,dropStyle,enhanceBolt} from '/regalia.js?v=20';
+import {styleActor,dropStyle,enhanceBolt} from '/regalia.js?v=22';
 let inEncore=false;
 import {starParty,prepareStars} from '/star-party.js?v=17';
 import {cardView} from '/flying-card.js?v=4';
@@ -5785,8 +5792,7 @@ const {classes:CLASSES}=Rules;
 const sfx=globalThis.MagicSounds||{walk(){},play(){},skill(){},cast(){}};
 
 /* 等级经验（与服务端 XP_FOR_LEVEL 对齐）：index=等级，值为累计经验 */
-const LEVEL_XP = [0, 0, 15, 40, 80, 140, 225, 340, 490, 680, 910];
-const MAX_LEVEL = 10;
+const {XP_FOR_LEVEL: LEVEL_XP, MAX_LEVEL} = Rules;
 function xpProgress(level, xp){
   const lv = Math.min(Math.max(level || 1, 1), MAX_LEVEL);
   if(lv >= MAX_LEVEL) return 1;
@@ -5930,6 +5936,7 @@ function applyServerCharacter(ch, opts = {}){
   if(ch.glory)player.glory=ch.glory;
   combat.foretold=!!ch.foretold;
   combat.potions = ch.potions || 0;
+  if(ch.cooldowns) combat.potionUntil=localDeadline(ch.cooldowns.potion);
   combat.silver = { walking: Math.max(0, Math.floor(Number(ch.silver?.walking || 0)) || 0), morgan: Math.max(0, Math.floor(Number(ch.silver?.morgan || 0)) || 0) };
   combat.inventory = { dvd: Math.max(0, Math.floor(Number(ch.inventory?.dvd || 0)) || 0) };
   if(ch.collection) combat.collection = ch.collection;
@@ -6088,16 +6095,7 @@ document.getElementById('whoClassText').textContent = '—';
 // 建角色面板只在服务器确认没有存档角色/旧角色已死亡等待结束时打开，避免重复建角色。
 
 /* ---------- 战斗 HUD / 商店 / 拾取物 / 死亡 ---------- */
-const iconPaths={
-  cards:'<rect x="6" y="3" width="12" height="18" rx="2"/><path d="m12 7 4 5-4 5-4-5Z"/>',
-  coin:'<circle cx="12" cy="12" r="8.5"/><path d="m12 7 2 3 3 2-3 2-2 3-2-3-3-2 3-2Z"/>',
-  rings:'<ellipse cx="9" cy="12" rx="6" ry="5"/><ellipse cx="15" cy="12" rx="6" ry="5"/>',
-  vanish:'<path d="m5 20 12-12m-4-4 1.5 2.5L17 8l2.5 1.5L21 12m-4-4 4-4M5 7h4M7 5v4"/>',
-  potion:'<path d="M9 3h6m-5 0v6l-5 7a3 3 0 0 0 2.5 4.5h9A3 3 0 0 0 19 16l-5-7V3M7 14h10"/>',
-  kills:'<path d="M8 17v3h8v-3a7 7 0 1 0-8 0Zm2-4h.1m3.9 0h.1m-2 3v1"/>',
-};
-function magicIcon(id){return `<svg class="magicIcon" aria-hidden="true" viewBox="0 0 24 24">${iconPaths[id]}</svg>`;}
-const classIcons={card:'cards',mentalist:'coin',stage:'rings'};
+import {magicIcon,classIcons} from '/world-icons.js';
 renderClassCards();
 function updateCombatHUD(){
   const pct = Math.max(0, Math.min(100, combat.hp / combat.maxHp * 100));
@@ -6107,7 +6105,7 @@ function updateCombatHUD(){
   document.getElementById('hpText').textContent = `${Math.max(0, Math.ceil(combat.hp))}/${combat.maxHp}${combat.petShield>0?' 🛡'+combat.petShield:''}`;
   document.getElementById('goldText').innerHTML = `${magicIcon('coin')} ${combat.gold}`;
   document.getElementById('killText').innerHTML = `${magicIcon('kills')} ${combat.kills}`;
-  document.getElementById('btnPotion').innerHTML = `${magicIcon('potion')} ${combat.potions}`;
+  updatePotionLabel(performance.now());
   document.getElementById('btnPotion').hidden=!combat.potions;
   document.getElementById('xpBar').style.width = (xpProgress(combat.level, combat.xp) * 100) + '%';
   const whoLevel = document.getElementById('whoLevel');
@@ -6117,7 +6115,7 @@ function updateCombatHUD(){
     const lv = Math.min(Math.max(combat.level || 1, 1), MAX_LEVEL);
     whoLevel.textContent = lv >= MAX_LEVEL
       ? `等级 ${MAX_LEVEL}（满级）· ${LEVEL_XP[MAX_LEVEL]} 经验`
-      : `等级 ${lv} · ${Math.max(0, (combat.xp || 0) - LEVEL_XP[lv])}/${LEVEL_XP[lv + 1] - LEVEL_XP[lv]} 经验`;
+      : `等级 ${lv} · ${Math.max(0, (combat.xp || 0) - LEVEL_XP[lv])}/${LEVEL_XP[lv + 1] - LEVEL_XP[lv]} 经验` + (lv>=Rules.ISLAND_CAP?' · 前往幻术大陆升级':'');
   }
   const whoStats=document.getElementById('whoStats');
   if(whoStats&&combat.stats){
@@ -6130,8 +6128,21 @@ function updateCombatHUD(){
   }
   renderActionBar();
 }
+function updatePotionLabel(now){
+  const left = Math.max(0,(combat.potionUntil||0)-now);
+  const small = document.getElementById('btnPotion'), large = document.getElementById('abPotion');
+  const seconds = left ? Math.ceil(left/1000)+'秒' : '';
+  const key = seconds || String(combat.potions);
+  if(small.dataset.value!==key){
+    small.dataset.value=key;
+    small.innerHTML=magicIcon('potion')+' '+key;
+    large.querySelector('span').textContent=seconds||'药水';
+    small.disabled=large.disabled=!!left;
+  }
+  large.style.setProperty('--cd',String(Math.min(1,left/Rules.POTION_MS)));
+}
 function usePotion(){
-  if(combat.dead || creationOpen || combat.potions <= 0 || combat.hp >= combat.maxHp || performance.now() < combat.stunUntil || performance.now() < (combat.sleepUntil||0)) return;
+  if(performance.now()<combat.potionUntil || combat.dead || creationOpen || combat.potions <= 0 || combat.hp >= combat.maxHp || performance.now() < combat.stunUntil || performance.now() < (combat.sleepUntil||0)) return;
   Multiplayer.sendEvent({ type:'potion' });
 }
 document.getElementById('btnPotion').addEventListener('click', usePotion);
@@ -6157,7 +6168,7 @@ const LANDMARKS_MINI=[
   {x:44,z:-34,t:'营地',c:'#7ee787'},{x:-38,z:42,t:'剧场',c:'#c9a4ff'},
   {x:125,z:-125,t:'祭坛',c:'#ffe6b0'},{x:-64,z:0,t:'庆典',c:'#ff8aa0'},
   {x:40,z:-66,t:'P1停车',c:'#9fb6cc'},{x:68,z:-133,t:'P3停车',c:'#9fb6cc'},{x:0,z:-160,t:'首都机场',c:'#9fe8ff'},{x:88,z:24,t:'印厂',c:'#ffb27a'},{x:128,z:92,t:'菜市',c:'#ffd76a'},
-  {x:-20,z:150,t:'农场',c:'#a7f2b0'},{x:-150,z:45,t:'草甸',c:'#9fe8ff'},{x:-175,z:-110,t:'后山',c:'#cfd8ff'},
+  {x:-20,z:150,t:'农场',c:'#a7f2b0'},{x:-150,z:45,t:'草甸',c:'#9fe8ff'},{x:-168,z:-111,t:'幻术门',c:'#cfd8ff'},
 ];
 function updateMinimap(nowMs){
   if(!mctx || inHall || !mmap) return;
@@ -6316,7 +6327,7 @@ function updateActionCooldowns(){
     const lbl=el.querySelector('.spLabel');
     if(lbl) lbl.textContent = left>0 ? Math.ceil(left*(SPECIAL_CD_MS[id]||5000)/1000)+'秒' : (id==='muscle'&&combat.muscleSuit?'脱肌肉装':(SPECIAL_SKILLS[id]?.name||'特殊'));
   });
-  document.getElementById('abPotion').style.setProperty('--cd', '0');
+  updatePotionLabel(now);
   document.getElementById('abJump').style.setProperty('--cd', '0');
   // 手机右侧圆键也显示同样的冷却扫圈。
   document.getElementById('btnCast').style.setProperty('--cd', ratio.toFixed(3));
@@ -6328,7 +6339,7 @@ function renderShop(){
   const row = (name, desc, btnLabel, act, disabled) =>
     `<div class="shopItem"><div class="info"><b>${magicIcon(act)} ${name}</b><span>${desc}</span></div>
      <button data-act="${act}" ${disabled?'disabled':''}>${btnLabel}</button></div>`;
-  const html = row('治疗药水', `回复最大生命 40% 的血（背包里有 ${combat.potions} 瓶，按 R 或点 HUD 喝）`, '买 40 金', 'potion', combat.gold < 40);
+  const html = row('治疗药水', `回复最大生命 40% 的血（背包里有 ${combat.potions} 瓶，冷却 3 秒，按 R 或点 HUD 喝）`, '买 40 金', 'potion', combat.gold < 40);
   const list = document.getElementById('shopList');
   list.innerHTML = html;
   list.querySelectorAll('button[data-act]').forEach(btn=>{
@@ -6519,7 +6530,7 @@ function checkPickups(){
   if(combat.dead || creationOpen) return;
   const p = player.root.position;
   for(const item of [...pickups]){
-    if(item.taken) continue;
+    if(item.taken || !islandTeam.canPick(item, Date.now()+serverClockOffset)) continue;
     if(Math.hypot(p.x - item.x, p.z - item.z) > 1.25) continue;
     const lastSent = pendingPickupRequests.get(item.id) || 0;
     if(performance.now() - lastSent < 1500) continue;
@@ -6706,6 +6717,14 @@ function updateCombatWorld(dt, t){
       item.mesh.rotation.y += dt * 2.2;
     }
     const serverNow = Date.now() + serverClockOffset;
+    if(item.owner && item.mesh){
+      const locked=!islandTeam.canPick(item,serverNow);
+      if(item.blocked!==locked){
+        item.blocked=locked;
+        item.mesh.scale.setScalar(locked ? .68 : 1);
+
+      }
+    }
     if(item.expiresAt && serverNow > item.expiresAt){ removePickup(item); continue; }
     if(item.ambient && item.taken && item.respawnAt && serverNow >= item.respawnAt){
       item.taken = false; item.respawnAt = 0; if(item.mesh) item.mesh.visible = true;
@@ -8115,6 +8134,10 @@ function renderBag(){
   if(bagTab==='coins') renderBagCoins();
 }
 function openBag(){
+  if(inHall||sessionStatus!=='alive'||driving)return legacyBag();
+  resetGameInput();sendPosition();closeOtherPanels();veilMenu.open();
+}
+function legacyBag(){
   resetGameInput();bagTab='gear';clearGearPreview();
   closeOtherPanels(bagDialog);
   if(!bagDialog.open)bagDialog.showModal();
@@ -8216,6 +8239,18 @@ runToggle.addEventListener('click',()=>{
 const el = renderer.domElement;
 let dragId = null, lastPX = 0, lastPY = 0, mouseFireId = null;
 const pointers=new Map();
+let veilTap=null;
+el.addEventListener('pointerdown',e=>{veilTap=e.button===0?[e.clientX,e.clientY]:null});
+el.addEventListener('pointerup',e=>{
+ if(!veilTap||Math.hypot(e.clientX-veilTap[0],e.clientY-veilTap[1])>7||inHall||driving||sessionStatus!=='alive'||document.querySelector('dialog[open]'))return;
+ for(const r of Multiplayer.remotes.values()){
+   const root=r.wizard?.root;if(!root?.visible||root.position.distanceTo(player.root.position)>5)continue;
+   const v=root.position.clone();v.y+=1.5;v.project(camera);
+   if(v.z>=-1&&v.z<=1&&Math.hypot((1+v.x)*innerWidth/2-e.clientX,(1-v.y)*innerHeight/2-e.clientY)<42){
+     resetGameInput();sendPosition();veilMenu.open('trade');return;
+   }
+ }
+});
 let pinchDistance=0,pinchZoom=camDist;
 function twoPointerDistance(){
   const [a,b]=[...pointers.values()];
@@ -9085,7 +9120,7 @@ function renderQuestLog(){
   qBody.innerHTML=`<div class="qSectionHead"><b>${l.suit} ${l.name}</b><span>${l.step} / 10 步</span></div>
     <div class="qHint">${l.story}<div>${cta}</div></div>
     ${l.steps.map((v,i)=>`<div class="qStep ${i<l.step?'done':i===l.step?'current':'locked'}"><span class="st">${i<l.step?'✓':i+1}</span><div><b>${v.name} ${v.need>1&&i===l.step?l.count+'/'+v.need:''}</b>
-      ${i===l.step?`<small>${v.desc}</small><span class="rw">${[v.xp&&v.xp+' 经验',v.gold&&v.gold+' 金币',v.potions&&v.potions+' 药水'].filter(Boolean).join(' · ')}</span>`:''}</div></div>`).join('')}`;
+      ${i===l.step?`<small>${v.desc}</small><span class="rw">${[v.xp&&combat.level<Rules.ISLAND_CAP&&Math.min(v.xp,LEVEL_XP[Rules.ISLAND_CAP]-combat.xp)+' 经验',v.gold&&v.gold+' 金币',v.potions&&v.potions+' 药水'].filter(Boolean).join(' · ')}</span>`:''}</div></div>`).join('')}`;
 }
 function openQuestLog(id){
   resetGameInput();
@@ -9919,6 +9954,7 @@ function animateNpcBody(n,t,dt){
   }
 }
 function updateNpcs(t,dt){
+  veilArch.visible=!inHall&&Math.hypot(player.root.position.x+168,player.root.position.z+111)<95;
   const p=player.root.position;
   nearbyFan=null; nearbyFanDist=Infinity;
   for(const n of npcViews.values()){
@@ -10003,7 +10039,7 @@ function updateNpcs(t,dt){
   const bpccDStore=Math.hypot(p.x-84.5,p.z-18.5), bpccDPress=Math.hypot(p.x-84.5,p.z-29.5), bpccDBoss=Math.hypot(p.x-83.5,p.z-24);
   if(coinBtn) coinBtn.hidden=!nearCoinTrader||shopOpen||chatBox.open||profile.open||oracle.open||clothShop.open||coinShop.open||bagDialog.open||creationOpen;
   const nearGatekeeperPrompt=sessionStatus==='alive'&&!combat.dead&&!creationOpen&&!inHall&&!driving&&Math.hypot(p.x-2,p.z+60)<4.6;
-  const promptBlocked=stack.blocked||encore.blocked||quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
+  const promptBlocked=veilMenu.active||stack.blocked||encore.blocked||quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
     gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||bpccPanel.open||(questLog.open||document.getElementById('birthdayCurtain').open)||chatBox.open||document.getElementById('sealedDialog').open;
   let topKey='';
   if(promptBlocked){
@@ -10033,6 +10069,9 @@ function updateNpcs(t,dt){
     if(bpccNearBase&&bpccDPress<3.6) candidates.push({key:'bpcc-press',priority:86,dist:bpccDPress,icon:'🖨',title:'印刷机',sub:'印一副牌',action:()=>Multiplayer.sendEvent({type:'bpccPrint'})});
     if(bpccNearBase&&bpccDBoss<3.6) candidates.push({key:'bpcc-boss',priority:84,dist:bpccDBoss,icon:'🃏',title:'印厂厂长',sub:'BPCC · 清点卖牌',action:()=>openBpccPanel()});
     if(nearGatekeeperPrompt) candidates.push({key:'invite',priority:90,dist:distTo(2,-60),icon:combat.invite?'🏰':'📨',title:'守门人·陆伯',sub:combat.invite?'邀请函已备 · 进入城堡':(combat.letters||0)>=2?'兑换邀请函':`邀请函 · 推荐信 ${combat.letters||0}/2`,action:()=>inviteBtn.click()});
+    if(!inHall&&!driving&&distTo(-168,-111)<5)candidates.push({key:'veil',priority:130,dist:distTo(-168,-111),icon:'✧',title:'幻术大陆',sub:'10 级开放 · 进入传送门',action:()=>{sendPosition();veilMenu.issue('travel')}});
+    const parcel=veilMenu.drops.find(g=>distTo(g.x,g.z)<3&&!inHall);
+    if(parcel)candidates.push({key:'parcel',priority:131,dist:distTo(parcel.x,parcel.z),icon:'◆',title:parcel.label,sub:'拾取地面物品',action:()=>veilMenu.issue('take',{id:parcel.id})});
     addQuestPrompt(candidates);
     candidates.sort((a,b)=>b.priority-a.priority || a.dist-b.dist);
     topKey=candidates.length?candidates[0].key:'';
@@ -10324,6 +10363,11 @@ const Multiplayer = {
   },
   _handleData(data){
     if(!data || !data.type) return;
+    if((data.type==='veilTravel'&&data.enter)||(data.type==='session'&&data.character?.room==='veil')){
+      localStorage.setItem('mw_veil','1');location.replace('/veil.html');return;
+    }
+    if(islandTeam.receive(data))return;
+    if(veilMenu.receive(data)){if(data.type==='veilNear')refreshParcels();return;}
     if(stack.on(data)||encore.on(data))return;
     social?.receive(data);
     if(data.type.startsWith('race')){track.receive(data);return;}
@@ -10479,7 +10523,7 @@ const Multiplayer = {
       return;
     }
     if(data.type==='levelUp'){
-      showToast(`✨ 升到 ${data.level} 级！血量回满`);
+      showToast(data.level===10?'升到 10 级 · 去城堡后山的幻术门，继续升到 20 级':`✨ 升到 ${data.level} 级！血量回满`);
       burst(player.root.position.clone().add(new THREE.Vector3(0,1.5,0)),0xffd76a,60,5,.9,.5,3);
       return;
     }
@@ -10809,7 +10853,7 @@ const Multiplayer = {
       try { this._handleData(JSON.parse(ev.data)); } catch(e){}
     };
     ws.onclose = () => {
-      starView?.close();clearStarRequest();seenCurtain=0;
+      islandTeam.reset();veilMenu.reset();starView?.close();clearStarRequest();seenCurtain=0;
       if(quizOpen) showToast('连接断开，本次答题已结束。');
       quizDebuffClient=false;
       closeQuiz();hideInteractPrompt();
@@ -11011,6 +11055,18 @@ function updateSkyBodies(hour){
   if(scene.userData.skyStars)scene.userData.skyStars.position.copy(camera.position);
 }
 /* ---------- 主循环 ---------- */
+const islandTeam=createSquad({send:m=>Multiplayer.sendEvent(m),notice:showToast,interrupt:()=>{resetGameInput();sendPosition();closeOtherPanels()}});
+const veilMenu=veilUI({world:true,send:m=>Multiplayer.sendEvent(m),notice:showToast,oldBag:legacyBag});
+const veilArch=veilGate(scene,-168,terrainHeight(-168,-111),-111);
+const parcels=new Map();
+function refreshParcels(){
+  for(const [id,a] of parcels)if(!veilMenu.drops.some(g=>g.id===id)){
+    a.removeFromParent();a.material.map.dispose();a.material.dispose();parcels.delete(id);
+  }
+  for(const g of veilMenu.drops)if(!parcels.has(g.id)){
+    const a=veilLabel('◆ '+g.label,'#ffdc84');a.position.set(g.x,terrainHeight(g.x,g.z)+1.1,g.z);parcels.set(g.id,a);outside.add(a);
+  }
+}
 const stack=machine({outside,reset:resetGameInput,toast:showToast,click:()=>sfx.play('click'),
   send:m=>Multiplayer.sendRaw(m),position:()=>player.root.position,
   allowed:()=>roomId==='world'&&!driving&&!track.active&&!starView&&!combat.dead&&sessionStatus==='alive'});
