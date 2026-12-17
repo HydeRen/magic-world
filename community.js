@@ -294,14 +294,13 @@ export function communityPanels({
     const toggle = document.getElementById('petPvp');
     toggle.checked = !!st.vsPlayers;
     toggle.disabled = mode === 'follow';
-    if (mainland) toggle.parentElement.hidden = true;
     document.getElementById('petModeHelp').textContent =
       {
         active: '自动寻找 12 米内的敌人，离主人超过 20 米就返回。',
         passive: '优先协助你攻击，其次反击伤害你的敌人。',
         follow: '飞牌停止攻击，小伙伴继续拾取。',
       }[mode] +
-      (mainland ? ' 大陆仅攻击怪物。' : mode !== 'follow' && st.vsPlayers ? ' 攻击玩家会解除自身保护。' : '');
+      (mode !== 'follow' && st.vsPlayers ? ' 攻击玩家会解除自身保护。' : '');
     const setBtn = (id, txt, dis) => {
       const b = document.getElementById(id);
       if (b) {

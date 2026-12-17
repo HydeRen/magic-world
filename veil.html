@@ -6,7 +6,7 @@
     <link rel="icon" href="data:," />
     <title>幻术大陆 · 魔术世界</title>
     <!--hud:styles-->
-    <link rel="stylesheet" href="/veil.css?v=34" />
+    <link rel="stylesheet" href="/veil.css?v=35" />
     <script type="importmap">
       { "imports": { "three": "/three.module.js" } }
     </script>
@@ -17,6 +17,7 @@
     <!--hud:prompt-->
     <div id="hud" class="panel">
       <!--hud:menu-->
+      <!--hud:voice-->
       <button class="hudShortcut" id="trade" type="button" aria-label="交易">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M3 7h17l-5-5M21 17H4l5 5" /></svg
@@ -36,26 +37,20 @@
       </section>
       <small>攻击附近敌人，跟随时停手，停止时留在原地。</small>
     </dialog>
-    <dialog id="landPanel" class="vpanel">
-      <header><b></b><button id="closeLand" aria-label="关闭">✕</button></header>
-      <section></section>
-    </dialog>
-    <dialog id="landSettings" class="vpanel">
-      <header><b>角色与设置</b><button id="closeSettings" aria-label="关闭">✕</button></header>
-      <section>
-        <p id="charStats"></p>
-        <div class="vrow"><button id="map">大陆地图</button><button id="recall">使用回城卷轴</button></div>
-        <div class="vrow">
-          <button id="soundToggle">音效</button><input id="soundVolume" type="range" min="0" max="100" /><span
-            id="soundPercent"
-          ></span>
-        </div>
-        <p>按 M 打开地图，E 互动，B 装备，R 喝药。靠近金币或生命露即可拾取。回主岛请到小镇东侧传送塔。</p>
-      </section>
+    <!--hud:chat-->
+    <!--hud:journal-->
+    <!--hud:profile-->
+      <div id="netStatus">● 幻术大陆</div>
+      <!--hud:preferences-->
+      <label>按 M 打开地图，E 互动，B 装备，R 喝药。回主岛请到小镇东侧传送塔。</label>
+      <div class="multiRow">
+        <button id="btnBagProfile">背包与装备</button><button id="map">大陆地图</button>
+      </div>
+      <div class="multiRow"><button id="recall">使用回城卷轴</button></div>
     </dialog>
     <script src="/combat.js?v=29-level"></script>
     <script src="/sounds.js"></script>
     <script src="/veil-core.js?v=33"></script>
-    <script type="module" src="/veil.js?v=34"></script>
+    <script type="module" src="/veil.js?v=35"></script>
   </body>
 </html>

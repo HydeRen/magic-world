@@ -15,8 +15,20 @@ function create({ players, send, now = Date.now }) {
   const modes = ['peace', 'team', 'all'];
   const mode = (p) => (modes.includes(p.attackMode) ? p.attackMode : 'peace');
   function canAttack(p, t, policy = mode(p)) {
-    if (p.room !== 'world' || t.room !== 'world' || p.identityId === t.identityId) return false;
+    if (!['world', 'veil'].includes(p.room) || t.room !== p.room || p.identityId === t.identityId)
+      return false;
     return policy === 'all' || (policy === 'team' && !same(p.identityId, t.identityId));
+  }
+  // Map changes reload the page. Carry the mode through that one reconnect only.
+  const transfers = new Map();
+  function depart(p) {
+    transfers.set(p.identityId, { room: p.room, mode: mode(p), version: p.version, until: now() + 30000 });
+  }
+  function arrive(p) {
+    const entry = transfers.get(p.identityId);
+    transfers.delete(p.identityId);
+    if (entry && entry.room === p.room && entry.version === p.version && entry.until > now())
+      p.attackMode = entry.mode;
   }
   function roster(id) {
     const g = groups.get(id);
@@ -63,6 +75,7 @@ function create({ players, send, now = Date.now }) {
     notify(g);
   }
   function tick() {
+    for (const [id, v] of transfers) if (v.until <= now()) transfers.delete(id);
     for (const [id, inv] of invites)
       if (
         inv.until <= now() ||
@@ -144,6 +157,6 @@ function create({ players, send, now = Date.now }) {
       notify(target);
     }
   }
-  return { handle, sync, tick, allowed, same, roster, canAttack, mode };
+  return { handle, sync, tick, allowed, same, roster, canAttack, mode, depart, arrive };
 }
 module.exports = { create, PROTECT };

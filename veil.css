@@ -59,7 +59,7 @@
   touch-action: pan-y;
 }
 .vpanel button,
-.vland button {
+.vland button:not(:where(#chatBox *)) {
   font:
     600 14px/1.4 system-ui,
     sans-serif;
@@ -201,17 +201,16 @@
 .vland #btnPotion {
   white-space: nowrap;
 }
-.vland #landPanel input {
+#chatComposer input {
+  min-width: 0;
   flex: 1;
-  min-width: 90px;
-  padding: 10px;
-  border-radius: 8px;
+  padding: 9px;
+  border: 0;
+  border-radius: 9px;
+  font-size: 16px;
 }
 .vland #hud #trade {
   color: #ffe594;
-}
-.vland #landPanel section {
-  white-space: pre-line;
 }
 body dialog.vpanel {
   background: linear-gradient(165deg, #192d45, #111932);
@@ -796,4 +795,93 @@ body .squadInvite button:last-child {
     top: var(--top, 8px);
     width: min(54vw, 350px);
   }
+}
+
+.vland #skillInfo {
+  white-space: pre-line;
+}
+.vland #profile .mwConceal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vland #profile #hideRegalia {
+  width: auto;
+}
+.vland #profile .multiRow button {
+  min-width: 0;
+}
+.vland #chatBox input {
+  user-select: text;
+}
+
+/* Keep chat and opponent info clear of the left-hand shortcuts. */
+@media (max-width: 700px) and (orientation: portrait) {
+  body:not(.inEncore) #targetFrame:not([data-rank='boss']) {
+    top: calc(var(--top) + 101px);
+  }
+  body:not(.inEncore):has(#targetFrame:not([hidden])) #toast.panel {
+    top: calc(var(--top) + 169px);
+  }
+  body:not(.inHall) #chatFeed {
+    left: calc(var(--left) + 56px);
+    width: min(42vw, 230px);
+    max-height: 94px;
+  }
+  body.vland #questLog .questTabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  body.vland #questLog .questTabs button {
+    text-align: center;
+    padding: 4px 2px;
+  }
+}
+@media (max-width: 505px) and (orientation: portrait) {
+  body:not(.inHall):has(#btnPotion:not([hidden])) #targetFrame:not([data-rank='boss']) {
+    top: calc(var(--top) + 143px);
+  }
+  body:not(.inHall):has(#btnPotion:not([hidden])):has(#targetFrame:not([hidden])) #toast.panel {
+    top: calc(var(--top) + 207px);
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  body:not(.inHall) #chatFeed {
+    left: calc(var(--left) + 110px);
+    max-height: 70px;
+    width: min(29vw, 240px);
+  }
+}
+#chatBox nav button[aria-pressed='true'] {
+  background: linear-gradient(#ffde9c, #dbaf59);
+  color: #251a12;
+  border-color: #ffe2a2;
+}
+#chatBox nav button:not([aria-pressed='true']),
+#chatBox #quickChat button,
+#chatBox #chatKind,
+#chatBox #clubView button {
+  background: #243b56;
+  border-color: #a1b6cd77;
+  color: #f6ebd4;
+}
+#chatBox #chatForm button {
+  background: linear-gradient(#ffde9c, #dbaf59);
+  color: #251a12;
+  border-color: #ffe2a2;
+}
+#chatBox #quickChat {
+  flex-wrap: wrap;
+}
+#chatBox #quickChat button {
+  flex: 1;
+  white-space: nowrap;
+  padding-inline: 5px;
+}
+#chatBox #chatText {
+  background: #0f2033;
+  color: #fff;
+  border: 1px solid #455970;
+}
+#chatBox #chatText::placeholder {
+  color: #afbdd4;
 }

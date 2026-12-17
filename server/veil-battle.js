@@ -78,7 +78,7 @@ function population() {
   return spots;
 }
 
-function create({ players, pack, store, view, send, note, here, recalc, scatter, makeItem, slots }) {
+function create({ squad, players, pack, store, view, send, note, here, recalc, scatter, makeItem, slots }) {
   const mobs = [],
     fields = [],
     party = () => [...players.values()].filter(here);
@@ -178,12 +178,39 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
     if (!m.add) scatter(m, killer, loot, equipment);
     m.credit.clear();
   }
-  function hurt(m, p, raw, t) {
+  function enemy(p, q, t, mode) {
+    return (
+      !!squad &&
+      players.get(q.identityId) === q &&
+      here(q) &&
+      live(q) &&
+      !C.safe(q) &&
+      !(q.shieldUntil > t || q.hiddenUntil > t) &&
+      squad.canAttack(p, q, mode)
+    );
+  }
+  function targets(p, center, radius, t, mode) {
+    const list = nearby(center, radius);
+    if (!squad || squad.mode(p) === 'peace' || mode === 'peace') return list;
+    for (const q of players.values()) {
+      if (D(q, center) <= radius && enemy(p, q, t) && (!mode || squad.canAttack(p, q, mode))) list.push(q);
+    }
+    return list.sort((a, b) => D(center, a) - D(center, b));
+  }
+  function hurt(m, p, raw, t, tag = '受击') {
     if (!live(p) || C.safe(p) || !here(p)) return;
+    const duel = !!m.identityId;
+    if (duel) {
+      if (!enemy(m, p, t)) return;
+      m.shieldUntil = 0;
+      m.lastCombatAt = t;
+      m.vrecall = 0;
+      m.focus = p;
+    }
     p.vrecall = 0;
     p.lastCombatAt = t;
     p.focus = m;
-    if (p.fore > 0) {
+    if (p.fore > 0 && tag !== '反弹') {
       p.fore--;
       fx(p, '闪避', p);
       if (branch(p, 'foretell') < 0 && m.hp > 0) hit(p, m, raw * -branch(p, 'foretell') * 0.3, '反弹', t);
@@ -195,7 +222,9 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
     );
     p.vshield = 0;
     p.hp = Math.max(0, p.hp - dmg);
-    fx(m, '受击', p, dmg);
+    if (p.sleep > t && p.deep) p.deep = false;
+    else p.sleep = 0;
+    fx(m, tag, p, dmg);
     if (m.trait === '冰霜') p.ice = t + 1800;
     if (m.trait === '吸血' && m.hp > 0) m.hp = Math.min(m.max, m.hp + dmg);
     if (!p.hp) {
@@ -208,7 +237,8 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
       p.y = 0;
       // Store the safe respawn immediately, even if the socket closes before the countdown.
       store({ ...p, hp: p.maxHp });
-      note(p, '倒地 · 5 秒后在小镇复活');
+      note(p, (duel ? '被' + m.name + '击倒' : '倒地') + ' · 5 秒后在小镇复活');
+      if (duel) note(m, '击倒了 ' + p.name);
     }
   }
   function summon(m, t) {
@@ -221,6 +251,11 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
   }
   function hit(p, m, raw, tag, t) {
     if (!live(p) || !here(p) || !m || m.hp <= 0 || C.safe(p)) return;
+    if (m.identityId) {
+      if (!enemy(p, m, t)) return;
+      const mult = (m.mark > t ? 1.18 : 1) * (m.weak > t ? 1.2 : 1);
+      return hurt(p, m, raw * mult, t, tag);
+    }
     m.credit.set(p, t);
     p.lastCombatAt = t;
     p.focus = m;
@@ -247,8 +282,10 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
       .sort((a, b) => D(p, a) - D(p, b));
   }
   function detach(p) {
+    for (const q of players.values()) if (q.focus === p) q.focus = null;
     for (const m of mobs) m.credit.delete(p);
-    for (let i = fields.length - 1; i >= 0; i--) if (fields[i].p === p) fields.splice(i, 1);
+    for (let i = fields.length - 1; i >= 0; i--)
+      if (fields[i].p === p || fields[i].u === p) fields.splice(i, 1);
     Object.assign(p, {
       spirit: 0,
       spiritHold: null,
@@ -261,16 +298,32 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
       vshield: 0,
       haste: 0,
       ice: 0,
+      sleep: 0,
+      deep: false,
+      slow: 0,
+      stun: 0,
+      root: 0,
+      resist: 0,
+      ribbon: 0,
+      weak: 0,
+      mark: 0,
     });
   }
   function act(p, msg) {
     const t = Date.now(),
       s = p.vstats;
     if (!live(p)) return;
+    if (p.stun > t || p.sleep > t || (msg.op === 'move' && p.root > t)) {
+      p.moving = false;
+      if (msg.op === 'move' && (p.x !== msg.x || p.z !== msg.z))
+        send(p.ws, { type: 'veilPos', x: p.x, z: p.z });
+      return;
+    }
     if (msg.op === 'move') {
       let { x, z, rot } = msg;
       if (![x, z, rot].every(Number.isFinite)) return;
-      let speed = 10 * R.classes[p.classId].speedMul * (1 + s.speed / 100) * (p.ice > t ? 0.55 : 1);
+      let speed =
+        10 * R.classes[p.classId].speedMul * (1 + s.speed / 100) * (p.ice > t || p.slow > t ? 0.55 : 1);
       const dt = Math.min(0.45, (t - (p.vMoved || t)) / 1000);
       p.vMoved = t;
       const fromX = p.x,
@@ -287,15 +340,6 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
         send(p.ws, { type: 'petsState', state: p.pets, walked: true });
       }
       Object.assign(p, { x, z, y: C.height(x, z), rot, moving: !!msg.moving });
-      return;
-    }
-    if (msg.op === 'chat') {
-      if (p.vchat > t) return;
-      p.vchat = t + 900;
-      const str = String(msg.text || '')
-        .trim()
-        .slice(0, 72);
-      if (str) for (const q of party()) note(q, p.name + ' · ' + str);
       return;
     }
     if (msg.op === 'potion') {
@@ -315,13 +359,21 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
     const id = basic ? 'basic' : skill.id,
       a = branch(p, id),
       lv = Math.abs(a);
-    const list = nearby(p, basic ? R.basicRange(p.classId) : 30),
-      m = msg.target === undefined ? list[0] : list.find((u) => u.id === msg.target);
+    const list = targets(p, p, basic ? R.basicRange(p.classId) : 30, t),
+      m =
+        msg.target === undefined
+          ? list.find((u) => !u.identityId)
+          : list.find((u) => (u.identityId || u.id) === msg.target);
     p.skillCdMs ||= {};
     if (basic ? p.attackUntil > t : p.gcdUntil > t || p.skillCdMs[id] > t) return;
     if (basic || ['fan', 'pull', 'dove', 'bonfire', 'snowfall', 'ribbon', 'hypnosis'].includes(id)) {
       if (C.safe(p)) return note(p, '小镇安全区');
       if (!m || (id === 'fan' && D(m, p) > 6)) return note(p, '范围内没有敌人');
+      if (m.identityId) {
+        p.shieldUntil = 0;
+        m.lastCombatAt = p.lastCombatAt = t;
+        m.vrecall = p.vrecall = 0;
+      }
       p.rot = Math.atan2(m.x - p.x, m.z - p.z);
     }
     if (basic) {
@@ -343,9 +395,15 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
       return;
     }
     const damage = s.atk * (1 + s.skill / 100),
-      around = (q, d) => nearby(q, d),
+      around = (q, d) => targets(p, q, d, t),
       strike = (u, f) => hit(p, u, f * damage, id, t);
     const cc = (u, k, ms) => {
+      if (u.identityId) {
+        if (!live(u) || !enemy(p, u, t)) return;
+        p.shieldUntil = 0;
+        u.lastCombatAt = p.lastCombatAt = t;
+        u.vrecall = p.vrecall = 0;
+      }
       if (!(u.resist > t)) {
         u[k] = t + (u.rank >= 2 ? Math.min(ms, 800) : ms);
         u.resist = u[k] + (u.rank >= 2 ? 6000 : 300);
@@ -358,19 +416,34 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
           if (a > 0 || Math.cos(Math.atan2(u.x - p.x, u.z - p.z) - p.rot) >= 0) {
             strike(u, 1.9 + (a > 0 ? lv * 0.14 : 0));
             if (a < 0)
-              fields.push({ p, u, next: t + 900, left: 3, raw: damage * (0.14 + 0.1 * lv), tag: '流血' });
+              fields.push({
+                p,
+                u,
+                mode: squad?.mode(p),
+                next: t + 900,
+                left: 3,
+                raw: damage * (0.14 + 0.1 * lv),
+                tag: '流血',
+              });
           }
         break;
       case 'pull':
         if (m.rank >= 2) return note(p, '首领免疫拉牌');
-        for (const [j, u] of [m, ...list.filter((u) => u !== m && u.rank < 2)]
+        for (const [j, u] of [m, ...list.filter((u) => u !== m && (u.rank || 0) < 2)]
           .slice(0, a > 0 ? 2 + lv : 1)
           .entries()) {
           const x = p.x + 2 * Math.sin(p.rot + j * 0.34),
             z = p.z + 2 * Math.cos(p.rot + j * 0.34);
-          if (!C.safe({ x, z })) {
+          if (!C.safe({ x, z }) && C.free(x, z)) {
             u.x = x;
             u.z = z;
+            if (u.identityId) {
+              u.y = C.height(x, z);
+              u.moving = false;
+              u.vCredit = 0;
+              u.vMoved = t;
+              send(u.ws, { type: 'veilPos', x, z });
+            }
           }
           if (a < 0) cc(u, 'stun', 500 + 500 * lv);
           strike(u, 0.6);
@@ -396,6 +469,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
       case 'bonfire':
         fields.push({
           p,
+          mode: squad?.mode(p),
           x: m.x,
           z: m.z,
           next: t,
@@ -432,6 +506,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
         break;
       case 'suggestion':
         for (const q of a > 0 ? party() : [p]) {
+          if (q !== p && squad?.canAttack(p, q)) continue;
           if (D(q, p) > 8 + lv * 2 || !live(q) || q.hp >= q.maxHp) continue;
           heal(q, q.maxHp * (a > 0 ? 0.14 + lv * 0.02 : a < 0 ? 0.18 + (0.17 * lv) / 3 : 0.18));
           fx(p, '治疗', q);
@@ -465,9 +540,10 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
   }
 
   function companions(p, t) {
-    if (!live(p) || C.safe(p)) return;
-    const list = nearby(p, 18).filter((m) => !(m.sleep > t));
-    const target = list.includes(p.focus) ? p.focus : list.find((m) => D(p, m) < 12);
+    if (!live(p) || C.safe(p) || (p.spirit !== 1 && (!p.pets?.active || p.pets.mode === 'follow'))) return;
+    const list = targets(p, p, 18, t).filter((m) => !(m.sleep > t));
+    const pick = (pool) => (pool.includes(p.focus) ? p.focus : pool.find((m) => D(p, m) < 12));
+    let target = pick(list);
     if (!target) return;
     const a = branch(p, 'summon');
     if (p.spirit === 1 && ready(p, 'vSpirit', t)) {
@@ -479,6 +555,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
           p,
           x: target.x,
           z: target.z,
+          mode: squad?.mode(p),
           size: 3,
           next: t + 450,
           left: 2,
@@ -490,6 +567,9 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
         heal(p, 2 - a * 2);
       }
     }
+    const petTargets = list.filter((q) => live(q) && (!q.identityId || p.pets?.vsPlayers));
+    target = pick(petTargets);
+    if (!target) return;
     const id = p.pets?.active,
       e = p.pets?.pets?.[id];
     if (
@@ -510,7 +590,7 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
         p.vShieldUntil = t + 5000;
       }
       if (st.suit === 'C')
-        for (const m of list.filter((x) => x !== target).slice(0, st.chain))
+        for (const m of petTargets.filter((x) => x !== target).slice(0, st.chain))
           hit(p, m, p.vstats.atk * st.power * 0.6, '连锁', t);
     }
   }
@@ -546,17 +626,22 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
       companions(p, t);
     }
     const active = ps.filter((p) => live(p) && !C.safe(p));
-    for (let i = fields.length - 1; i >= 0; i--) {
-      const f = fields[i];
-      if (f.next > t) continue;
+    // A player going down can remove their own fields while another one resolves.
+    for (const f of fields.slice()) {
+      if (f.next > t || (f.p && !live(f.p))) continue;
       f.left--;
       f.next = t + 1000;
       if (f.m) {
         for (const p of active) if (D(p, f) < f.size) hurt(f.m, p, 90, t);
       } else if (f.u) {
-        if (f.u.hp) hit(f.p, f.u, f.raw, f.tag, t);
-      } else for (const m of nearby(f, f.size)) hit(f.p, m, f.raw + (!f.left ? f.boom || 0 : 0), f.tag, t);
-      if (!f.left) fields.splice(i, 1);
+        if (f.u.hp && (!f.u.identityId || enemy(f.p, f.u, t, f.mode))) hit(f.p, f.u, f.raw, f.tag, t);
+      } else
+        for (const m of targets(f.p, f, f.size, t, f.mode))
+          hit(f.p, m, f.raw + (!f.left ? f.boom || 0 : 0), f.tag, t);
+      if (!f.left) {
+        const i = fields.indexOf(f);
+        if (i >= 0) fields.splice(i, 1);
+      }
     }
     for (let i = mobs.length - 1; i >= 0; i--) {
       let m = mobs[i];
@@ -655,7 +740,9 @@ function create({ players, pack, store, view, send, note, here, recalc, scatter,
         t,
         down: !!p.vDown,
         potionUntil: p.potionUntil || 0,
-        slow: p.ice > t,
+        slow: p.ice > t || p.slow > t,
+        disabled: p.sleep > t ? 'ZZ' : p.stun > t ? '晕' : '',
+        rooted: p.root > t,
         nextBoss,
         boss: mobs.some((m) => m.rank === 3 && m.hp > 0),
         allies: ps

@@ -1,6 +1,6 @@
-import { communityPanels } from './community.js?v=31';
+import { communityPanels } from './community.js?v=35';
 import { magicIcon, classIcons } from './world-icons.js';
-import { createSquad } from './team-ui.js?v=34';
+import { createSquad } from './team-ui.js?v=35';
 const $ = (id) => document.getElementById(id),
   R = MagicCombat;
 const text = (id, value) => {
@@ -16,21 +16,16 @@ function el(parent, tag, label, action) {
 }
 export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run, zoom }) {
   const squad = createSquad({ send, notice, interrupt });
-  const panel = $('landPanel'),
-    body = panel.querySelector('section'),
-    settings = $('landSettings');
+  const settings = $('profile');
   let pack,
     offset = 0,
     controls = [],
     potionCount = 0;
-  function open(title) {
-    interrupt();
-    panel.querySelector('header b').textContent = title;
-    body.replaceChildren();
-    if (!panel.open) panel.showModal();
-  }
-  $('closeLand').onclick = () => panel.close();
-  $('closeSettings').onclick = () => settings.close();
+  $('btnBagProfile').onclick = () => {
+    settings.close();
+    ui.open();
+  };
+  $('closeProfile').onclick = () => settings.close();
   $('btnBag').onclick = () => ui.open();
   $('trade').onclick = () => ui.open('trade');
   $('btnQuestLog').onclick = () => ui.open('quest');
@@ -66,21 +61,6 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
   $('questMini').onclick = () => collapse(false);
   $('qHead').onclick = () => ui.open('map');
   text('questMini', '幻术大陆');
-  $('btnChat').onclick = () => {
-    open('大陆聊天');
-    const form = el(body, 'form', '');
-    form.className = 'vrow';
-    const entry = el(form, 'input', '');
-    entry.maxLength = 72;
-    entry.placeholder = '发给同地图的玩家';
-    el(form, 'button', '发送');
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      if (entry.value.trim()) ui.issue('chat', { text: entry.value });
-      panel.close();
-    };
-    entry.focus();
-  };
   const community = communityPanels({
     send,
     myId: () => pack?.me.id,
@@ -138,21 +118,24 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
     $('killText').innerHTML = magicIcon('kills') + me.kills;
     potionCount = me.potions + b.tonic;
     $('btnPotion').hidden = !potionCount;
+    text('whoName', me.name);
+    text('whoClassText', R.classes[me.classId].name);
+    $('whoDot').style.background =
+      typeof me.color === 'number' ? '#' + me.color.toString(16).padStart(6, '0') : me.color;
+    text('whoLevel', '等级 ' + lv + ' · ' + xp);
     text(
-      'charStats',
-      me.name +
+      'whoStats',
+      '攻击 ' + stats.atk + ' · 护甲 ' + stats.def + ' · 暴击 ' + (R.critChanceFor(lv) + stats.crit) + '%'
+    );
+    text('recall', '使用回城卷轴 · 剩余 ' + b.scroll);
+    $('recall').disabled = !b.scroll;
+    text(
+      'skillInfo',
+      R.basicName(me.classId) +
         ' · ' +
-        R.classes[me.classId].name +
-        ' · Lv.' +
-        lv +
-        ' · ' +
-        xp +
-        ' · 攻击 ' +
-        stats.atk +
-        ' · 护甲 ' +
-        stats.def +
-        ' · 卷轴 ' +
-        b.scroll
+        R.basicRange(me.classId) +
+        ' 米\n' +
+        R.skills[me.classId].map((s, i) => i + 1 + ' ' + s.name + ' · ' + s.tip).join('\n')
     );
     const k = b.goals.findIndex((v, i) => !b.claimed.includes(i));
     text(
@@ -171,7 +154,7 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
   function frame(f, me) {
     offset = f.t - Date.now();
     $('hpBar').style.width = (100 * f.hp) / f.max + '%';
-    text('hpText', f.down ? '复活中' : f.hp + '/' + f.max);
+    text('hpText', f.down ? '复活中' : (f.disabled || (f.rooted ? '禁锢' : '')) + ' ' + f.hp + '/' + f.max);
     const left = Math.max(0, (f.potionUntil || 0) - f.t);
     for (const n of [$('btnPotion'), $('abPotion')]) {
       n.disabled = !!left || f.down;
@@ -217,7 +200,7 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
     text('interactSub', '点击互动或按 E');
     $('targetFrame').hidden = !aim;
     if (aim) {
-      text('tfRank', ['普通', '精英', '领主', '首领'][aim.rank]);
+      text('tfRank', aim.player ? '对手' : ['普通', '精英', '领主', '首领'][aim.rank]);
       text('tfName', aim.name.replace(/^Lv\.\d+ (?:领主 · |精英 · )?/, ''));
       $('tfName').title = aim.title;
       text('tfHpText', aim.hp + '/' + aim.max);
@@ -269,13 +252,13 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
     return false;
   }
   return {
+    canAttack: squad.canAttack,
     setup,
     update,
     frame,
     route,
     receive,
     reset() {
-      panel.close();
       settings.close();
       squad.reset();
     },

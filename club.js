@@ -10,15 +10,26 @@ export function setup({net,inside,toast,show}){
   function button(parent,text,fn){
     const b=document.createElement('button');b.textContent=text;b.onclick=fn;parent.append(b);
   }
+  function compose(label, submit){
+    $('chatComposer')?.remove();
+    const form=document.createElement('form'),field=document.createElement('input');
+    form.id='chatComposer';field.maxLength=160;field.placeholder=label;field.setAttribute('aria-label',label);
+    form.append(field);
+    const sendButton=document.createElement('button');sendButton.textContent='发送';form.append(sendButton);
+    const cancel=document.createElement('button');cancel.type='button';cancel.textContent='取消';
+    cancel.onclick=()=>form.remove();form.append(cancel);
+    form.onsubmit=e=>{e.preventDefault();const s=field.value.trim();if(s){submit(s);form.remove()}};
+    panel.prepend(form);panel.scrollTop=0;field.focus();
+  }
   function people(users){
     list.replaceChildren();
     for(const u of users){
-      const r=row(list,`${u.name} · ${u.online?(u.hall?'城堡':'广场'):'离线'} `);
+      const r=row(list,`${u.name} · ${u.online?(u.room==='veil'?'幻术大陆':u.hall?'城堡':'广场'):'离线'} `);
       const act=(a,text)=>send(a,{to:u.id,text});
       if(u.status==='block'){button(r,'取消屏蔽',()=>act('remove'));continue;}
       if(u.status==='friend'){
         if(u.online){
-          button(r,'私聊',()=>{const s=prompt('仅好友可见，文字会由管理员保存');if(s)act('dm',s)});
+          button(r,'私聊',()=>compose('私聊 '+u.name,s=>act('dm',s)));
           button(r,'邀请集合',()=>act('invite'));
         }
         button(r,'删除好友',()=>act('remove'));
@@ -41,20 +52,23 @@ export function setup({net,inside,toast,show}){
     for(const p of items){
       const r=row(wall,p.name+'：'+p.body);
       button(r,'♥ '+p.likes,()=>send('like',{post:p.id}));
-      button(r,'评论',()=>{const text=prompt('写下公开评论');if(text)send('reply',{post:p.id,text})});
+      button(r,'评论',()=>compose('写下公开评论',text=>send('reply',{post:p.id,text})));
       for(const c of p.replies)row(r,'↳ '+c.name+'：'+c.body);
     }
     if(!items.length)row(wall,'还没有创意，来发布第一条吧。');
   }
   function open(tab){
+    for(const b of document.querySelectorAll('#chatBox [data-tab]'))b.setAttribute('aria-pressed',String(b.dataset.tab===tab));
+    $('chatComposer')?.remove();
     for(const el of panel.children)el.hidden=el.id!==tab;
     panel.hidden=!tab;$('talk').hidden=!!tab;
-    if(tab==='friends')send('people');
+    if(tab==='friends'){$('friendsTab').textContent='好友';send('people')}
     if(tab==='castle')send('wall');
   }
-  for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>open(b.dataset.tab);
+  for(const b of document.querySelectorAll('#chatBox [data-tab]'))b.onclick=()=>open(b.dataset.tab);
+  open('');
   $('chatBox').addEventListener('close',()=>open(''));
-  $('newIdea').onclick=()=>{const text=prompt('公开发布到城堡创意墙，最多 160 字');if(text)send('idea',{text})};
+  $('newIdea').onclick=()=>compose('公开发布到城堡创意墙，最多 160 字',text=>send('idea',{text}));
   $('refreshWall').onclick=()=>send('wall');
   for(const action of ['stage','perform','clap'])$(action).onclick=()=>{send(action);$('chatBox').close()};
   function drop(id){
@@ -141,4 +155,87 @@ export function setup({net,inside,toast,show}){
     }
   }
   return {receive,stop};
+}
+
+export function createChat({myId,connected,send,interrupt,allowed,projected,camera,rootFor}){
+const chatBox=document.getElementById('chatBox'), chatText=document.getElementById('chatText');
+const chatLog=document.getElementById('chatLog'), chatButton=document.getElementById('btnChat');
+const bubbles=new Map();
+function openChat(){
+  if(!allowed()||chatBox.open)return;
+  interrupt();
+  chatButton.classList.remove('unread');
+  chatBox.showModal();
+  chatLog.scrollTop=chatLog.scrollHeight;
+  if(!matchMedia('(pointer:coarse)').matches) chatText.focus();
+}
+const chatKind=document.getElementById('chatKind'), chatError=document.getElementById('chatError');
+let pendingChat=null;
+function sendChat(text,kind=chatKind.value){
+  if(pendingChat || !text.trim() || !connected()) return;
+  chatError.textContent='';
+  pendingChat={text,kind};
+  send({type:'chat',text,kind});
+}
+chatButton.onclick=openChat;
+document.getElementById('closeChat').onclick=()=>chatBox.close();
+document.getElementById('chatForm').onsubmit=e=>{ e.preventDefault(); sendChat(chatText.value); };
+document.getElementById('quickChat').onclick=e=>{
+  if(e.target.tagName==='BUTTON') sendChat(e.target.textContent,'quick');
+};
+function receiveChat(data){
+  if(data.from===myId() && pendingChat && data.kind!=='special'){
+    if(pendingChat.kind!=='quick' && chatText.value===pendingChat.text){
+      chatText.value='';
+      chatKind.value='chat';
+    }
+    pendingChat=null;
+    chatBox.close();
+  }
+  const row=document.createElement('div'), name=document.createElement('b');
+  const tag=data.kind==='idea'?'【想法】':data.kind==='suggestion'?'【建议】':'';
+  name.textContent=tag+data.name+'：';
+  row.append(name,document.createTextNode(data.text));
+  chatLog.append(row);
+  if(chatLog.childElementCount>50) chatLog.firstChild.remove();
+  chatLog.scrollTop=chatLog.scrollHeight;
+  const feed=document.getElementById('chatFeed');
+  if(feed){
+    const line=document.createElement('div');
+    line.className='feedLine'+(data.from===myId()?' self':'');
+    const fname=document.createElement('b');
+    fname.textContent=tag+data.name+'：';
+    line.append(fname,document.createTextNode(data.text));
+    feed.append(line);
+    while(feed.childElementCount>6)feed.firstChild.remove();
+    [...feed.children].forEach((el,i)=>{ el.style.opacity=(0.45+0.11*i).toFixed(2); });
+  }
+  if(!chatBox.open && data.from!==myId()) chatButton.classList.add('unread');
+  const el=bubbles.get(data.from)?.el || document.createElement('div');
+  el.className='speech';
+  el.textContent=data.text;
+  el.hidden=true;
+  document.body.append(el);
+  bubbles.set(data.from,{el,until:performance.now()+5000});
+}
+function updateBubbles(){
+  for(const [id,b] of bubbles){
+    const root=rootFor(id);
+    if(performance.now()>b.until){ b.el.remove(); bubbles.delete(id); continue; }
+    if(!root||!root.visible){b.el.hidden=true;continue}
+    projected.copy(root.position); projected.y+=4;
+    projected.project(camera);
+    b.el.hidden=Math.abs(projected.z)>1 || Math.abs(projected.x)>1 || Math.abs(projected.y)>1;
+    b.el.style.left=`${(1+projected.x)*50}%`;
+    b.el.style.top=`${(1-projected.y)*50}%`;
+  }
+}
+  function error(text){pendingChat=null;chatError.textContent=text}
+  function reset(){
+    error('');chatBox.close();chatLog.replaceChildren();chatButton.classList.remove('unread');
+    document.getElementById('chatFeed')?.replaceChildren();
+    for(const b of bubbles.values())b.el.remove();
+    bubbles.clear();
+  }
+  return {chatBox,chatText,bubbles,openChat,receiveChat,updateBubbles,error,reset};
 }

@@ -29,7 +29,7 @@ module.exports=function({db,players,send,keyFile}){
     }
     const stats=db.prepare(`SELECT day,count(*) people,sum(seconds) seconds FROM attendance
       GROUP BY day ORDER BY day DESC LIMIT 7`).all();
-    const live=[...players.values()].map(p=>[p.name,p.hall?'城堡':'广场',Math.round(p.x),Math.round(p.z),p.classId,p.weaponId]);
+    const live=[...players.values()].map(p=>[p.name,p.room==='veil'?'幻术大陆':p.hall?'城堡':'广场',Math.round(p.x),Math.round(p.z),p.classId,p.weaponId]);
     const popular=db.prepare(`SELECT class_id,weapon,count(*) n FROM characters GROUP BY class_id,weapon ORDER BY n DESC`).all();
     const rows=db.prepare(`SELECT id,datetime(sent_at/1000,'unixepoch','+8 hours') time,area,kind,name,body
       FROM chat_messages WHERE (kind=@kind OR @kind='') AND (area=@area OR @area='')

@@ -12,7 +12,7 @@ h2,b{color:#ffdb90}input,select,button{font:inherit;padding:6px;margin:3px;borde
 <section><b>在线位置 · 职业与当前道具</b><pre id="live"></pre>
 <details><summary>近七日活跃与累计停留 · 职业 / 装备分布</summary><pre id="stats"></pre></details></section>
 <section><b>聊天与反馈 · 北京时间</b>
-<form id="filters"><input name="date" type="date"><select name="area"><option value="">全部区域</option><option value="hall">城堡</option><option value="plaza">广场</option><option value="private">私聊</option></select>
+<form id="filters"><input name="date" type="date"><select name="area"><option value="">全部区域</option><option value="hall">城堡</option><option value="plaza">广场</option><option value="veil">幻术大陆</option><option value="private">私聊</option></select>
 <select name="kind"><option value="">所有类别</option><option value="suggestion">建议</option><option value="idea">想法</option><option value="chat">聊天</option><option value="quick">快捷</option><option value="comment">评论</option></select>
 <input name="term" placeholder="角色或关键词"><button>查询最新</button></form>
 <button id="older">更早 100 条</button><button id="csv">导出本页 CSV</button>
@@ -22,7 +22,7 @@ h2,b{color:#ffdb90}input,select,button{font:inherit;padding:6px;margin:3px;borde
 <script>
 const $=id=>document.getElementById(id);
 let before='',rows=[],timer,query='',seq=0,oracleRows=[];
-const words={plaza:'广场',hall:'城堡',private:'私聊',chat:'聊天',quick:'快捷',idea:'想法',suggestion:'建议',comment:'评论',card:'纸牌',stage:'舞台',mentalist:'心灵',escape:'逃脱',cards:'飞牌',coin:'金币',rings:'连环',vanish:'消失术'};
+const words={veil:'幻术大陆',plaza:'广场',hall:'城堡',private:'私聊',chat:'聊天',quick:'快捷',idea:'想法',suggestion:'建议',comment:'评论',card:'纸牌',stage:'舞台',mentalist:'心灵',escape:'逃脱',cards:'飞牌',coin:'金币',rings:'连环',vanish:'消失术'};
 async function load(notice){
   const id=++seq;
   try{
