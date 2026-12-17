@@ -1687,15 +1687,16 @@ function killPlayer(target, attacker, weaponId = '') {
   } catch (_) {}
   Companions.reset(target);
   target.petShield=target.petShieldUntil=0;
-  const lost=Rules.deathLoss(target.gold,crypto.randomInt(10,21));
+  const lost=Rules.deathLoss(target.gold,50); // 50% 固定掉金（<10金免掉，deathLoss 内置门槛）
   target.gold-=lost;
   let remainingGold=lost;
   const deathId = 'death-' + target.deathSeq + '-' + crypto.randomUUID().slice(0, 8);
   const coins = [];
+  const perCoin = lost > 0 ? Math.ceil(lost / 40) : 0;
   for (let i = 0; i < 40 && remainingGold > 0; i++) {
     const a = i * 2.399 + Math.random();
     const r = 0.8 + (i % 3) * 0.8;
-    const value = i === 39 ? remainingGold : Math.min(10, remainingGold);
+    const value = Math.min(perCoin, remainingGold);
     remainingGold -= value;
     coins.push({
       id: deathId + '-c' + i, type: 'coin', weaponId: null, value,

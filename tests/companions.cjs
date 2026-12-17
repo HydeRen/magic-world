@@ -108,7 +108,7 @@ run(async()=>{
   const balance=await b.take('deathBalance',v=>v.deathId===death.deathId);
   const original=1000+(b.events.some(v=>v.itemId==='shared'&&v.type==='pickupResult')?11:0);
   assert.equal(death.weaponId,'pet');assert.equal(balance.gold+death.lost,original);
-  assert(death.lost>=Math.floor(original*.1)&&death.lost<=original*.2);
+  assert.equal(death.lost,Math.floor(original*.5));
   assert.equal(death.coins.reduce((a,c)=>a+c.value,0),death.lost);
   assert(death.coins.every(c=>c.id.startsWith('death-')&&c.expiresAt>Date.now()+42000));
   state=(await a.take('petsState',v=>v.state.assisted)).state;

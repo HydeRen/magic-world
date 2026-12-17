@@ -78,7 +78,7 @@ run(async()=>{
     }
     const death=await b.waitFor(m=>m.type==='death'&&m.victimId===bId,5000,'B death');
     const loss=death.coins.reduce((n,c)=>n+c.value,0);
-    assert(loss>=5&&loss<=10&&death.lost===loss,'50 gold drops 5 to 10');
+    assert(loss===25&&death.lost===loss,'50 gold drops 50% (25)');
     await sleep(200);
     assert(a.combat && a.combat.gold===150 && a.combat.kills===1, `killer reward gold=150 kills=1 (got ${a.combat&&a.combat.gold}/${a.combat&&a.combat.kills})`);
     assert(b.combat && b.combat.dead && b.combat.gold===50-loss, 'victim keeps remaining balance');

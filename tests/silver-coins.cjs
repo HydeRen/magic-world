@@ -161,7 +161,7 @@ run(async () => {
   await attacker.shoot(victim.id);
   const death = await victim.waitFor(m => m.type === 'death' && m.victimId === victim.id, 'victim death');
   const dropped = (death.coins || []).reduce((s, c) => s + (c.value || 0), 0);
-  assert(dropped>=77&&dropped<=155&&death.lost===dropped,'random 10–20% loss');
+  assert(dropped===388&&death.lost===dropped,'fixed 50% loss (777->388)');
   await delay(300);
   assert.equal(victim.char().gold, 777-dropped, 'gold retained on death');
   assert.deepEqual(victim.char().silver, { walking: 2, morgan: 1 }, 'silver not dropped on death');
