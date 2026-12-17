@@ -8826,11 +8826,12 @@ function setNpcs(items){
       if(!wizard.root.parent) scene.add(wizard.root);
       if(!wizard.label){
         wizard.label=makeNameSprite(displayName);
-        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:data.modelKind==='sunzheng'?2.85:data.modelKind==='shill'?2.65:(data.modelKind==='wangzhe'||data.modelKind==='hongtaoqi'||data.modelKind==='daxing')?2.8:(wizard._outfitId==='stage'||wizard._outfitId==='shadowBoss')?3.2:2.6;
+        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:data.modelKind==='sunzheng'?2.85:data.modelKind==='shill'?2.65:(data.modelKind==='wangzhe'||data.modelKind==='hongtaoqi'||data.modelKind==='daxing')?2.8:(wizard._outfitId==='stage'||wizard._outfitId==='shadowBoss')?3.55:2.6;
         wizard.root.add(wizard.label);
       }
       wizard.label.material.color.setHex(color);
       wizard.label.scale.x=3.4;
+      if(wizard._outfitId==='stage'||wizard._outfitId==='shadowBoss'){ wizard.label.material.depthTest=false; wizard.label.renderOrder=25; }
       wizard.orbMat.emissive.setHex(color);
       wizard.root.traverse(o=>o.castShadow=false);
       const cone=data.hostile&&!data.rank;
@@ -10621,10 +10622,13 @@ const Multiplayer = {
     r.moving = !!data.moving;
     if(data.robeId !== undefined || data.hatId !== undefined || data.wandId !== undefined || data.fashionId!==undefined)
       applyGearVisual(r.wizard, { fashionId:data.fashionId||'',magicBunny:data.magicBunny===true,gender:data.gender||r.wizard.gender,classId: data.classId || r.classId, robeId: data.robeId || '', hatId: data.hatId || '', wandId: data.wandId || '', robeColor: data.color });
-    r.hpBar.position.y = 3.62;
-    if(data.asleep!==undefined)sleepBadge(r.wizard,data.asleep&&!data.dead,4.23);
+    const tallHatP=r.classId==='stage';
+    r.hpBar.position.y = tallHatP?4.07:3.62;
+    if(data.asleep!==undefined)sleepBadge(r.wizard,data.asleep&&!data.dead,tallHatP?4.68:4.23);
     if(data.hp !== undefined && data.hp < r.hp)costumeAction(r.wizard,'Hit');
-    r.wizard.label.position.y = 3.1;
+    r.wizard.label.position.y = tallHatP?3.55:3.1;
+    r.wizard.label.material.depthTest=!tallHatP;
+    r.wizard.label.renderOrder=tallHatP?25:0;
     if(data.hp !== undefined && data.hp !== r.hp){ if(data.hp < r.hp) r.hurtAt = performance.now(); r.hp = data.hp; if(data.maxHp) r.maxHp = data.maxHp; drawHpBar(r); }
     if(data.dead !== undefined) r.deadSync = !!data.dead;
     r.shielded=!!data.shielded;r.ribbon=!!data.ribbon;
@@ -10633,13 +10637,15 @@ const Multiplayer = {
       r.level = data.level;
       r.wizard.root.remove(r.wizard.label); disposeNameSprite(r.wizard.label);
       r.wizard.label = makeNameSprite(`Lv.${data.level} ${r.name || '访客'}`);
-      r.wizard.label.position.y = 3.1;
+      r.wizard.label.position.y = r.classId==='stage'?3.55:3.1;
+      if(r.classId==='stage'){ r.wizard.label.material.depthTest=false; r.wizard.label.renderOrder=25; }
       r.wizard.root.add(r.wizard.label);
     }
     if(data.name && data.name !== r.name){
       r.wizard.root.remove(r.wizard.label); disposeNameSprite(r.wizard.label);
       r.wizard.label = makeNameSprite(`Lv.${r.level || 1} ${data.name}`);
-      r.wizard.label.position.y = 3.1;
+      r.wizard.label.position.y = r.classId==='stage'?3.55:3.1;
+      if(r.classId==='stage'){ r.wizard.label.material.depthTest=false; r.wizard.label.renderOrder=25; }
       r.wizard.root.add(r.wizard.label);
       r.name = data.name;
     }
