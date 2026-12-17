@@ -660,9 +660,21 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <!--shared:styles--><link rel="stylesheet" href="/encore.css?v=19">
 <link rel="stylesheet" href="/fate.css?v=20">
 <link rel="stylesheet" href="/stack.css?v=21">
+<style>
+body.inHall.inManchester #interactPrompt:not([hidden]){display:flex!important}
+body.inHall.inManchester #door,body.inHall.inManchester #npcTalkBtn{display:none!important}
+#flightFade{position:fixed;inset:0;background:#0b1220;opacity:0;pointer-events:none;z-index:9999}
+#flightCaption{position:fixed;left:50%;top:52%;transform:translate(-50%,-50%);z-index:10000;color:#fff4d9;font:bold 18px system-ui,sans-serif;text-shadow:0 2px 10px #000;background:#0b1220cc;border:1px solid #ffd76a66;border-radius:999px;padding:10px 22px;pointer-events:none;white-space:nowrap}
+#flightCaption[hidden]{display:none!important}
+#mcrRob{position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:60;background:linear-gradient(180deg,#5b1f1f,#2a0d0d);border:2px solid #ffb86b;color:#fff4d9;border-radius:14px;padding:8px 14px;font:bold 13px system-ui,sans-serif;box-shadow:0 8px 24px #000a;pointer-events:none;text-align:center;max-width:92vw}
+#mcrRob[hidden]{display:none!important}
+</style>
 </head>
 <body>
 <div id="app"></div>
+<div id="flightFade"></div>
+<div id="flightCaption" hidden></div>
+<div id="mcrRob" hidden></div>
 <!--shared:zoom--><svg id="aim" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2v5m0 12v5M2 13h5m12 0h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="13" cy="13" r="1.8" fill="currentColor"/></svg>
 <div id="zoomControls" aria-label="视角与移动">
   <button class="hudShortcut" id="zoomIn" type="button" aria-label="拉近镜头" title="拉近镜头">+<span>拉近</span></button>
@@ -2727,6 +2739,24 @@ const AIRPORT = { x: 0, z: -190, runwayZ: -316, runwayZ2: -338, rwLen: 220 };
   const depBoardMesh=addBoard(depT.tex,13,6.5,-5,4.35,50.5);
   addRaw(new THREE.BoxGeometry(.22,1.5,.22),0x3e4654,-10.4,.75,50.3);
   addRaw(new THREE.BoxGeometry(.22,1.5,.22),0x3e4654,.4,.75,50.3);
+  // 国际出发大屏：飞往曼彻斯特
+  const manT=boardTexture(1024,512,(c,w,h)=>{
+    c.fillStyle='#0b1424'; c.fillRect(0,0,w,h);
+    c.strokeStyle='#ffd178'; c.lineWidth=10; c.strokeRect(6,6,w-12,h-12);
+    c.fillStyle='#ffd178'; c.textAlign='left'; c.textBaseline='middle';
+    c.font='bold 54px system-ui, sans-serif'; c.fillText('国际出发 INTERNATIONAL',36,72);
+    c.fillStyle='#9fe8ff'; c.font='28px system-ui, sans-serif'; c.fillText('航班        目的地                 状态',36,132);
+    c.fillStyle='#edf4ff'; c.font='bold 42px monospace'; c.fillText('FT404  曼彻斯特',36,204);
+    c.fillStyle='#8ff0b0'; c.textAlign='right'; c.fillText('登机中',w-40,204);
+    c.fillStyle='#ffcf7a'; c.font='bold 32px system-ui, sans-serif'; c.textAlign='center';
+    c.fillText('靠近大屏登机 · 第三人称起飞',w/2,292);
+    c.fillStyle='#b9d6ff'; c.font='28px sans-serif'; c.fillText('MANCHESTER · 机场 + 火车站',w/2,350);
+    c.fillStyle='#6f8db0'; c.font='22px sans-serif'; c.fillText('Fat Tiger 40 祝寿星起落平安',w/2,454);
+  });
+  addBoard(manT.tex,8.4,4.2,7.0,4.08,50.5);
+  addRaw(new THREE.BoxGeometry(8.7,4.5,.22),0x10243d,7.0,4.08,50.36);
+  addRaw(new THREE.BoxGeometry(.22,1.5,.22),0x3e4654,3.1,.75,50.3);
+  addRaw(new THREE.BoxGeometry(.22,1.5,.22),0x3e4654,10.9,.75,50.3);
   const departureBoard={ctx:depT.ctx,tex:depT.tex,nextAt:0};
   function drawDepartureBoard(){
     const c=departureBoard.ctx,w=512,h=256;
@@ -5766,6 +5796,623 @@ function applyGearVisual(w,g){
   dress(w,g);
 }
 
+/* ---------- 曼彻斯特：机场 + 火车站一体建筑、城市街道、工作人员/居民/首相/小偷 ---------- */
+const manchesterRects=[];
+const manchesterNpcs=[];
+const MANCHESTER_THIEVES=[
+  {id:'thief-jack',name:'居民·杰克',path:[[-14,8],[10,8],[12,20],[2,30],[-12,28],[-16,18]],speed:1.35},
+  {id:'thief-mia',name:'居民·米娅',path:[[8,2],[12,14],[8,28],[-6,30],[-12,20],[-6,10]],speed:1.25},
+];
+let mcrRob=null;
+function manchesterThiefPos(th,at){
+  const pts=th.path,lens=[]; let total=0;
+  for(let i=0;i<pts.length;i++){
+    const a=pts[i],b=pts[(i+1)%pts.length];
+    const l=Math.hypot(b[0]-a[0],b[1]-a[1]); lens.push(l); total+=l;
+  }
+  if(!total)return {x:pts[0][0],z:pts[0][1],angle:0};
+  let d=((at||0)/1000*th.speed)%total; if(d<0)d+=total;
+  for(let i=0;i<pts.length;i++){
+    if(d<=lens[i]||i===pts.length-1){
+      const a=pts[i],b=pts[(i+1)%pts.length],k=lens[i]?Math.min(1,d/lens[i]):0;
+      return {x:a[0]+(b[0]-a[0])*k,z:a[1]+(b[1]-a[1])*k,angle:Math.atan2(b[0]-a[0],b[1]-a[1])};
+    }
+    d-=lens[i];
+  }
+  return {x:pts[0][0],z:pts[0][1],angle:0};
+}
+function makeManchester(){
+  const room=new THREE.Group(); room.visible=false; scene.add(room);
+  // 曼彻斯特固定用明亮阴天光，不受北京昼夜影响太多
+  room.add(new THREE.AmbientLight(0xffffff,.38));
+  const hemi=new THREE.HemisphereLight(0xeaf4ff,0x9b8f7d,.62); room.add(hemi);
+  const sun=new THREE.DirectionalLight(0xfff3df,.72); sun.position.set(-24,38,18); room.add(sun);
+  const matCache=new Map();
+  const lam=(c)=>{ if(!matCache.has(c))matCache.set(c,new THREE.MeshLambertMaterial({color:c})); return matCache.get(c); };
+  const box=(w,h,d,c,x,y,z,{rx=0,ry=0,rz=0,parent=room,mat=null,cast=false}={})=>{
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat||lam(c));
+    m.position.set(x,y,z); m.rotation.set(rx,ry,rz); m.castShadow=cast; parent.add(m); return m;
+  };
+  const cyl=(r1,r2,h,c,x,y,z,{seg=12,parent=room,mat=null}={})=>{
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,seg),mat||lam(c));
+    m.position.set(x,y,z); parent.add(m); return m;
+  };
+  const tex=(w,h,draw)=>{
+    const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+    const g=cv.getContext('2d'); draw(g,w,h);
+    const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=4; return t;
+  };
+  const plane=(t,w,h,x,y,z,{ry=0,parent=room,transparent=false}={})=>{
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
+      new THREE.MeshBasicMaterial({map:t,toneMapped:false,transparent,side:THREE.DoubleSide}));
+    m.position.set(x,y,z); m.rotation.y=ry; parent.add(m); return m;
+  };
+
+  // ---- 地面：广场石板 + 西侧小街 + 草坪底座 ----
+  box(78,.18,80,0x8fa17c,0,-.13,6);
+  box(72,.12,73,0xc6c0b3,0,-.02,6.5,{mat:new THREE.MeshLambertMaterial({color:0xc6c0b3})});
+  box(7,.1,49,0x555b63,-21.5,.03,13);
+  for(let z=-9;z<34;z+=4) box(.18,.02,2.1,0xe9e2ce,-21.5,.09,z);
+  for(const x of [-24.6,-18.4]) box(.16,.02,49,0xe9e2ce,x,.09,13);
+  // 广场拼花
+  for(let i=0;i<6;i++) box(18,.02,.14,0xb0a999,1,.055,-8+i*6);
+  for(let i=0;i<5;i++) box(.14,.02,30,0xb0a999,-7+i*4,.055,7);
+
+  // ---- 航站楼 + 火车站一体主楼（北侧） ----
+  box(60,8,13.5,0xd7dde3,0,4,-21.6);
+  box(62,.45,15.5,0x8f9bab,0,8.15,-21.2);
+  box(58,.28,7.5,0x9ad2f0,0,8.75,-17.4,{rx:.20,mat:new THREE.MeshLambertMaterial({color:0x9ad2f0,transparent:true,opacity:.72})});
+  const glassTex=tex(1024,256,(g,w,h)=>{
+    const grad=g.createLinearGradient(0,0,0,h);
+    grad.addColorStop(0,'#8fc7e8'); grad.addColorStop(.48,'#c6e6f6'); grad.addColorStop(1,'#6a9bbd');
+    g.fillStyle=grad; g.fillRect(0,0,w,h);
+    g.strokeStyle='#e9f2f8'; g.lineWidth=8;
+    for(let x=0;x<=w;x+=64) g.strokeRect(x,0,0,h);
+    for(let y=0;y<=h;y+=64){ g.beginPath(); g.moveTo(0,y); g.lineTo(w,y); g.stroke(); }
+    g.fillStyle='rgba(255,255,255,.35)';
+    for(let i=0;i<12;i++) g.fillRect(20+i*84,20+(i%3)*42,30,70);
+    // 中央自动门
+    g.fillStyle='#263a4f'; g.fillRect(w/2-78,h-122,156,122);
+    g.fillStyle='#86c7e8'; g.fillRect(w/2-64,h-108,62,108); g.fillRect(w/2+4,h-108,62,108);
+    g.fillStyle='#ffd76a'; g.font='bold 22px system-ui, sans-serif'; g.textAlign='center';
+    g.fillText('ARRIVALS · 到达',w/2,h-136);
+  });
+  plane(glassTex,58,7.3,0,3.9,-14.79);
+  // 屋檐立柱 + 雨棚
+  box(56,.32,5.8,0x4e627a,0,5.55,-11.7);
+  for(const x of [-24,-12,0,12,24]){
+    cyl(.22,.26,5.4,0x5a6c80,x,2.7,-9.6,{seg:10});
+    cyl(.42,.42,.22,0x344455,x,.11,-9.6,{seg:10});
+  }
+  // 屋顶大招牌
+  const signTex=tex(1024,160,(g,w,h)=>{
+    g.fillStyle='#163a63'; g.fillRect(0,0,w,h);
+    g.strokeStyle='#ffd46a'; g.lineWidth=8; g.strokeRect(5,5,w-10,h-10);
+    g.fillStyle='#fff6db'; g.textAlign='center'; g.textBaseline='middle';
+    g.font='bold 72px system-ui, sans-serif'; g.fillText('MANCHESTER AIRPORT',w/2,58);
+    g.fillStyle='#ffd76a'; g.font='bold 36px system-ui, sans-serif'; g.fillText('曼彻斯特机场 · 火车站一体航站楼',w/2,116);
+  });
+  box(43,3.5,.32,0x102a49,0,10.25,-14.55);
+  plane(signTex,42,3.3,0,10.25,-14.36);
+  box(.35,3.2,.35,0x344455,-18,8.8,-14.55); box(.35,3.2,.35,0x344455,18,8.8,-14.55);
+
+  // 往返国内出发大屏（曼彻斯特 → 首都机场）
+  const boardTex=tex(1024,512,(g,w,h)=>{
+    g.fillStyle='#0b1424'; g.fillRect(0,0,w,h);
+    g.strokeStyle='#ffd178'; g.lineWidth=10; g.strokeRect(6,6,w-12,h-12);
+    g.fillStyle='#ffd178'; g.textAlign='left'; g.textBaseline='middle';
+    g.font='bold 54px system-ui, sans-serif'; g.fillText('出发 DEPARTURES',40,74);
+    g.fillStyle='#9fe8ff'; g.font='28px system-ui, sans-serif'; g.fillText('航班        目的地                 状态',40,138);
+    g.fillStyle='#edf4ff'; g.font='bold 38px monospace'; g.fillText('FT405  首都机场（中国）',40,205);
+    g.fillStyle='#8ff0b0'; g.textAlign='right'; g.fillText('登机中',w-48,205);
+    g.fillStyle='#b8d6ff'; g.font='30px monospace'; g.textAlign='left'; g.fillText('FT406  伦敦 · 希思罗',40,270);
+    g.fillStyle='#9fe8ff'; g.textAlign='right'; g.fillText('值机中',w-48,270);
+    g.fillStyle='#ffcf7a'; g.font='bold 30px system-ui, sans-serif'; g.textAlign='center';
+    g.fillText('✈ 靠近大屏可返回首都机场 · 第三人称起飞',w/2,338);
+    g.fillStyle='#cfe4ff'; g.font='26px system-ui, sans-serif';
+    g.fillText('MANCHESTER AIRPORT · 曼彻斯特机场',w/2,392);
+    g.fillStyle='#6f8db0'; g.font='22px system-ui, sans-serif';
+    g.fillText('请照顾好随身行李，小心扒手',w/2,456);
+  });
+  box(9.4,4.9,.28,0x09111d,8,3.75,-12.25);
+  plane(boardTex,9.1,4.6,8,3.75,-12.08);
+  const boardMark=makeInteractMarker('✈'); boardMark.position.set(8,6.45,-12.0); room.add(boardMark);
+
+  // ---- 东侧：曼彻斯特火车站站台 + 静态火车 ----
+  box(5.8,.34,50,0xd8d0c2,17.1,.17,15.5);
+  box(.28,.03,49,0xf2c94c,19.15,.355,15.5);
+  box(7.6,.3,51,0x6f7b8c,17.2,4.55,15.5);
+  for(const z of [-6,4,14,24,34]) for(const x of [15.05,19.2]){
+    cyl(.16,.19,4.35,0x3f4b5c,x,2.2,z,{seg:8});
+  }
+  const stationSign=tex(1024,160,(g,w,h)=>{
+    g.fillStyle='#173f58'; g.fillRect(0,0,w,h);
+    g.strokeStyle='#f3e9d1'; g.lineWidth=8; g.strokeRect(5,5,w-10,h-10);
+    g.fillStyle='#fff7e2'; g.textAlign='center'; g.textBaseline='middle';
+    g.font='bold 68px system-ui, sans-serif'; g.fillText('🚆 曼彻斯特火车站',w/2,60);
+    g.fillStyle='#ffd76a'; g.font='bold 34px system-ui, sans-serif'; g.fillText('MANCHESTER PICCADILLY · PLATFORM 1',w/2,118);
+  });
+  plane(stationSign,24,1.9,13.35,4.6,15.5,{ry:-Math.PI/2});
+  // 轨道 / 枕木 / 钢轨
+  box(10.4,.12,54,0x5b5854,25,.01,15.5);
+  for(let z=-10;z<=41;z+=1.25) box(3.2,.12,.26,0x4a3a2c,23.5,.09,z);
+  for(const x of [22.5,24.5]) box(.14,.12,54,0x8a9098,x,.18,15.5);
+  // 静态列车：4 节车厢
+  for(let i=0;i<4;i++){
+    const zc=-0.2+i*8.9;
+    box(3.2,3.1,8.5,0x1f5f9e,23.5,1.95,zc,{cast:false});
+    box(3.26,.36,8.55,0xd9dee4,23.5,3.55,zc);
+    box(2.8,.6,8.2,0x27303b,23.5,.45,zc);
+    // 车顶设备
+    box(1.6,.35,2.2,0x9aa6b3,23.5,3.88,zc-1.8);
+    // 侧面窗与车门（朝站台一侧 x=21.88）
+    box(.08,1.02,5.8,0x9fd3f2,21.86,2.45,zc);
+    for(let k=-2;k<=2;k++) box(.1,1.08,.06,0x17314d,21.82,2.45,zc+k*1.12);
+    for(const dz of [-3.15,3.15]){
+      box(.09,2.25,1.0,0x143d66,21.84,1.72,zc+dz);
+      box(.1,1.1,.62,0x9fd3f2,21.79,2.28,zc+dz);
+    }
+    box(.06,.28,7.8,0xf2c94c,21.83,1.22,zc);
+    // 轮子
+    for(const dz of [-2.7,2.7]) for(const wx of [22.55,24.45])
+      cyl(.38,.38,.16,0x22262b,wx,.36,zc+dz,{seg:12});
+  }
+  // 车头黄脸 + 挡风 + 车灯（北端）
+  box(3.1,2.9,.14,0xf2c94c,23.5,1.85,-4.52);
+  box(2.1,.82,.08,0x17314d,23.5,2.7,-4.61);
+  box(.45,.28,.08,0xfff5c0,22.4,1.45,-4.62,{mat:new THREE.MeshBasicMaterial({color:0xfff5c0})});
+  box(.45,.28,.08,0xfff5c0,24.6,1.45,-4.62,{mat:new THREE.MeshBasicMaterial({color:0xfff5c0})});
+  const trainMark=makeInteractMarker('🚆'); trainMark.position.set(17.2,3.65,8); room.add(trainMark);
+
+  // ---- 西侧联排商铺（临街立面朝东） ----
+  const facadeTex=(title,sub,brick,accent)=>tex(512,512,(g,w,h)=>{
+    g.fillStyle=brick; g.fillRect(0,0,w,h);
+    for(let row=0;row<24;row++) for(let col=-1;col<10;col++){
+      const x=col*58+((row%2)*29),y=row*22;
+      g.fillStyle=row%3===0?'rgba(255,255,255,.05)':'rgba(0,0,0,.05)';
+      g.fillRect(x+1,y+1,55,19);
+    }
+    // 二楼窗
+    for(const wx of [92,256,420]){
+      g.fillStyle='#f2ead8'; g.fillRect(wx-52,86,104,138);
+      g.fillStyle='#6d98b8'; g.fillRect(wx-42,96,84,118);
+      g.fillStyle='rgba(255,255,255,.32)'; g.fillRect(wx-42,96,32,118);
+      g.fillStyle='#f2ead8'; g.fillRect(wx-6,96,12,118); g.fillRect(wx-42,148,84,10);
+    }
+    // 店招与底层橱窗
+    g.fillStyle=accent; g.fillRect(34,258,w-68,84);
+    g.strokeStyle='#f3d27a'; g.lineWidth=7; g.strokeRect(40,264,w-80,72);
+    g.fillStyle='#fff5dc'; g.textAlign='center'; g.textBaseline='middle';
+    g.font='bold 44px system-ui, sans-serif'; g.fillText(title,w/2,288);
+    g.font='bold 22px system-ui, sans-serif'; g.fillStyle='#ffe3a1'; g.fillText(sub,w/2,322);
+    g.fillStyle='#2c2118'; g.fillRect(40,360,w-80,152);
+    g.fillStyle='#f0c878'; g.fillRect(58,378,160,122); g.fillRect(300,378,150,122);
+    g.fillStyle='rgba(255,245,220,.25)'; g.fillRect(66,386,70,106); g.fillRect(308,386,64,106);
+    g.fillStyle='#7a1d22'; g.fillRect(238,366,64,146);
+    g.fillStyle='#f3d27a'; g.fillRect(266,410,8,24);
+  });
+  const shops=[
+    {zc:9.2,brick:'#7c3a2b',title:'FISH & CHIPS',sub:'炸鱼薯条',accent:'#1f5f8f',roof:0x4d5360},
+    {zc:15.1,brick:'#6a3f30',title:'THE RED LION',sub:'红狮酒吧',accent:'#7b1f24',roof:0x454b58},
+    {zc:21.0,brick:'#8a5a3c',title:'BOOKSHOP',sub:'曼彻斯特书店',accent:'#2c5d4a',roof:0x505662},
+    {zc:26.9,brick:'#764534',title:'TEA ROOM',sub:'英式茶室',accent:'#6c4b7c',roof:0x4b5160},
+  ];
+  for(const sh of shops){
+    box(8.6,6.1,5.86,sh.brick,-30,3.05,sh.zc);
+    plane(facadeTex(sh.title,sh.sub,sh.brick,sh.accent),5.8,5.8,-25.68,3.02,sh.zc,{ry:Math.PI/2});
+    // 山墙屋顶
+    const shape=new THREE.Shape(); shape.moveTo(-4.45,0); shape.lineTo(4.45,0); shape.lineTo(0,1.9); shape.closePath();
+    const roofGeo=new THREE.ExtrudeGeometry(shape,{depth:5.9,bevelEnabled:false});
+    roofGeo.translate(0,0,-2.95);
+    const roof=new THREE.Mesh(roofGeo,lam(sh.roof)); roof.position.set(-30,6.1,sh.zc); room.add(roof);
+    box(.65,1.5,.65,0x5a3a2d,-31.5,7.6,sh.zc-1.8);
+    box(.65,1.5,.65,0x5a3a2d,-28.5,7.6,sh.zc+1.8);
+  }
+
+  // ---- 南侧：小商铺 + 曼彻斯特市政厅（首相在门前） ----
+  for(const [xc,title,sub,brick,accent] of [
+    [-18,'GREGG\'S','英式面包店','#8b5a42','#27597a'],
+    [-9.6,'NEWS & TOYS','报刊玩具','#703f30','#7a5a1f'],
+  ]){
+    box(8.2,5.7,6.2,brick,xc,2.85,39);
+    plane(facadeTex(title,sub,brick,accent),5.8,5.4,xc,2.8,35.86,{ry:Math.PI});
+    const shape=new THREE.Shape(); shape.moveTo(-4.25,0); shape.lineTo(4.25,0); shape.lineTo(0,1.7); shape.closePath();
+    const geo=new THREE.ExtrudeGeometry(shape,{depth:6.25,bevelEnabled:false}); geo.translate(0,0,-3.12);
+    const roof=new THREE.Mesh(geo,lam(0x4c5260)); roof.position.set(xc,5.7,39); room.add(roof);
+  }
+  // 市政厅
+  box(14.5,8.2,6.8,0xb5aa96,5,4.1,38.9);
+  const hallFacade=tex(768,512,(g,w,h)=>{
+    g.fillStyle='#c3b8a2'; g.fillRect(0,0,w,h);
+    g.fillStyle='#a89c86'; g.fillRect(0,0,w,62);
+    g.fillStyle='#f5ecd7'; g.fillRect(36,90,696,34);
+    for(const x of [92,228,384,540,676]){
+      g.fillStyle='#e7dcc4'; g.fillRect(x-26,146,52,330);
+      g.fillStyle='#cbbfa8'; g.fillRect(x-34,136,68,22); g.fillRect(x-34,452,68,24);
+    }
+    g.fillStyle='#5e3a2a'; g.fillRect(354,330,64,174);
+    g.fillStyle='#f5ecd7'; g.textAlign='center'; g.font='bold 40px system-ui, sans-serif';
+    g.fillText('MANCHESTER TOWN HALL',384,78);
+  });
+  plane(hallFacade,14.1,7.7,5,4.0,35.45,{ry:Math.PI});
+  box(3.5,14,3.5,0xa89d88,5,11.2,37.2);
+  box(3.9,.6,3.9,0x6f7a86,5,18.4,37.2);
+  const clockTex=tex(256,256,(g,w,h)=>{
+    g.fillStyle='#f6edd6'; g.beginPath(); g.arc(128,128,112,0,Math.PI*2); g.fill();
+    g.strokeStyle='#3a2c1d'; g.lineWidth=10; g.stroke();
+    for(let i=0;i<12;i++){const a=i*Math.PI/6; g.beginPath(); g.moveTo(128+Math.cos(a)*86,128+Math.sin(a)*86); g.lineTo(128+Math.cos(a)*102,128+Math.sin(a)*102); g.stroke();}
+    g.lineWidth=12; g.beginPath(); g.moveTo(128,128); g.lineTo(128,58); g.stroke();
+    g.beginPath(); g.moveTo(128,128); g.lineTo(178,148); g.stroke();
+  });
+  plane(clockTex,2.3,2.3,5,12.2,35.42,{ry:Math.PI});
+  box(3.2,.22,24,0x7a6d5e,4,.11,32.4,{mat:new THREE.MeshLambertMaterial({color:0x7a6d5e})});
+  // 首相讲台 + 红毯 + 旗帜
+  box(2.3,1.05,1.0,0x4a3223,4,.55,29.8);
+  box(2.6,.12,1.15,0x6a4a32,4,1.12,29.8);
+  const flagTex=tex(256,160,(g,w,h)=>{
+    g.fillStyle='#1f3f8f'; g.fillRect(0,0,w,h);
+    g.strokeStyle='#fff'; g.lineWidth=34;
+    g.beginPath(); g.moveTo(0,0); g.lineTo(w,h); g.moveTo(w,0); g.lineTo(0,h); g.stroke();
+    g.strokeStyle='#c8202f'; g.lineWidth=16;
+    g.beginPath(); g.moveTo(0,0); g.lineTo(w,h); g.moveTo(w,0); g.lineTo(0,h); g.stroke();
+    g.strokeStyle='#fff'; g.lineWidth=32; g.beginPath(); g.moveTo(w/2,0); g.lineTo(w/2,h); g.moveTo(0,h/2); g.lineTo(w,h/2); g.stroke();
+    g.strokeStyle='#c8202f'; g.lineWidth=18; g.beginPath(); g.moveTo(w/2,0); g.lineTo(w/2,h); g.moveTo(0,h/2); g.lineTo(w,h/2); g.stroke();
+  });
+  for(const fx of [0.9,7.1]){
+    cyl(.06,.07,6.2,0xd9d5cb,fx,3.1,32.6,{seg:8});
+    const fl=plane(flagTex,1.7,1.05,fx+.78,5.25,32.6,{transparent:false});
+    fl.material.side=THREE.DoubleSide;
+  }
+
+  // ---- 红色双层巴士 / 电话亭 / 邮筒 / 路灯 / 长椅 / 树 ----
+  box(2.45,3.9,7.4,0xc9242b,-21.5,2.35,19);
+  box(2.5,.32,7.45,0xe8e2d5,-21.5,4.32,19);
+  box(2.36,.9,6.6,0x25364a,-21.5,3.55,19);
+  box(2.36,.9,6.6,0x25364a,-21.5,2.15,19);
+  for(const dz of [-2.4,2.4]) for(const dx of [-1.08,1.08]) cyl(.48,.48,.18,0x1b1d21,-21.5+dx,.5,19+dz,{seg:12});
+  box(1.9,.55,.08,0x1a1d22,-21.5,3.08,15.28);
+  box(1.1,.25,.09,0xfff2b0,-21.5,4.15,15.27,{mat:new THREE.MeshBasicMaterial({color:0xfff2b0})});
+  // 电话亭
+  box(1.05,2.55,1.05,0xc9242b,-16,1.28,-1.5);
+  box(.78,1.65,.06,0x9fd3f2,-16,1.65,-.96);
+  box(.78,1.65,.06,0x9fd3f2,-16,1.65,-2.04);
+  box(.06,1.65,.78,0x9fd3f2,-16.56,1.65,-1.5);
+  box(1.1,.24,1.1,0xa51b22,-16,2.7,-1.5);
+  // 邮筒
+  cyl(.42,.46,1.45,0xc9242b,12.5,.73,-1.5,{seg:14});
+  cyl(.48,.48,.16,0x9e1c23,12.5,1.52,-1.5,{seg:14});
+  // 路灯
+  for(const [lx,lz] of [[-17.2,3],[-17.2,10],[-17.2,27],[13.5,1],[13.5,13],[13.5,25],[-14,33],[11,33]]){
+    cyl(.09,.11,4.1,0x27303d,lx,2.05,lz,{seg:8});
+    const bulb=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8),new THREE.MeshBasicMaterial({color:0xffe3a0,toneMapped:false}));
+    bulb.position.set(lx,4.16,lz); room.add(bulb);
+    box(.85,.1,.12,0x27303d,lx+.32,4.12,lz);
+  }
+  // 树
+  for(const [tx,tz] of [[-15,1],[12,30],[-14,31],[-16,36]]){
+    if(tz>34)continue;
+    cyl(.18,.24,2.2,0x5a3f2a,tx,1.1,tz,{seg:8});
+    const leaf=new THREE.Mesh(new THREE.SphereGeometry(1.35,12,9),lam(0x3c7a4a)); leaf.position.set(tx,3.1,tz); leaf.scale.y=.9; room.add(leaf);
+  }
+  // 长椅
+  for(const [bx,bz] of [[-8,-7.5],[2,-7.5],[-8,31]]){
+    box(2.2,.14,.55,0x7c5a3a,bx,.55,bz); box(2.2,.55,.12,0x7c5a3a,bx,.9,bz-.26);
+    for(const dx of [-.85,.85]) box(.12,.55,.42,0x4a4a4f,bx+dx,.27,bz);
+  }
+  // 远景天际线
+  for(const [x,z,w,h,c] of [[-44,48,15,12,0x7c8593],[-26,54,18,16,0x8a8f99],[-5,58,16,21,0x746f7c],[15,56,18,13,0x87919e],[38,50,18,17,0x7b8492],[-45,5,12,11,0x8b9198],[44,10,14,14,0x7f8794]]){
+    box(w,h,8,c,x,h/2,z);
+  }
+  // 碰撞矩形（客户端与服务端范围一致）
+  manchesterRects.push(
+    {x0:-30,x1:30,z0:-30,z1:-14},
+    {x0:20,x1:30,z0:-11,z1:42},
+    {x0:-35,x1:-25.5,z0:5.5,z1:31.5},
+    {x0:-23.5,x1:-4.5,z0:35.5,z1:42},
+    {x0:-2.5,x1:12.5,z0:35.0,z1:42},
+    {x0:-23,x1:-20,z0:15,z1:23}
+  );
+  const obstaclesArr=[];
+  const addC=(x,z,r)=>{ obstaclesArr.push({x,z,r}); };
+  for(const x of [-24,-12,0,12,24]) addC(x,-9.6,.36);
+  for(const z of [-6,4,14,24,34]) for(const x of [15.05,19.2]) addC(x,z,.28);
+  addC(-16,-1.5,.7); addC(12.5,-1.5,.5);
+  for(const [tx,tz] of [[-15,1],[12,30],[-14,31]]) addC(tx,tz,.55);
+  addC(4,29.8,.72);
+
+  // ---- 曼彻斯特人物 ----
+  function mcrPerson({color,name,pos=[0,0],rot=0,gender='male',hair=0x3a2a1e,suit=false,labelColor=0xffffff}){
+    const w=createWizard(color,name,false);
+    w.hat.visible=false; w.brim.visible=false; w.beard.visible=false;
+    w.stick.visible=false; w.orb.visible=false;
+    w.robeMat.color.setHex(color);
+    const hairGeo=new THREE.SphereGeometry(.35,12,8,0,Math.PI*2,0,Math.PI*.56);
+    const hairMesh=new THREE.Mesh(hairGeo,lam(hair)); hairMesh.position.set(0,1.76,-.01); w.body.add(hairMesh);
+    if(gender==='female'){
+      const back=new THREE.Mesh(new THREE.BoxGeometry(.58,.72,.18),lam(hair)); back.position.set(0,1.42,-.27); w.body.add(back);
+    }
+    if(suit){
+      const shirt=new THREE.Mesh(new THREE.BoxGeometry(.28,.5,.07),lam(0xf4f1ea)); shirt.position.set(0,1.18,.345); w.body.add(shirt);
+      const tie=new THREE.Mesh(new THREE.BoxGeometry(.075,.42,.075),lam(0x9e1f2b)); tie.position.set(0,1.16,.39); w.body.add(tie);
+    }
+    w.label.position.y=2.68; w.label.scale.set(2.9,.72,1);
+    w.label.material.color.setHex(labelColor);
+    w.root.position.set(pos[0],0,pos[1]); w.root.rotation.y=rot;
+    w.root.traverse(o=>{ if(o.isMesh)o.castShadow=false; });
+    room.add(w.root);
+    return w;
+  }
+  function regNpc(n){
+    manchesterNpcs.push(n); return n;
+  }
+  // 工作人员
+  regNpc({id:'mcr-info',name:'机场问询员·艾玛',role:'机场工作人员',kind:'static',x:-8,z:-8.2,rot:0,
+    wizard:mcrPerson({color:0x245b8c,name:'机场问询员·艾玛',pos:[-8,-8.2],rot:0,gender:'female',hair:0x6b4426,suit:true}),
+    lines:['欢迎来到曼彻斯特机场！火车站就在东侧站台。','飞回中国请到出发大屏前登机，FT405 登机中。','曼彻斯特今天天气不错，适合去城里逛逛。']});
+  regNpc({id:'mcr-station',name:'站务员·汤姆',role:'火车站工作人员',kind:'static',x:16.4,z:-3.6,rot:Math.PI/2,
+    wizard:mcrPerson({color:0x1f6f54,name:'站务员·汤姆',pos:[16.4,-3.6],rot:Math.PI/2,hair:0x2e2118,suit:true}),
+    lines:['这列火车是静态展示，下一站的新场景还在施工。','站台在列车西侧，注意黄色安全线。','等新线路开通了，坐上去就能去下一个场景。']});
+  regNpc({id:'mcr-police',name:'警察·贝克',role:'曼彻斯特警察',kind:'static',x:1,z:2,rot:Math.PI,
+    wizard:mcrPerson({color:0x1b2a44,name:'警察·贝克',pos:[1,2],rot:Math.PI,hair:0x241a12,suit:true}),
+    lines:['街区里有几位居民手脚不太干净，被摸了钱就赶紧追上他。','30 秒内追上小偷就能把钱要回来。','别担心，机场和车站都是安全区。']});
+  // 印度裔英国首相（化名：拉希）
+  regNpc({id:'mcr-pm',name:'英国首相·拉希',role:'印度裔英国首相',kind:'static',x:4,z:31.2,rot:Math.PI,
+    wizard:mcrPerson({color:0x2b3b66,name:'英国首相·拉希',pos:[4,31.2],rot:Math.PI,hair:0x2a2420,suit:true}),
+    lines:['欢迎来到曼彻斯特！中英两地的魔术交流越来越热闹了。','首相官邸就在身后市政厅，有事可以来找我聊聊。','听说岛上的 Fat Tiger 四十大寿，祝他生日快乐！']});
+  // 友善英国居民（小范围走动）
+  const residents=[
+    {id:'mcr-res-1',name:'居民·奥利弗',color:0x8a5a3c,home:[-10,4],r:2.4,speed:.7,phase:.5,gender:'male',hair:0x3a2a1e,
+      lines:['下午好！要不要去红狮酒吧喝一杯？','曼彻斯特的雨天很有名，今天算客气了。']},
+    {id:'mcr-res-2',name:'居民·苏菲',color:0x246f7c,home:[10,13],r:2.6,speed:.62,phase:2.1,gender:'female',hair:0x9a6a34,
+      lines:['你好呀，第一次来曼彻斯特吗？','东边那列火车以前天天坐，现在倒成了摆设。']},
+    {id:'mcr-res-3',name:'居民·詹姆斯',color:0x5b4a8a,home:[-7,26],r:2.3,speed:.58,phase:4.0,gender:'male',hair:0x1f1a16,
+      lines:['市政厅门口那位就是首相拉希，人挺随和的。','街上有几个家伙看着友善，其实会顺走你的金币。']},
+    {id:'mcr-res-4',name:'居民·莉莉',color:0x9a3f5c,home:[3,12],r:2.5,speed:.66,phase:5.2,gender:'female',hair:0xb07a3a,
+      lines:['炸鱼薯条店排队的人好多！','小心扒手——不过被偷了追上去还能要回来。']},
+  ];
+  for(const r of residents){
+    regNpc({id:r.id,name:r.name,role:'友善英国居民',kind:'resident',home:r.home,radius:r.r,speed:r.speed,phase:r.phase,
+      x:r.home[0],z:r.home[1],rot:0,
+      wizard:mcrPerson({color:r.color,name:r.name,pos:r.home,gender:r.gender,hair:r.hair}),lines:r.lines});
+  }
+  // 部分“友善居民”会偷金币（服务端统一结算，30 分钟冷却、可追回）
+  for(const th of MANCHESTER_THIEVES){
+    const p0=manchesterThiefPos(th,Date.now());
+    const w=mcrPerson({color:0x5f6b4a,name:th.name,pos:[p0.x,p0.z],hair:0x2e2620});
+    const mark=makeNameSprite('❗ 抓住他'); mark.material.color.setHex(0xffb86b); mark.scale.set(2.5,.62,1); mark.position.y=3.35; mark.visible=false; w.root.add(mark);
+    regNpc({id:th.id,name:th.name,role:'居民',kind:'thief',thief:th,path:th.path,speed:th.speed,x:p0.x,z:p0.z,rot:p0.angle,
+      wizard:w,robMark:mark,lines:['嘿嘿，今天天气真好……','我？我只是个普通居民。','别靠这么近，钱包收好。']});
+  }
+
+  return {room,obstacles:obstaclesArr};
+}
+
+const manchester=makeManchester();
+/* ---------- 曼彻斯特行走/小偷交互辅助 ---------- */
+function manchesterCameraT(p,cam){
+  const dx=cam.x-p.x,dz=cam.z-p.z; let best=1; const pad=.2;
+  for(const r of manchesterRects){
+    const x0=r.x0-pad,x1=r.x1+pad,z0=r.z0-pad,z1=r.z1+pad;
+    let tmin=0,tmax=1;
+    if(Math.abs(dx)<1e-6){ if(p.x<x0||p.x>x1)continue; }
+    else{ let t1=(x0-p.x)/dx,t2=(x1-p.x)/dx; if(t1>t2)[t1,t2]=[t2,t1]; tmin=Math.max(tmin,t1); tmax=Math.min(tmax,t2); if(tmin>tmax)continue; }
+    if(Math.abs(dz)<1e-6){ if(p.z<z0||p.z>z1)continue; }
+    else{ let t1=(z0-p.z)/dz,t2=(z1-p.z)/dz; if(t1>t2)[t1,t2]=[t2,t1]; tmin=Math.max(tmin,t1); tmax=Math.min(tmax,t2); if(tmin>tmax)continue; }
+    if(tmin>=0&&tmin<best)best=tmin;
+  }
+  return best<1?Math.max(.1,best*.92):1;
+}
+function resolveManchesterRects(p,rad){
+  for(const r of manchesterRects){
+    if(p.x+rad>r.x0 && p.x-rad<r.x1 && p.z+rad>r.z0 && p.z-rad<r.z1){
+      const dl=p.x+rad-r.x0, dr=r.x1-(p.x-rad), dtp=p.z+rad-r.z0, db=r.z1-(p.z-rad);
+      const m=Math.min(dl,dr,dtp,db);
+      if(m===dl)p.x=r.x0-rad; else if(m===dr)p.x=r.x1+rad; else if(m===dtp)p.z=r.z0-rad; else p.z=r.z1+rad;
+    }
+  }
+}
+function manchesterTalkNpc(n){
+  const line=n.lines[Math.floor(Math.random()*n.lines.length)];
+  showToast(`${n.name}：${line}`);
+}
+function manchesterCandidates(candidates,distTo,p){
+  const flightD=distTo(8,-10.5);
+  if(flightD<=5.8)candidates.push({key:'mcr-flight',priority:140,dist:flightD,icon:'✈',title:'返回首都机场',sub:'FT405 · 第三人称起飞',action:()=>startFlight('world')});
+  const trainD=distTo(17.2,8);
+  if(trainD<=4.6)candidates.push({key:'mcr-train',priority:130,dist:trainD,icon:'🚆',title:'上火车',sub:'静态展示 · 下一站建设中',action:()=>{sendPosition();Multiplayer.sendEvent({type:'manchesterTravel',to:'train'});}});
+  for(const n of manchesterNpcs){
+    const d=Math.hypot(p.x-n.x,p.z-n.z);
+    if(d>3.2)continue;
+    if(mcrRob&&mcrRob.thiefId===n.id){
+      candidates.push({key:'mcr-rob:'+n.id,priority:150,dist:d,icon:'💰',title:'追回金币！',sub:`${n.name} 偷走了 ${mcrRob.amount} 金币`,action:()=>showToast('靠近他就能把金币要回来！')});
+      continue;
+    }
+    candidates.push({key:'mcr-npc:'+n.id,priority:n.id==='mcr-pm'?110:70,dist:d,icon:'💬',title:n.name,sub:n.role,action:()=>manchesterTalkNpc(n)});
+  }
+}
+function updateManchester(dt,t){
+  const banner=document.getElementById('mcrRob');
+  if(roomId!=='manchester'){
+    if(mcrRob)mcrRob=null;
+    if(banner&&!banner.hidden)banner.hidden=true;
+    return;
+  }
+  const nowMs=Date.now()+serverClockOffset;
+  const p=player.root.position;
+  for(const n of manchesterNpcs){
+    const root=n.wizard.root;
+    let moving=false;
+    if(n.kind==='thief'){
+      const pos=manchesterThiefPos(n.thief,nowMs);
+      const dNow=Math.hypot(pos.x-root.position.x,pos.z-root.position.z);
+      if(dNow>8){root.position.x=pos.x;root.position.z=pos.z;}
+      else{root.position.x=THREE.MathUtils.lerp(root.position.x,pos.x,Math.min(1,dt*8));root.position.z=THREE.MathUtils.lerp(root.position.z,pos.z,Math.min(1,dt*8));}
+      root.rotation.y=angleLerp(root.rotation.y,pos.angle,Math.min(1,dt*8));
+      moving=true;
+      const active=!!mcrRob&&mcrRob.thiefId===n.id;
+      if(n.robMark)n.robMark.visible=active;
+      n.x=root.position.x;n.z=root.position.z;
+    }else if(n.kind==='resident'){
+      const a=t*n.speed*.32+n.phase;
+      const tx=n.home[0]+Math.cos(a)*n.radius;
+      const tz=n.home[1]+Math.sin(a*.83)*n.radius;
+      const dx=tx-root.position.x,dz=tz-root.position.z,d=Math.hypot(dx,dz);
+      root.position.x=THREE.MathUtils.lerp(root.position.x,tx,Math.min(1,dt*2.2));
+      root.position.z=THREE.MathUtils.lerp(root.position.z,tz,Math.min(1,dt*2.2));
+      if(d>.08){root.rotation.y=angleLerp(root.rotation.y,Math.atan2(dx,dz),Math.min(1,dt*4));moving=d>.15;}
+      n.x=root.position.x;n.z=root.position.z;
+    }else{
+      const d=Math.hypot(p.x-root.position.x,p.z-root.position.z);
+      if(d<7){const want=Math.atan2(p.x-root.position.x,p.z-root.position.z);root.rotation.y=angleLerp(root.rotation.y,want,Math.min(1,dt*5));}
+      n.x=root.position.x;n.z=root.position.z;
+    }
+    const w=n.wizard,ph=t*7+n.z;
+    w.body.position.y=moving?Math.abs(Math.sin(ph))*.06:.02*Math.sin(t*1.8+n.x);
+    if(w.boots?.[0])w.boots[0].position.z=.14+(moving?Math.sin(ph)*.14:0);
+    if(w.boots?.[1])w.boots[1].position.z=.14-(moving?Math.sin(ph)*.14:0);
+    if(w.offArm)w.offArm.rotation.x=moving?Math.sin(ph)*.35:0;
+    if(w.label)w.label.visible=Math.hypot(p.x-root.position.x,p.z-root.position.z)<42;
+  }
+  if(mcrRob&&performance.now()>mcrRob.until)mcrRob=null;
+  if(banner){
+    if(mcrRob){
+      const left=Math.max(0,Math.ceil((mcrRob.until-performance.now())/1000));
+      banner.hidden=false;
+      banner.textContent=`💰 ${mcrRob.thiefName} 摸走了 ${mcrRob.amount} 金币！${left} 秒内追上他可要回`;
+    }else if(!banner.hidden)banner.hidden=true;
+  }
+}
+
+/* ---------- 曼彻斯特 ⇄ 首都机场：第三人称起飞 → 淡出切换 → 淡入 ---------- */
+const FLIGHT_TAKEOFF_MS=2800, FLIGHT_FADE_MS=480;
+const flight={active:false,phase:'',t0:0,to:null,arrived:false,failed:false,sent:false,scene:null,camera:null,plane:null};
+function ensureFlightScene(){
+  if(flight.scene)return;
+  const sc=new THREE.Scene();
+  sc.background=new THREE.Color(0x8fc4ee);
+  sc.fog=new THREE.Fog(0xaed6f0,75,270);
+  sc.add(new THREE.HemisphereLight(0xf4f9ff,0x6f7b5f,1.15));
+  const sun=new THREE.DirectionalLight(0xfff4e0,1.05); sun.position.set(-40,60,20); sc.add(sun);
+  const lam=c=>new THREE.MeshLambertMaterial({color:c});
+  const box=(w,h,d,c,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),lam(c));m.position.set(x,y,z);sc.add(m);return m;};
+  // 大地 / 跑道 / 标线 / 灯光
+  box(520,.2,520,0x6c915d,0,-.16,80);
+  box(26,.16,330,0x41474f,0,-.02,68);
+  for(const x of [-12.5,12.5]) box(.28,.03,330,0xece7d8,x,.065,68);
+  for(let z=-66;z<218;z+=14) box(.45,.03,6.2,0xece7d8,0,.06,z);
+  for(let i=0;i<8;i++){ box(1.1,.03,7,0xece7d8,-9.2+i*2.6,.06,-58); box(1.1,.03,7,0xece7d8,-9.2+i*2.6,.06,188); }
+  for(let z=-70;z<224;z+=16) for(const x of [-13.6,13.6]) {
+    const l=new THREE.Mesh(new THREE.BoxGeometry(.42,.22,.42),new THREE.MeshBasicMaterial({color:z%32===0?0xfff2b0:0x8fe8ff,toneMapped:false}));
+    l.position.set(x,.18,z); sc.add(l);
+  }
+  // 远处航站楼与城市剪影
+  box(42,8,30,0xd4dae1,47,4,26); box(46,1,32,0x8f9bab,47,8.6,26);
+  for(const [x,z,w,h,c] of [[-65,20,18,16,0x7e8794],[-78,50,22,24,0x77808d],[-60,85,18,14,0x858e99],[68,70,22,20,0x7b8491],[88,20,18,12,0x8792a0]]) box(w,h,12,c,x,h/2,z);
+  // 云朵
+  const cloudMat=new THREE.MeshLambertMaterial({color:0xffffff});
+  for(const [x,y,z,s] of [[-45,34,90,1.5],[38,42,120,2.1],[-20,52,165,2.6],[60,58,190,2.2],[-70,46,140,1.8]]){
+    for(const [dx,dy,dz,cs] of [[0,0,0,1],[s*1.4,.2,0,.72],[-s*1.4,-.1,0,.66],[0,.45,s*.4,.7]]){
+      const m=new THREE.Mesh(new THREE.SphereGeometry(s*1.7,10,8),cloudMat);
+      m.position.set(x+dx*s,y+dy*s,z+dz*s); m.scale.set(cs*1.7,cs*.55,cs); sc.add(m);
+    }
+  }
+  // 程序化客机：机身 + 机翼 + 尾翼 + 双发 + 舷窗 + 航灯
+  const plane=new THREE.Group();
+  const bodyMat=new THREE.MeshLambertMaterial({color:0xf3f5f8});
+  const stripeMat=new THREE.MeshLambertMaterial({color:0x1f56a8});
+  const darkMat=new THREE.MeshLambertMaterial({color:0x27324d});
+  const glassMat=new THREE.MeshLambertMaterial({color:0x274b6f});
+  const add=(geo,mat,x=0,y=0,z=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);plane.add(m);return m;};
+  const fus=new THREE.CylinderGeometry(.95,.72,8.8,16); fus.rotateX(Math.PI/2); add(fus,bodyMat,0,0,0);
+  const nose=new THREE.ConeGeometry(.73,1.7,16); nose.rotateX(Math.PI/2); add(nose,bodyMat,0,0,5.2);
+  const tailCone=new THREE.ConeGeometry(.56,1.8,16); tailCone.rotateX(-Math.PI/2); add(tailCone,bodyMat,0,.18,-5.15);
+  add(new THREE.BoxGeometry(.18,1.9,1.4),stripeMat,0,1.05,-3.85);
+  add(new THREE.BoxGeometry(4.6,.14,1.05),bodyMat,0,.35,-4.0);
+  const wings=add(new THREE.BoxGeometry(12.2,.18,2.35),bodyMat,0,-.15,.1);
+  wings.rotation.y=0;
+  add(new THREE.BoxGeometry(12.25,.06,.38),stripeMat,0,-.05,.1);
+  for(const sx of [-1,1]){
+    add(new THREE.BoxGeometry(.16,.72,1.45),stripeMat,sx*6.02,.22,-.25);
+    const eng=new THREE.CylinderGeometry(.48,.44,1.85,12); eng.rotateX(Math.PI/2); add(eng,darkMat,sx*2.65,-.52,.25);
+    const rim=new THREE.CylinderGeometry(.36,.36,.08,12); rim.rotateX(Math.PI/2); add(rim,glassMat,sx*2.65,-.52,1.2);
+    const nav=new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),new THREE.MeshBasicMaterial({color:sx<0?0xff4343:0x55ff7a,toneMapped:false}));
+    nav.position.set(sx*6.12,0,.1); plane.add(nav);
+  }
+  add(new THREE.BoxGeometry(1.72,.3,5.6),glassMat,0,.28,1.65);
+  for(const sx of [-1,1]) add(new THREE.BoxGeometry(.06,.3,5.4),glassMat,sx*.88,.24,1.45);
+  add(new THREE.BoxGeometry(1.3,.34,.85),glassMat,0,.46,4.28);
+  add(new THREE.BoxGeometry(.075,.18,7.4),stripeMat,.90,-.08,.15);
+  add(new THREE.BoxGeometry(.075,.18,7.4),stripeMat,-.90,-.08,.15);
+  sc.add(plane);
+  const fcam=new THREE.PerspectiveCamera(52,innerWidth/innerHeight,.2,460);
+  flight.scene=sc; flight.camera=fcam; flight.plane=plane;
+  updateFlightScene(0);
+}
+function updateFlightScene(t){
+  if(!flight.plane)return;
+  const u=Math.min(1,t/FLIGHT_TAKEOFF_MS);
+  const z=-28+72*u+12*u*u;
+  let lift=0,pitch=0;
+  if(u>.34){const v=(u-.34)/.66; lift=Math.pow(v,1.9)*17; pitch=v*.21;}
+  const plane=flight.plane;
+  plane.position.set(0,lift,z);
+  plane.rotation.x=-pitch;
+  plane.rotation.z=Math.sin(u*23)*.012*(1-u*.4);
+  const cam=flight.camera;
+  cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix();
+  cam.position.set(-7.4+Math.sin(u*1.4)*.7,3.3+lift*.4+Math.sin(u*2.2)*.12,z-12.8-u*1.2);
+  cam.lookAt(0,lift*.78+1.1,z+5.6+u*3.5);
+}
+function startFlight(to){
+  if(flight.active||sessionStatus!=='alive'||combat.dead)return;
+  if(to==='manchester'&&(inHall||driving||roomId!=='world'))return;
+  if(to==='world'&&roomId!=='manchester')return;
+  ensureFlightScene();
+  hideInteractPrompt();
+  const nt=document.getElementById('npcTalkBtn');if(nt)nt.hidden=true;
+  closeOtherPanels();resetGameInput();sendPosition();
+  if(document.exitPointerLock)try{document.exitPointerLock()}catch(_){}
+  flight.active=true;flight.phase='takeoff';flight.t0=performance.now();flight.to=to;flight.arrived=false;flight.failed=false;flight.sent=false;
+  document.body.classList.add('flightActive');
+  const fade=document.getElementById('flightFade');if(fade)fade.style.opacity='0';
+  const cap=document.getElementById('flightCaption');
+  if(cap){cap.hidden=false;cap.textContent=to==='manchester'?'✈ 登机口关闭 · 飞往曼彻斯特…':'✈ 登机口关闭 · 返回首都机场…';}
+}
+function updateFlight(now){
+  if(!flight.active)return;
+  const fade=document.getElementById('flightFade');
+  if(flight.phase==='takeoff'){
+    const t=now-flight.t0;
+    updateFlightScene(t);
+    if(t>=FLIGHT_TAKEOFF_MS){
+      flight.phase='fadeout';flight.t0=now;
+      if(!flight.sent){flight.sent=true;Multiplayer.sendEvent({type:'manchesterTravel',to:flight.to});}
+    }
+  }else if(flight.phase==='fadeout'){
+    const t=now-flight.t0;
+    const k=Math.min(1,t/FLIGHT_FADE_MS);
+    if(fade)fade.style.opacity=String(k);
+    updateFlightScene(FLIGHT_TAKEOFF_MS+t*.35);
+    if(k>=1&&(flight.arrived||flight.failed)){
+      flight.phase='fadein';flight.t0=now;
+    }
+  }else if(flight.phase==='fadein'){
+    const t=now-flight.t0;
+    const k=Math.min(1,t/FLIGHT_FADE_MS);
+    if(fade)fade.style.opacity=String(1-k);
+    if(t>=FLIGHT_FADE_MS){
+      flight.active=false;flight.phase='';
+      if(fade)fade.style.opacity='0';
+      const cap=document.getElementById('flightCaption');if(cap)cap.hidden=true;
+      document.body.classList.remove('flightActive');
+      const ok=!flight.failed;
+      flight.failed=false;
+      showToast(ok?(flight.to==='manchester'?'✈ 已抵达曼彻斯特机场':'✈ 已返回首都机场'):'登机取消，已返回原地');
+    }
+  }
+}
+
+
 const ROBE_COLORS = [0x6d4fa3, 0x2f6fd0, 0xc23b6e, 0x2f9e6e, 0xd0742f];
 
 /* ---------- 职业 / 装备 / 身份 (建角色时选定并锁定, 死亡重生才可重选并清零记录) ---------- */
@@ -8340,6 +8987,7 @@ function updatePlayer(dt, t){
   move.add(fwd.clone().multiplyScalar(-joyVec.y));
   move.add(right.clone().multiplyScalar(joyVec.x));
   const blocked = stack.blocked || encore.blocked || (inEncore&&combat.hp<=0) || track.modal || quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || veilMenu.active || coinShop.open || (questLog.open||document.getElementById('birthdayCurtain').open) || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
+  if(flight.active)move.set(0,0,0);
   if(blocked) move.set(0, 0, 0);
   const mag = move.length();
   const running = runMode || keys['ShiftLeft'] || keys['ShiftRight'];
@@ -8386,11 +9034,15 @@ function updatePlayer(dt, t){
   if(roomId==='theater'){
     p.x=THREE.MathUtils.clamp(p.x,-8.6,8.6);
     p.z=THREE.MathUtils.clamp(p.z,-12.5,19.4);
+  }else if(roomId==='manchester'){
+    p.x=THREE.MathUtils.clamp(p.x,-35,35);
+    p.z=THREE.MathUtils.clamp(p.z,-29,42);
   }else if(rr > limit){ p.x *= limit/rr; p.z *= limit/rr; }
   for(const o of track.active?[]:inHall ? (roomObstacles[roomId]||[]) : obstacles){
     const dx = p.x-o.x, dz = p.z-o.z, d = Math.hypot(dx,dz), min = o.r+(driving?2.2:.55);
     if(d > 0.0001 && d < min){ p.x = o.x + dx/d*min; p.z = o.z + dz/d*min; }
   }
+  if(roomId==='manchester')resolveManchesterRects(p,.55);
   if(!inHall&&!track.active)Rules.pushWalls(p,driving?2.2:.55);
   if(!blocked && (!inHall || inEncore || roomId==='theater') && !driving)checkPickups();
   // 跳跃重力（落点为当前地形高度）
@@ -8502,7 +9154,7 @@ function updatePlayer(dt, t){
   if(rideBtn.textContent!==rideLabel)rideBtn.textContent=rideLabel;
   const nearCastleDoor=Math.hypot(p.x,p.z+58)<4.6;
   const nearTheaterDoor=Math.hypot(p.x+36.6,p.z-42.5)<4.8;
-  door.classList.toggle('hidden',driving||!playing || (!inHall && !nearCastleDoor && !nearTheaterDoor));
+  door.classList.toggle('hidden',roomId==='manchester'||driving||!playing || (!inHall && !nearCastleDoor && !nearTheaterDoor));
   const nearHallLib=inHall&&roomId==='hall'&&Math.hypot(p.x-8.6,p.z)<4.2;
   const nearHallBar=inHall&&roomId==='hall'&&Math.hypot(p.x+9.3,p.z)<4.5;
   const nearHallTheater=inHall&&roomId==='hall'&&Math.hypot(p.x-4.5,p.z+9.5)<4.5;
@@ -8528,6 +9180,9 @@ function updatePlayer(dt, t){
     camera.position.x=THREE.MathUtils.clamp(camera.position.x,-8.7,8.7);
     camera.position.z=THREE.MathUtils.clamp(camera.position.z,-12.6,19.5);
     camera.position.y=THREE.MathUtils.clamp(camera.position.y,1.4,5.85);
+  }else if(roomId==='manchester'){
+    const ct=manchesterCameraT(p,camera.position);
+    if(ct<1){camera.position.x=p.x+(camera.position.x-p.x)*ct;camera.position.z=p.z+(camera.position.z-p.z)*ct;}
   }
   // 相机防穿模：相机被推到障碍圆柱之外，避免镜头钻进建筑/树冠里整屏灰掉
   if(!inHall&&!track.active){
@@ -8650,7 +9305,7 @@ function updateWorld(dt, t){
   }
   if(combat.petShield&&performance.now()>=combat.petShieldUntil){combat.petShield=0;updateCombatHUD();}
   updatePetViews(t,dt);
-  if(inEncore||roomId==='world'||roomId==='theater') updateNpcs(t,dt);
+  if(inEncore||roomId==='world'||roomId==='theater'||roomId==='manchester') updateNpcs(t,dt);
   updateBears(t,dt);
   if(!inHall){
   updateSpray(t);
@@ -9773,7 +10428,7 @@ function updateNpcs(t,dt){
   const bpccDStore=Math.hypot(p.x-84.5,p.z-18.5), bpccDPress=Math.hypot(p.x-84.5,p.z-29.5), bpccDBoss=Math.hypot(p.x-83.5,p.z-24);
   if(coinBtn) coinBtn.hidden=!nearCoinTrader||shopOpen||chatBox.open||profile.open||oracle.open||clothShop.open||coinShop.open||veilMenu.active||creationOpen;
   const nearGatekeeperPrompt=sessionStatus==='alive'&&!combat.dead&&!creationOpen&&!inHall&&!driving&&Math.hypot(p.x-2,p.z+60)<4.6;
-  const promptBlocked=veilMenu.active||stack.blocked||encore.blocked||quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
+  const promptBlocked=flight.active||veilMenu.active||stack.blocked||encore.blocked||quizOpen||creationOpen||shopOpen||(inHall&&roomId!=='manchester')||driving||sessionStatus!=='alive'||combat.dead||
     gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||veilMenu.active||tigerShop.open||tigerPlayer.open||coinShop.open||bpccPanel.open||(questLog.open||document.getElementById('birthdayCurtain').open)||chatBox.open||document.getElementById('sealedDialog').open;
   let topKey='';
   if(promptBlocked){
@@ -9781,6 +10436,7 @@ function updateNpcs(t,dt){
   } else {
     const distTo=(x,z)=>Math.hypot(p.x-x,p.z-z);
     const candidates=[];
+    if(!inHall){
     if(stack.distance()<=3.5)candidates.push({key:'stack',priority:125,dist:stack.distance(),icon:'♠',
       title:'Magic Stack · 牌序游戏机',sub:'免费游玩 · 八种玩法 · 全服排行',action:()=>{sendPosition();stack.open()}});
     if(distTo(125,-125)<=6)candidates.push({key:'encore',priority:120,dist:distTo(125,-125),icon:'♠',
@@ -9806,14 +10462,16 @@ function updateNpcs(t,dt){
     if(!inHall&&!driving&&distTo(-168,-111)<5)candidates.push({key:'veil',priority:130,dist:distTo(-168,-111),icon:'✧',title:'幻术大陆',sub:'10 级开放 · 进入传送门',action:()=>{sendPosition();veilMenu.issue('travel')}});
     const parcel=veilMenu.drops.find(g=>distTo(g.x,g.z)<3&&!inHall);
     if(parcel)candidates.push({key:'parcel',priority:131,dist:distTo(parcel.x,parcel.z),icon:'◆',title:parcel.label,sub:'拾取地面物品',action:()=>veilMenu.issue('take',{id:parcel.id})});
+    if(distTo(7.0,-139.5)<=7.5)candidates.push({key:'mcr-flight',priority:138,dist:distTo(7.0,-139.5),icon:'✈',title:'国际出发 · 飞往曼彻斯特',sub:'FT404 · 第三人称起飞',action:()=>startFlight('manchester')});
     addQuestPrompt(candidates);
+    }else if(roomId==='manchester'){ manchesterCandidates(candidates,distTo,p); }
     candidates.sort((a,b)=>b.priority-a.priority || a.dist-b.dist);
     topKey=candidates.length?candidates[0].key:'';
     if(candidates.length) showInteractPrompt(candidates[0]); else hideInteractPrompt();
   }
   document.body.classList.toggle('doorLiftOffff', topKey==='invite' && combat.invite);
   if(npcTalkBtn){
-    const showTalk=!promptBlocked && !!nearbyFan && !driving && topKey!=='fan:'+nearbyFan.id;
+    const showTalk=!promptBlocked && !!nearbyFan && !inHall && !driving && topKey!=='fan:'+nearbyFan.id;
     npcTalkBtn.hidden=!showTalk;
     if(showTalk) npcTalkBtn.textContent='💬 闲聊 · '+nearbyFan.name.split('·').pop();
   }
@@ -9900,7 +10558,7 @@ document.addEventListener('click',e=>{
   if(d.open)d.close();
 },true);
 const hallObstacles=[{x:0,z:0,r:2.3},...(hall.room.userData.extraObstacles||[])];
-const roomObstacles={hall:hallObstacles, theater:theater.obstacles};
+const roomObstacles={hall:hallObstacles, theater:theater.obstacles, manchester:manchester.obstacles};
 function sendPosition(){
   const {x,y,z}=player.root.position;
   Multiplayer.sendEvent({type:'move',x,y,z,rot:player.root.rotation.y,hall:inHall,driving});
@@ -9950,16 +10608,19 @@ function switchMap(room){
   outside.visible=!inside;
   hall.room.visible=room==='hall';
   theater.room.visible=room==='theater';
+  manchester.room.visible=room==='manchester';
   document.body.classList.toggle('inHall',inside);
   document.body.classList.toggle('theater',room==='theater'||inEncore);
+  document.body.classList.toggle('inManchester',room==='manchester');
+  if(room!=='manchester'){mcrRob=null;const rb=document.getElementById('mcrRob');if(rb)rb.hidden=true;}
   door.textContent=inside?'返回广场':'进入魔术城堡';
   door.classList.toggle('exit',inside);
-  const title=room.startsWith('encore-fate-')?'✦ 命运魔境':inEncore?'✦ 魔术师的加演':room==='theater'?'✦ 旮旯剧场':room==='hall'?'✦ 魔术城堡 · 和平区':'✦ 魔术世界';
+  const title=room==='manchester'?'✦ 曼彻斯特 · 机场与火车站':room.startsWith('encore-fate-')?'✦ 命运魔境':inEncore?'✦ 魔术师的加演':room==='theater'?'✦ 旮旯剧场':room==='hall'?'✦ 魔术城堡 · 和平区':'✦ 魔术世界';
   document.querySelector('#hud h1').textContent=title;
   document.getElementById('hallTitle').textContent=title;
-  document.getElementById('channel').textContent=inEncore?'队伍聊天':room==='theater'?'剧场聊天':room==='hall'?'研讨厅聊天':'广场聊天';
-  chatText.placeholder=inEncore?'和队友说…':room==='theater'?'和剧场里的人说…':room==='hall'?'和厅内魔术师讨论…':'说给广场上的人听…';
-  const words=inEncore?['先集合','我来引怪','躲开红圈','继续加演']:room==='theater'?['好戏开场','请坐前排','这个手彩绝了','再来一个']:room==='hall'?['你好！','我来演示','再翻一张','有什么思路？']:['你好！','泉边集合','一起打怪','快来帮忙'];
+  document.getElementById('channel').textContent=inEncore?'队伍聊天':room==='theater'?'剧场聊天':room==='manchester'?'曼彻斯特聊天':room==='hall'?'研讨厅聊天':'广场聊天';
+  chatText.placeholder=inEncore?'和队友说…':room==='theater'?'和剧场里的人说…':room==='manchester'?'和曼彻斯特的人说…':room==='hall'?'和厅内魔术师讨论…':'说给广场上的人听…';
+  const words=inEncore?['先集合','我来引怪','躲开红圈','继续加演']:room==='theater'?['好戏开场','请坐前排','这个手彩绝了','再来一个']:room==='manchester'?['你好！','去坐火车','我要飞回去','小心扒手']:room==='hall'?['你好！','我来演示','再翻一张','有什么思路？']:['你好！','泉边集合','一起打怪','快来帮忙'];
   document.querySelectorAll('#quickChat button').forEach((b,i)=>b.textContent=words[i]);
   chatBox.close(); chatLog.replaceChildren(); chatButton.classList.remove('unread');
   document.getElementById('chatFeed')?.replaceChildren();
@@ -9975,10 +10636,10 @@ function switchMap(room){
   clearPickups(); pendingPickupRequests.clear(); setNpcs([]);
   setShopOpen(false); firing=false; crystalAwake=0;
   camYaw=inside||fromEncore?0:Math.PI/2;
-  camDist=inEncore?8:room==='theater'?4.6:inside?7:worldZoom;
-  camPitch=inEncore?.46:room==='theater'?0.5:0.22;
-  camera.position.set(room==='hall'?0:room==='theater'?0:10, room==='theater'?4.2:5, room==='hall'?14:room==='theater'?12:-58);
-  showToast(room.startsWith('encore-fate-')?'命运魔境 · 红圈出现时迅速移开':inEncore?'加演开场 · 注意躲开地面的红圈':room==='theater'?'旮旯剧场 · 舞台前有魔术师·孙峥和两名托儿（10 级精英副本）':room==='hall'?'和平区 · 点聊天 → 城堡，可登台、看书或发布想法':'已返回广场');
+  camDist=room==='manchester'?9:inEncore?8:room==='theater'?4.6:inside?7:worldZoom;
+  camPitch=room==='manchester'?.26:inEncore?.46:room==='theater'?0.5:0.22;
+  camera.position.set(room==='manchester'?0:room==='hall'?0:room==='theater'?0:10, room==='manchester'?6.2:room==='theater'?4.2:5, room==='manchester'?8:room==='hall'?14:room==='theater'?12:-58);
+  if(!flight.active)showToast(room==='manchester'?'曼彻斯特 · 机场与火车站 · 靠近出发大屏可返回首都机场':room.startsWith('encore-fate-')?'命运魔境 · 红圈出现时迅速移开':inEncore?'加演开场 · 注意躲开地面的红圈':room==='theater'?'旮旯剧场 · 舞台前有魔术师·孙峥和两名托儿（10 级精英副本）':room==='hall'?'和平区 · 点聊天 → 城堡，可登台、看书或发布想法':'已返回广场');
 }
 const Multiplayer = {
   mode: 'offline', // offline | connecting | online
@@ -10031,6 +10692,7 @@ const Multiplayer = {
       sessionStatus = 'alive';
       switchMap(data.character.room || (data.character.hall?'hall':'world'));
       applyServerCharacter(data.character, { applyPosition:true });
+      if(flight.active && !flight.failed) flight.arrived=true;
       setCreationOpen(false);
       if(accountDialog.open) accountDialog.close();
       document.getElementById('deathOverlay').classList.add('hidden');
@@ -10282,6 +10944,22 @@ const Multiplayer = {
       return;
     }
     if(data.type==='notice'){showToast(data.text);return;}
+    if(data.type==='manchesterRob'){
+      mcrRob={amount:data.amount||0,thiefId:data.thiefId,thiefName:data.thiefName||'小偷',until:localDeadline(data.until)||(performance.now()+30000)};
+      showToast(`💰 ${mcrRob.thiefName} 摸走了 ${mcrRob.amount} 金币！30 秒内追上他可要回`);
+      return;
+    }
+    if(data.type==='manchesterRecover'){
+      mcrRob=null;
+      showToast(`💪 追回了 ${data.amount||0} 金币！`);
+      burst(player.root.position.clone().add(new THREE.Vector3(0,1.6,0)),0xffd76a,24,2.2,.6,.4,1);
+      return;
+    }
+    if(data.type==='manchesterRobEnd'){
+      mcrRob=null;
+      showToast(`🏃 ${data.thiefName||'小偷'} 带着 ${data.amount||0} 金币溜走了…`);
+      return;
+    }
     if(data.type==='npcList'){ setNpcs(data.items); return; }
     if(data.type==='npcLoot'){ showToast('击退对手！靠近战利品自动拾取'); return; }
     if(data.type==='chat'){
@@ -10385,6 +11063,7 @@ const Multiplayer = {
       return;
     }
     if(data.type === 'error'){
+      if(flight.active && data.code==='manchester'){ flight.failed=true; showToast(data.message||'现在不能登机'); return; }
       if(data.code==='quest'&&journal.open){journal.close();showToast(data.message);return;}
       if(data.code==='fashion'){boutique.result(data);return;}
       if(data.code==='gear'){
@@ -10808,6 +11487,13 @@ function animate(now){
   const t = clock.elapsedTime;
   checkStars();
   stack.frame(t);
+  if(flight.active){
+    updateFlight(now);
+    if(flight.active&&(flight.phase==='takeoff'||flight.phase==='fadeout')){
+      renderer.render(flight.scene,flight.camera);
+      return;
+    }
+  }
   if(starView){
     if(combat.dead||inHall||track.active)starView.close();
     else {starView.frame(dt);return}
@@ -10824,6 +11510,7 @@ function animate(now){
     updateActionCooldowns();
     updateCulling();
     updateWorld(dt, t);
+    updateManchester(dt,t);
     styleActor(player,scene,t,0,!!Multiplayer._lastPos?.moving,combat.dead||driving||combat.muscleSuit);
     for(const r of Multiplayer.remotes.values()){
       const d=player.root.position.distanceTo(r.wizard.root.position);

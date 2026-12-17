@@ -405,8 +405,11 @@ const stmt = {
 stmt.deathInsert = db.prepare('INSERT INTO death_records(at,victim_id,victim_name,attacker_id,attacker_name,weapon_id,cause,x,z) VALUES(?,?,?,?,?,?,?,?,?)');
 db.exec(`CREATE TABLE IF NOT EXISTS attendance(day TEXT,player TEXT,seconds INTEGER,PRIMARY KEY(day,player))`);
 db.exec(`CREATE TABLE IF NOT EXISTS pet_ops(request_id TEXT PRIMARY KEY, player TEXT NOT NULL, result_json TEXT NOT NULL, at INTEGER NOT NULL)`);
+db.exec(`CREATE TABLE IF NOT EXISTS manchester_cooldowns(identity_id TEXT PRIMARY KEY, next_at INTEGER NOT NULL)`);
 stmt.petOpById = db.prepare('SELECT * FROM pet_ops WHERE request_id=?');
 stmt.petOpInsert = db.prepare('INSERT INTO pet_ops(request_id,player,result_json,at) VALUES(?,?,?,?)');
+stmt.getManchesterCooldown = db.prepare('SELECT next_at FROM manchester_cooldowns WHERE identity_id=?');
+stmt.setManchesterCooldown = db.prepare('INSERT INTO manchester_cooldowns(identity_id,next_at) VALUES(?,?) ON CONFLICT(identity_id) DO UPDATE SET next_at=excluded.next_at');
 stmt.boardGold = db.prepare('SELECT identity_id AS id,name,gold,level,class_id AS classId FROM characters ORDER BY gold DESC,name ASC LIMIT 20');
 stmt.boardTime = db.prepare(`SELECT c.identity_id AS id,c.name,SUM(COALESCE(a.seconds,0)) AS seconds FROM characters c
   LEFT JOIN attendance a ON a.player=c.identity_id GROUP BY c.identity_id,c.version,c.name HAVING seconds>0 ORDER BY seconds DESC,c.name ASC LIMIT 20`);
@@ -1114,6 +1117,7 @@ function sendPickups(ws) {
   const room=ws._mwSession?.player?.room || 'world';
   if(room.startsWith('encore-')){send(ws,{type:'npcList',items:activeNpcs(room)});return;}
   if(room==='hall') { send(ws,table); return; }
+  if(room==='manchester') { send(ws,{type:'npcList',items:[]}); send(ws,{type:'pickups',items:[]}); return; }
   if(room==='theater'){
     send(ws, {type:'npcList', items: activeNpcs('theater')});
     refreshPickups(false);
@@ -1540,6 +1544,9 @@ function handleMove(session, msg) {
     x/=ratio;z/=ratio;
   }else if(p.hall && p.room==='theater'){
     x=clamp(msg.x,-8.6,8.6); z=clamp(msg.z,-12.5,19.4);
+  }else if(p.hall && p.room==='manchester'){
+    x=clamp(msg.x,MANCHESTER.bounds.x0,MANCHESTER.bounds.x1);
+    z=clamp(msg.z,MANCHESTER.bounds.z0,MANCHESTER.bounds.z1);
   }else{
     const r = Math.hypot(x, z);
     const maxR = p.hall ? 11 : WORLD_R - 0.5;
@@ -4143,6 +4150,135 @@ function handleBarDrink(session){
   sendCombat(p);
   send(p.ws, { type: 'notice', text: `🍺 冰镇青岛啤酒下肚，恢复 ${heal} 点生命！` });
 }
+/* ---------- 曼彻斯特：机场 + 火车站一体的独立目的地场景 ---------- */
+const MANCHESTER = {
+  bounds: { x0: -35, x1: 35, z0: -29, z1: 42 },
+  spawn: { x: 0, z: -4, rot: 0 },
+  returnBoard: { x: 8, z: -10.5, r: 8 },
+  departureBoard: { x: 7.5, z: -139.5, r: 10 },
+  arrivalWorld: { x: -5, z: -152, rot: 0 },
+  train: { x: 17.2, z: 8, r: 6 },
+  thieves: [
+    { id: 'thief-jack', name: '居民·杰克', path: [[-14,8],[10,8],[12,20],[2,30],[-12,28],[-16,18]], speed: 1.35 },
+    { id: 'thief-mia', name: '居民·米娅', path: [[8,2],[12,14],[8,28],[-6,30],[-12,20],[-6,10]], speed: 1.25 },
+  ],
+};
+const MANCHESTER_THIEF_CD = 30 * 60 * 1000;
+const MANCHESTER_ROB_MS = 30000;
+const MANCHESTER_STEAL_RANGE = 2.35;
+const MANCHESTER_ROB_RANGE = 2.1;
+const MANCHESTER_ROB_READY = 1500;
+const manchesterCooldown = new Map();
+function manchesterThiefPos(th, at) {
+  const pts = th.path, lens = [];
+  let total = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    lens.push(l); total += l;
+  }
+  if (!total) return { x: pts[0][0], z: pts[0][1], angle: 0 };
+  let d = ((at || 0) / 1000 * th.speed) % total;
+  if (d < 0) d += total;
+  for (let i = 0; i < pts.length; i++) {
+    if (d <= lens[i] || i === pts.length - 1) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const k = lens[i] ? Math.min(1, d / lens[i]) : 0;
+      return { x: a[0] + (b[0] - a[0]) * k, z: a[1] + (b[1] - a[1]) * k, angle: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+    }
+    d -= lens[i];
+  }
+  return { x: pts[0][0], z: pts[0][1], angle: 0 };
+}
+function manchesterCd(identityId) {
+  if (manchesterCooldown.has(identityId)) return manchesterCooldown.get(identityId);
+  let v = 0;
+  try { v = stmt.getManchesterCooldown.get(identityId)?.next_at || 0; } catch (_) {}
+  manchesterCooldown.set(identityId, v);
+  return v;
+}
+function handleManchesterTravel(session, msg) {
+  const p = session.player;
+  if (!p || p.state !== 'alive' || p.hp <= 0) return;
+  const to = String(msg.to || '');
+  const at = now();
+  if (to === 'manchester') {
+    if (p.room === 'manchester') return;
+    if ((p.room || 'world') !== 'world') return sendError(p.ws, '请回到主岛首都机场再登机。', 'manchester');
+    if (Math.hypot(p.x - MANCHESTER.departureBoard.x, p.z - MANCHESTER.departureBoard.z) > MANCHESTER.departureBoard.r)
+      return sendError(p.ws, '请走到首都机场国际出发大屏前再登机。', 'manchester');
+    p.room = 'manchester'; p.hall = true;
+    Object.assign(p, { x: MANCHESTER.spawn.x, y: 0, z: MANCHESTER.spawn.z, rot: MANCHESTER.spawn.rot, moving: false });
+  } else if (to === 'world') {
+    if (p.room !== 'manchester') return;
+    if (Math.hypot(p.x - MANCHESTER.returnBoard.x, p.z - MANCHESTER.returnBoard.z) > MANCHESTER.returnBoard.r)
+      return sendError(p.ws, '请走到曼彻斯特机场出发大屏前再登机。', 'manchester');
+    p.room = 'world'; p.hall = false;
+    Object.assign(p, { x: MANCHESTER.arrivalWorld.x, y: 0, z: MANCHESTER.arrivalWorld.z, rot: MANCHESTER.arrivalWorld.rot, moving: false });
+  } else if (to === 'train') {
+    if (p.room !== 'manchester') return;
+    if (Math.hypot(p.x - MANCHESTER.train.x, p.z - MANCHESTER.train.z) > MANCHESTER.train.r)
+      return sendError(p.ws, '请走到曼彻斯特火车站站台的车门前。', 'manchester');
+    // 下一站是后续要制作的独立场景：建成后在这里切换 room 与出生点即可。
+    return send(p.ws, { type: 'notice', text: '🚆 列车已进站：下一站的新场景还在建设中，先在站台逛逛吧。' });
+  } else return;
+  if (p.muscleSuit) { p.muscleSuit = false; loseTiger(at); }
+  p.combatEpoch = (p.combatEpoch || 0) + 1;
+  p.mirror = null; p.voice = false; p.hiddenUntil = 0;
+  delete p.manchesterRob;
+  if (p.room === 'hall') spirits.delete(p.identityId);
+  const sp = spirits.get(p.identityId);
+  if (sp) Object.assign(sp, { room: p.room, x: p.x + 1, z: p.z, targetId: null });
+  Companions.reset(p);
+  saveCharacter(p);
+  send(p.ws, { type: 'session', status: 'alive', identityId: p.identityId, character: publicCharacter(p), serverTime: at, manchester: true });
+  sendPickups(p.ws);
+}
+function manchesterTick(at) {
+  for (const p of players.values()) {
+    if ((p.room || 'world') !== 'manchester' || p.state !== 'alive' || p.hp <= 0 || !p.ws) {
+      if (p.manchesterRob) delete p.manchesterRob;
+      continue;
+    }
+    if (p.manchesterRob) {
+      const r = p.manchesterRob;
+      if (at > r.until) {
+        delete p.manchesterRob;
+        send(p.ws, { type: 'manchesterRobEnd', reason: 'timeout', thiefName: r.thiefName, amount: r.amount });
+      } else {
+        const th = MANCHESTER.thieves.find(t => t.id === r.thiefId);
+        if (th) {
+          const pos = manchesterThiefPos(th, at);
+          const moved = Math.hypot(p.x - r.fromX, p.z - r.fromZ) > 1.0;
+          if (at >= r.readyAt && moved && Math.hypot(p.x - pos.x, p.z - pos.z) <= MANCHESTER_ROB_RANGE) {
+            const amount = r.amount;
+            p.gold = Math.floor((p.gold || 0) + amount);
+            delete p.manchesterRob;
+            saveCharacter(p); sendCombat(p);
+            send(p.ws, { type: 'manchesterRecover', amount, thiefId: th.id, thiefName: th.name });
+          }
+        }
+      }
+    }
+    if (!p.manchesterRob && (p.gold || 0) > 0 && at >= manchesterCd(p.identityId)) {
+      for (const th of MANCHESTER.thieves) {
+        const pos = manchesterThiefPos(th, at);
+        if (Math.hypot(p.x - pos.x, p.z - pos.z) > MANCHESTER_STEAL_RANGE) continue;
+        const pct = 0.01 + Math.random() * 0.04;
+        const amount = Math.max(1, Math.min(200, Math.floor((p.gold || 0) * pct)));
+        if (amount <= 0 || amount > (p.gold || 0)) continue;
+        p.gold = Math.floor((p.gold || 0) - amount);
+        const next = at + MANCHESTER_THIEF_CD;
+        manchesterCooldown.set(p.identityId, next);
+        try { stmt.setManchesterCooldown.run(p.identityId, next); } catch (_) {}
+        p.manchesterRob = { amount, until: at + MANCHESTER_ROB_MS, readyAt: at + MANCHESTER_ROB_READY, fromX: p.x, fromZ: p.z, thiefId: th.id, thiefName: th.name };
+        saveCharacter(p); sendCombat(p);
+        send(p.ws, { type: 'manchesterRob', amount, thiefId: th.id, thiefName: th.name, until: p.manchesterRob.until, cooldownUntil: next, gold: p.gold });
+        break;
+      }
+    }
+  }
+}
 function handleDoor(session,msg){
   const p=session.player;
   if(!p || p.state!=='alive') return;
@@ -4385,7 +4521,7 @@ function handleChat(session,msg) {
   const kind=['idea','suggestion','quick'].includes(msg.kind) ? msg.kind : 'chat';
   // 保留发言时的角色名和版本，重建角色后历史记录仍可区分。
   try {
-    stmt.recordChat.run(at,p.identityId,p.version,p.name,inTrial(p)?'encore':p.hall?(p.room==='theater'?'theater':'hall'):'plaza',kind,text);
+    stmt.recordChat.run(at,p.identityId,p.version,p.name,inTrial(p)?'encore':p.hall?(p.room==='theater'?'theater':p.room==='manchester'?'manchester':'hall'):'plaza',kind,text);
   } catch(err) {
     console.error('[chat] save failed',err.code);
     return sendError(session.ws,'消息未保存，请稍后重试。','chat');
@@ -4483,7 +4619,7 @@ function handleMessage(session, msg) {
     if(type==='ride')return ride(session.player,msg);
     if(cars.some(c=>c.driver===session.identityId)&&!['move','chat','getRecoveryCode','leaderboard'].includes(type))return;
     if(session.player?.muscleSuit&&!['move','chat','club','getRecoveryCode','special','leaderboard','getPets','petAction','recall','sellDvd','getGear','buyDrink'].includes(type))return;
-    if(session.player?.hall && !combatRoom(session.player) && !['door','table','move','chat','getRecoveryCode','barDrink','getPets','petAction','getGear','equipGear','setFashion','recall','sellDvd'].includes(type)) return;
+    if(session.player?.hall && !combatRoom(session.player) && !['door','table','move','chat','getRecoveryCode','barDrink','getPets','petAction','getGear','equipGear','setFashion','recall','sellDvd','manchesterTravel'].includes(type)) return;
     if(session.player?.hall && session.player.room==='theater' && !['door','move','chat','getRecoveryCode','getPets','petAction','getGear','equipGear','setFashion','cast','skill','special','pickup','potion','recall','sellDvd','leaderboard','spiritMode'].includes(type)) return;
     switch (type) {
       case 'glory':
@@ -4570,6 +4706,7 @@ function handleMessage(session, msg) {
         return;
       }
       case 'door': return handleDoor(session,msg);
+      case 'manchesterTravel': return handleManchesterTravel(session,msg);
       case 'askLetter': return handleAskLetter(session,msg);
       case 'exchangeInvite': return handleExchangeInvite(session);
       case 'questInteract': return handleQuestInteract(session, msg);
@@ -4646,6 +4783,7 @@ function snapshotPlayer(p, at) {
 function sendSnapshots() {
   const at = now();
   try{veil.tick()}catch(e){console.error("veil tick",e.message)}
+  try{manchesterTick(at)}catch(e){console.error("manchester tick",e.message)}
 
   // 空间哈希先把玩家分桶，避免稀疏分布时每位玩家都扫描全体玩家。
   // 桶宽等于可见距离，因此只需检查自身及相邻 8 个桶，再做精确圆形距离过滤。
