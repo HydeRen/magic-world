@@ -6354,6 +6354,18 @@ document.getElementById('btnCloseShop').addEventListener('click', ()=> setShopOp
 
 /* 伤害飘字 */
 const dmgSprites = [];
+function healNumber(pos, text){
+  const c=document.createElement('canvas'); c.width=320; c.height=96;
+  const g=c.getContext('2d');
+  g.textAlign='center'; g.textBaseline='middle';
+  g.shadowColor='rgba(0,0,0,.9)'; g.shadowBlur=8;
+  g.font='900 50px system-ui, sans-serif'; g.fillStyle='#8efabb';
+  g.fillText(text,160,48);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));
+  sp.scale.set(2.0,.6,1);
+  sp.position.copy(pos); sp.position.x+=(Math.random()-.5)*.4;
+  scene.add(sp); dmgSprites.push({sp,life:0});
+}
 function damageNumber(pos, dmg, crit=false){
   const c = document.createElement('canvas'); c.width = 256; c.height = 96;
   const g = c.getContext('2d');
@@ -10436,6 +10448,11 @@ const Multiplayer = {
 
       else if(data.action!=='miss')CLASS_AT[data.action]=localDeadline(data.until);
       combatHint(data.message);return;
+    }
+    if(data.type==='hospitalHeal'){
+      const ppos=player.root.position.clone(); ppos.y+=2.5;
+      healNumber(ppos,'治疗中 +'+(data.amount||0));
+      return;
     }
     if(data.type==='npcHeal'){ burst(player.root.position,0x65ffbc,16,1.5,0.8); return; }
     if(data.type==='nurseHeal'){ burst(new THREE.Vector3(data.x||0,1.8,data.z||0),0x7dff9a,12,1.8,0.6,0.35,1); return; }

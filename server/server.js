@@ -1907,6 +1907,7 @@ function castleGuardTick(at){
       if(!target||Math.hypot(target.x-g.x,target.z-g.z)>3.2) continue;
       if(at<(target.shieldUntil||0)) continue;
       if(targetIsNpc){
+        g.assistId=nearestHelperPlayer(target.x,target.z,20)?.identityId || g.assistId || null;
         applyStrike(g,target,target,{weaponId:'baton',dmg:14},at);
         broadcast({type:'guardStrike',from:g.id,name:g.name,targetId:target.id,x:target.x,z:target.z,dmg:14});
       }else{
@@ -1948,6 +1949,7 @@ function campTick(at){
       sanctuaryAt(n.x,n.z)?.id==='camp' ||
       (n.target&&players.get(n.target)&&inCamp(players.get(n.target).x,players.get(n.target).z,2))
     ))||null;
+    if(target) g.assistId=nearestHelperPlayer(target.x,target.z,18)?.identityId || nearestHelperPlayer(CAMP.x,CAMP.z,20)?.identityId || g.assistId || null;
     if(g.windup){
       if(at<g.windup) continue;
       g.windup=0; g.nextAction=at+1100;
@@ -2338,7 +2340,8 @@ function tigerTick(at,visitors){
     target.x=clamp(target.x+dx/len*push,target.gate?-7:-72,target.gate?7:48);
     target.z=clamp(target.z+dz/len*push,target.gate?-58:-48,target.gate?-51:10);
     if(!target.hp){
-      finishEnemy(target,at);
+      const creditP=protectedPlayer||nearestHelperPlayer(target.x,target.z,20);
+      finishEnemy(target,at,creditP?.identityId);
       for(const p of visitors){
         if(p===protectedPlayer||Math.hypot(p.x-tiger.x,p.z-tiger.z)<20)
           send(p.ws,{type:'notice',text:'胖虎帮你击败了 '+target.name+'！'});
@@ -2380,7 +2383,8 @@ function guardTick(at){
       broadcast({type:'guardStrike',from:fan.id,name:fan.name,targetId:target.id,
         x:target.x,z:target.z,dmg});
       if(!target.hp){
-        finishEnemy(target,at);
+        const creditP=nearestHelperPlayer(target.x,target.z,22)||nearestHelperPlayer(zone.x,zone.z,30);
+        finishEnemy(target,at,creditP?.identityId);
         for(const p of players.values()){
           if(p.ws&&!p.hall&&Math.hypot(p.x-zone.x,p.z-zone.z)<30)
             send(p.ws,{type:'notice',text:`${fan.name} 打退了 ${target.name}！`});
@@ -2424,6 +2428,7 @@ function mallGuardTick(at, visitors){
       if(!target||Math.hypot(target.x-g.x,target.z-g.z)>3.2) continue;
       if(at<(target.shieldUntil||0)) continue;
       if(targetIsNpc){
+        g.assistId=nearestHelperPlayer(target.x,target.z,20)?.identityId || g.assistId || null;
         applyStrike(g,target,target,{weaponId:'baton',dmg:14},at);
         broadcast({type:'guardStrike',from:g.id,name:g.name,targetId:target.id,x:target.x,z:target.z,dmg:14});
       }else{
@@ -2473,6 +2478,7 @@ function daxingTick(at){
     const d=Math.hypot(n.x-g.x,n.z-g.z);
     if(d<best){best=d;target=n;}
   }
+  if(target) g.assistId=nearestHelperPlayer(target.x,target.z,20)?.identityId || nearestHelperPlayer(homeX,homeZ,16)?.identityId || g.assistId || null;
   if(g.windup){
     if(at<g.windup)return;
     g.windup=0; g.nextAction=at+1100;
@@ -3270,6 +3276,7 @@ function handleSpecial(session, msg) {
   const unlocked = wanted==='muscle' ? hasMuscleAccess(p) : parseSpecialSkills(p.mySpecials).includes(wanted);
   const sk = wanted && own(SPECIAL_SKILLS, wanted) && unlocked ? SPECIAL_SKILLS[wanted] : null;
   if (!sk) return sendError(p.ws, '这项特殊技能没有解锁。', 'special');
+  if ((sk.id==='taunt'||sk.id==='aforce') && inSafeZone(p.x,p.z)) return sendError(p.ws,'安全区内不能使用控制技能。','special');
   if (sk.id === 'muscle') {
     p.specialCdMs ||= {};
     if (at < (p.specialCdMs.muscle || 0) || at < (p.gcdUntil || 0)) return;
@@ -3489,6 +3496,7 @@ function grantFragment(p,n,source=''){
   if(!p||!p.ws||p.state==='dead')return false;
   p.collection=normalizeCollection(p.collection);
   const key='f'+n;
+  if(p.collection.book)return false;
   if(p.collection[key])return false;
   if(n===3&&frag3Minted()>=10)return false;
   p.collection[key]=true;
@@ -3509,7 +3517,7 @@ function fragmentQuestCredit(npc,at,participants){
   if(npc.questKind==='rabbit'){
     for(const p of participants){
       p.collection=normalizeCollection(p.collection);
-      if(p.collection.f1)continue;
+      if(p.collection.book||p.collection.f1)continue;
       p.collection.rabbitKills=Math.min(3,p.collection.rabbitKills+1);
       saveCharacter(p);sendCombat(p);
       if(p.collection.rabbitKills>=3)grantFragment(p,1,'红桃七委托完成');
@@ -3520,7 +3528,7 @@ function fragmentQuestCredit(npc,at,participants){
   if(npc===questShadowBoss){
     for(const p of participants){
       p.collection=normalizeCollection(p.collection);
-      if(p.collection.f2)continue;
+      if(p.collection.book||p.collection.f2)continue;
       grantFragment(p,2,'红桃七委托完成');
     }
   }
@@ -3528,6 +3536,7 @@ function fragmentQuestCredit(npc,at,participants){
 function rollWildFragments(p,at){
   if(!p||!p.ws||p.state==='dead')return;
   p.collection=normalizeCollection(p.collection);
+  if(p.collection.book)return;
   let got=[];
   for(const n of [1,2,4]){
     const key='f'+n;
@@ -3614,11 +3623,21 @@ function handleSeven(session,msg){
     return;
   }
 }
+function nearestHelperPlayer(x,z,maxD=20){
+  let best=null,bd=maxD;
+  for(const p of players.values()){
+    if(!p.ws||p.state!=='alive'||p.hp<=0||p.hall||p.racing)continue;
+    const d=Math.hypot(p.x-x,p.z-z);
+    if(d<bd){bd=d;best=p;}
+  }
+  return best;
+}
 // All killing blows (including friendly NPCs) resolve against the same party.
 function finishEnemy(npc, at, killerId) {
   Battle.endWindup(npc);
   const room=npc.room||'world';
   dropNpcLoot(npc,at);
+  if(killerId && players.has(killerId) && npc.dmgBy && !(npc.dmgBy[killerId]>0)) npc.dmgBy[killerId]=1;
   const participants=Object.keys(npc.dmgBy||{}).map(id=>players.get(id)).filter(p=>
     p && p.state==='alive' && p.hp>0 && (p.room||'world')===room && (!p.hall || room==='theater') &&
     (p.identityId===killerId || Rules.range(p,npc)<=Rules.creditRange));
@@ -3628,7 +3647,7 @@ function finishEnemy(npc, at, killerId) {
       if(total>0)for(const p of participants)awardXpTo(p.identityId,Math.max(1,Math.round(100*(npc.dmgBy[p.identityId]||0)/total)));
       for(const p of participants){
         p.collection=normalizeCollection(p.collection);
-        if(p.collection.f3||frag3Minted()>=10)continue;
+        if(p.collection.book||p.collection.f3||frag3Minted()>=10)continue;
         const chance=Math.min(.30,.10+.05*Math.min(4,p.collection.f3Misses||0));
         if(Math.random()<chance){ if(grantFragment(p,3,'击败孙峥'))continue; }
         p.collection.f3Misses=Math.min(4,(p.collection.f3Misses||0)+1);
@@ -3748,7 +3767,7 @@ function applyStrike(attacker,target,npc,rec,at) {
       if(npc.room==='theater')engageTheater(at);
       // 普通伤害只改变仇恨，保留当前蓄力与攻击后摇。
     }
-    if(!npc.hp){if(inTrial(attacker))encore.killed(npc);else finishEnemy(npc,at,attacker.identityId);}
+    if(!npc.hp){if(inTrial(attacker))encore.killed(npc);else finishEnemy(npc,at,attacker.identityId||attacker.assistId);}
     queueNpcUpdate(npc);
     return;
   }
@@ -3933,6 +3952,7 @@ function handlePickup(session, msg) {
   const it = pickups.get(String(msg.itemId || ''));
   if ((it?.room||'world') !== (p.room||'world')) return sendError(session.ws, '这个物品不在当前房间。', 'pickup');
   if (!it || !pickupVisible(it)) { sendError(session.ws, '这个物品已经被捡走了。', 'pickup'); return; }
+  if(it.type==='frag4' && normalizeCollection(p.collection).book) return sendError(session.ws,'你已经兑换过整书，无需再收集碎片四了。','pickup');
   if(it.type==='frag4' && normalizeCollection(p.collection).f4) return sendError(session.ws,'你已经拥有专业纸牌技巧碎片四了。','pickup');
   const dist = Math.hypot(p.x - it.x, p.z - it.z);
   if (dist > 2.1) { sendError(session.ws, '离物品太远了。', 'pickup'); return; }
@@ -4990,10 +5010,18 @@ function hospitalHealTick() {
     if (p.hall || p.state !== 'alive' || p.hp <= 0 || p.hp >= p.maxHp) continue;
     if (Math.hypot(p.x-HOSPITAL_HEAL.x, p.z-HOSPITAL_HEAL.z) > HOSPITAL_HEAL.r) continue;
     const before = Math.ceil(p.hp);
+    const prev = p.hp;
     p.hp = Math.min(p.maxHp, p.hp + HOSPITAL_HEAL.perSec * 0.25);
     if (Math.ceil(p.hp) !== before) {
+      p.hospitalHealAcc = (p.hospitalHealAcc || 0) + (p.hp - prev);
       sendCombat(p);
-      if(at>=(p.hospitalFxAt||0)){ p.hospitalFxAt=at+900; send(p.ws,{type:'npcHeal'}); }
+      if(at>=(p.hospitalFxAt||0)){
+        p.hospitalFxAt=at+900;
+        const amount=Math.max(1,Math.round(p.hospitalHealAcc));
+        p.hospitalHealAcc=0;
+        send(p.ws,{type:'hospitalHeal',amount});
+        send(p.ws,{type:'npcHeal'});
+      }
     }
   }
 }
