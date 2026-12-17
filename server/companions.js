@@ -140,7 +140,7 @@ function create({players,npcs,pickups,roomNpcs=()=>npcs,visible,collect,legal,st
     if(!t){p.petNextAt=at+150;return;}
     const ms=Math.min(520,Math.round(240+R.range(p,t)*18));
     p.petAttack={t,cardId,life:life(t),end:at+ms};
-    p.petNextAt=at+stats.interval;
+    p.petNextAt=at+Math.round(stats.interval/(p.fate?.petRate||1));
     emit(p,{type:'petLaunch',from:p.identityId,cardId,targetId:id(t),x:t.x,z:t.z,ms});
   }
   return tick;

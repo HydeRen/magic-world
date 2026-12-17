@@ -1165,7 +1165,7 @@ function sceneSession(p){
   send(p.ws,{type:'session',status:'alive',identityId:p.identityId,character:publicCharacter(p),serverTime:now()});
   sendPickups(p.ws);
 }
-const encore=require('./encore').create({players,db,send,save:saveCharacter,sync:syncNpcs,hit:theaterHitPlayer,
+const arena={players,db,send,save:saveCharacter,sync:syncNpcs,hit:theaterHitPlayer,
   eligible:p=>!drivenCar(p)&&!p.racing&&!p.muscleSuit&&!p.quizPending&&!p.star&&
     !(now()<p.stunUntil||now()<p.sleepUntil||now()<(p.lastCombatAt||0)+5000),
   enter(p,id,i,old){
@@ -1183,6 +1183,14 @@ const encore=require('./encore').create({players,db,send,save:saveCharacter,sync
     if(online)sceneSession(p);
   },
   refresh(p){if(players.get(p.identityId)===p)sendCombat(p)}
+};
+const encore=require('./encore').create(arena);
+const fate=require('./fate').create({...arena,now,armor:playerArmor,power:skillPower,absorb:Companions.absorb,
+  eligible:p=>arena.eligible(p)&&!encore.has(p),
+  clean(p){
+    p.combatEpoch++;Companions.reset(p);
+    const sp=spirits.get(p.identityId);if(sp)sp.targetId=null;
+  }
 });
 const car=cars[0]; // 兼容旧快照字段 car（主车 = 奥迪 TTS）
 const carById=new Map(cars.map(c=>[c.id,c]));
@@ -1284,7 +1292,7 @@ function keepDeadlines(p){
 function deactivateSession(session) {
   const p = session.player;
   if (p && players.get(p.identityId) === p) {
-    encore.detach(p);spirits.delete(p.identityId);
+    encore.detach(p);fate.detach(p);spirits.delete(p.identityId);
     leaveStars(p);
     racing.detach(p);
     park(p,true);
@@ -1383,7 +1391,7 @@ function handleHello(session, msg) {
   if (old && old !== session) {
     const oldPlayer = old.player;
     if (oldPlayer && players.get(identity.id) === oldPlayer) {
-      encore.detach(oldPlayer);spirits.delete(oldPlayer.identityId);
+      encore.detach(oldPlayer);fate.detach(oldPlayer);spirits.delete(oldPlayer.identityId);
       racing.detach(oldPlayer);
       park(oldPlayer,true);
       saveCharacter(oldPlayer);
@@ -1444,7 +1452,7 @@ function handleHello(session, msg) {
   }
   const p = activateCharacter(ch, session);
   send(session.ws, { type: 'session', status: 'alive', identityId: identity.id, character: publicCharacter(p), serverTime: now(), ...extra });
-  racing.resume(p);encore.resume(p);
+  racing.resume(p);encore.resume(p);fate.resume(p);
   deliverDreamPayouts(p);
   sendQuestState(p);
   sendPickups(session.ws);
@@ -1603,7 +1611,7 @@ function handleCast(session,msg) {
   if(!pick) return combatReply(p,'basic',0,'没有可攻击的目标 · 检查距离和遮挡');
   const target=pick.target, targetId=target.identityId || target.id;
   const profile=Battle.attackProfile(p,pick.d);
-  p.attackUntil=at+profile.cooldownMs;
+  p.attackUntil=at+Math.round(profile.cooldownMs/(p.fate?.rate||1));
   const dmg=Math.round(Rules.power(cls,p.level,wandAtk(p))*(fitnessActive(p,at)?1.05:1));
   const fx=Rules.effectFor(cls.id,p.wandId),flipBoost=at<p.flipUntil;
   const forced=!!p.forcedBoost && at<p.forcedBoostUntil;
@@ -2057,7 +2065,7 @@ const theaterNpcs=[
     goal:null, target:null, aggroUntil:0, dmgBy:{}, speed:2.7, atkRange:1.9, baseDmg:24, attackMs:2200, windupMs:1000 },
 ];
 const theaterNpcById=new Map(theaterNpcs.map(n=>[n.id,n]));
-const roomNpcs=p=>inTrial(p)?encore.units(p.room):(p?.room==='theater')?theaterNpcs:npcs;
+const roomNpcs=p=>p?.fate?p.fate.units:inTrial(p)?encore.units(p.room):(p?.room==='theater')?theaterNpcs:npcs;
 const allCombatNpcs=room=>room==='theater'?theaterNpcs:npcs;
 let bossAt=now()+180000;
 for(const n of npcs) {
@@ -2097,10 +2105,10 @@ let npcFlush=null;
 refreshRaid(now());
 function activeNpcs(room='world') {
   const at=now();
-  const list=room.startsWith('encore-')?encore.units(room):room==='theater'?theaterNpcs:npcs.filter(n=>n.room!=='theater');
-  return list.filter(n=>n.hp>0).map(({id,name,hostile,x,y,z,hp,maxHp,radius,windup,castMs,tx,tz,angle,moving,rank,gate,fan,host,targetId,vulnerableUntil,mode,modelKind,questKind,gender,sleepUntil,slowUntil,ribbonUntil,inCar,level,armor,room,windupKind,aoeRange}) => {
+  const list=room.startsWith('encore-fate-')?fate.units(room):room.startsWith('encore-')?encore.units(room):room==='theater'?theaterNpcs:npcs.filter(n=>n.room!=='theater');
+  return list.filter(n=>n.hp>0).map(({id,name,hostile,x,y,z,hp,maxHp,radius,windup,castMs,tx,tz,angle,moving,rank,gate,fan,host,targetId,vulnerableUntil,mode,modelKind,questKind,gender,sleepUntil,slowUntil,ribbonUntil,inCar,level,armor,room,windupKind,aoeRange,tint}) => {
     const castLeft=Math.max(0,(windup||0)-at);
-    return {id,name,hostile,x,y:(y??(host?0:undefined)),z,hp,maxHp,radius,windup,castLeft,castMs:castLeft>0?(castMs||0):0,windupKind:windupKind||null,windupRadius:windupKind==='aoe'?(aoeRange||6):undefined,
+    return {id,name,hostile,tint,x,y:(y??(host?0:undefined)),z,hp,maxHp,radius,windup,castLeft,castMs:castLeft>0?(castMs||0):0,windupKind:windupKind||null,windupRadius:windupKind==='aoe'?(aoeRange||6):undefined,
       tx,tz,angle,moving,rank,gate,fan,host,targetId,marked:vulnerableUntil>at,asleep:sleepUntil>at,slowed:slowUntil>at,ribbon:ribbonUntil>at,mode:mode||null,modelKind:modelKind||null,questKind:questKind||null,gender:gender||undefined,inCar:!!inCar,level:level||1,armor:armor||0,room:room||'world',snackStock:host?ensureSnack(at):undefined};
   });
 }
@@ -2897,7 +2905,7 @@ function npcTick() {
   const at = now();
   glory.update(at);
   theaterTick(at);
-  encore.tick(at);
+  encore.tick(at);fate.tick(at);
   bonfireTick(at);
   spiritTick(at);
   if(at>=nextWave) refreshRaid(at);
@@ -3373,6 +3381,7 @@ function classSkill(p,msg) {
   const pick=requiresTarget?pickSkillTarget(p,msg):null;
   if(requiresTarget && !pick) return fail('没有可见的射程内目标');
   const t=pick?.target;
+  if(p.fate&&t?.tags?.includes('霸体')&&['hypnosis','pull'].includes(id))return fail('霸体免疫控制');
   if(t){event.tx=t.x;event.tz=t.z;}
   switch(id){
     case 'doubleFlip':
@@ -3487,7 +3496,7 @@ function classSkill(p,msg) {
     }
     default:return;
   }
-  p.skillCdMs[id]=at+def.cd;
+  p.skillCdMs[id]=at+Math.round(def.cd*(p.fate?.cd||1));
   p.gcdUntil=at+Rules.skillLock;
   broadcast({...event,until:p.skillCdMs[id],lockUntil:p.gcdUntil,serverTime:at},null,p.room||'world');
 }
@@ -3741,7 +3750,10 @@ function applyStrike(attacker,target,npc,rec,at) {
   const basic=rec.weaponId===Rules.basic.id;
   const defense=target.identityId?playerArmor(target):(Number(target.armor)||0);
   const {crit:rolledCrit,doubleFlip,forced,dmg:rolled,vulnerable:wasVuln,missed}=Battle.rollHit(attacker,target,rec,at,defense);
-  const dmg=Companions.absorb(target,rolled,at),crit=rolledCrit||!!rec.petCrit;
+  const run=attacker.fate;
+  if(npc?.room?.startsWith('encore-fate-')&&(!run||run.id!==npc.room||run.phase!=='fight'||!run.units.includes(npc)))return;
+  const bonus=run?.strike(npc,rec,rolled);
+  const dmg=Companions.absorb(target,bonus?.dmg??rolled,at),crit=rolledCrit||!!rec.petCrit||!!bonus?.crit;
   if(attacker.identityId&&!rec.pet&&rec.weaponId!=='spirit')Companions.note(attacker,target,at,false);
   if(target.identityId)Companions.note(target,attacker,at,true);
   if(rec.weaponId==='snowfall') target.slowUntil=at+2000;
@@ -3767,6 +3779,7 @@ function applyStrike(attacker,target,npc,rec,at) {
       if(npc.room==='theater')engageTheater(at);
       // 普通伤害只改变仇恨，保留当前蓄力与攻击后摇。
     }
+    if(run){run.proc(npc,rec,dealt);return}
     if(!npc.hp){if(inTrial(attacker))encore.killed(npc);else finishEnemy(npc,at,attacker.identityId||attacker.assistId);}
     queueNpcUpdate(npc);
     return;
@@ -4415,6 +4428,11 @@ function handleMessage(session, msg) {
     if (type === 'hello') return handleHello(session, msg);
     if (!session.authenticated) { sendError(session.ws, '连接还没有完成登录。', 'auth'); return; }
     const actor=session.player;
+    if(actor&&type==='fate')return fate.handle(actor,msg);
+    if(actor?.fate){
+      if(type==='potion')return fate.potion(actor);
+      if(type==='encore'||(actor.fate.phase!=='fight'&&!['chat','getRecoveryCode'].includes(type)))return;
+    }
     if(actor&&type==='encore'&&actor.state==='alive')return encore.handle(actor,msg);
     if(inTrial(actor)){
       if(!['move','cast','skill','potion','chat','getRecoveryCode'].includes(type))return;
@@ -4765,6 +4783,8 @@ const STATIC_FILES = {
   '/fashion-ui.js': 'fashion-ui.js',
   '/thumbs.js': 'thumbs.js',
   '/panels.css': 'panels.css',
+  '/fate.js':'fate.js',
+  '/fate.css':'fate.css',
   '/encore.js':'encore.js',
   '/regalia.js':'regalia.js',
   '/encore.css':'encore.css',

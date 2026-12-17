@@ -21,9 +21,12 @@ for(const row of [
   ['deck','扑克牌','#fff2cc',10000],['rose','玫瑰花瓣','#ff779e',15000],['star','星光','#ffda6f',20000],
   ['rainbow','彩虹','#89ffe0',30000],['bolt','闪电','#72dfff',40000],['coin','金钱的味道','#ffca40',50000]
 ])add('trail',...row);
+const fateAwards={destiny:1,wheel:5,prism:10,miracle:20};
+for(const [id,name,slot] of [['destiny','命运掌控者','title'],['wheel','命运轮盘','ring'],['prism','幻彩扑克牌','trail'],['miracle','奇迹魔术师','title']])
+  add(slot,id,name,'#f8cd78',0,0,'命运魔境通关 '+fateAwards[id]+' 次');
 const num=v=>Number.isSafeInteger(v)&&v>0?v:0;
 function read(v={}){
-  return {stamps:num(v?.stamps),wins:num(v?.wins),plus:Math.min(num(v?.plus),5),
+  return {fateWins:num(v?.fateWins),stamps:num(v?.stamps),wins:num(v?.wins),plus:Math.min(num(v?.plus),5),
     bought:items.filter(i=>i.gold&&Array.isArray(v?.bought)&&v.bought.includes(i.id)).map(i=>i.id),
     title:v?.title||'',ring:v?.ring||'',trail:v?.trail||''};
 }
@@ -36,6 +39,7 @@ function create({db,stmt,save,send,combat,nearShop,nearCloth,fullDeck}){
   }
   function owns(p,id){
     const g=p.glory;
+    if(Object.hasOwn(fateAwards,id))return (g.fateWins||0)>=fateAwards[id];
     switch(id){
       case 'new':return p.level>=10;
       case 'clear':return g.wins>=1;

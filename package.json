@@ -14,6 +14,9 @@
   },
   "dependencies": {
     "better-sqlite3": "^11.8.1",
+    "miaoda-game-reward-core": "0.3.1",
+    "miaoda-game-stats-core": "0.3.1",
+    "miaoda-game-status-core": "0.3.1",
     "miaoda-game-wave-core": "0.3.1",
     "three": "^0.160.0",
     "ws": "^8.18.0"

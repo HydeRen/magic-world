@@ -57,9 +57,10 @@ function unit(){
   const e=loot.pets.pets.H4;
   for(let i=0;i<53;i++)C.walk(loot.q,2,1000+i*200);
   assert.equal(e.bond,1);
-  assert(R.sightBlocked(40,66,40,78));assert(R.sightBlocked(-48,42,-34,42));
+  // 奥莱改建后，检查新医院、培根店和西侧楼的实际墙体，保留旧空地的视线。
+  assert(!R.sightBlocked(40,66,40,78));assert(R.sightBlocked(50,70,50,87));assert(R.sightBlocked(-48,42,-34,42));
   assert(!R.sightBlocked(-4,-60,4,-60));assert(!R.sightBlocked(-36,42,-34,42));
-  for(const [x,z] of [[0,72],[-39,57],[-40,41],[0,-70],[-42,162],[132,82],[-175,-116],[136,108]]){
+  for(const [x,z] of [[10,78.5],[-51,57],[-40,41],[0,-70],[-42,162],[132,82],[-175,-116],[136,108]]){
     const a=R.pushWalls({x,z},.55);assert(R.range(a,{x,z})>1);
     assert(R.range(a,R.pushWalls({...a},.55))<1e-6);
   }
