@@ -8831,7 +8831,7 @@ function setNpcs(items){
       }
       wizard.label.material.color.setHex(color);
       wizard.label.scale.x=3.4;
-      if(wizard._outfitId==='stage'||wizard._outfitId==='shadowBoss'){ wizard.label.material.depthTest=false; wizard.label.renderOrder=25; }
+      if(wizard._outfitId==='stage'||wizard._outfitId==='shadowBoss'){ wizard.label.material.depthTest=false; wizard.label.material.needsUpdate=true; wizard.label.renderOrder=25; }
       wizard.orbMat.emissive.setHex(color);
       wizard.root.traverse(o=>o.castShadow=false);
       const cone=data.hostile&&!data.rank;
@@ -8847,7 +8847,13 @@ function setNpcs(items){
         const custom=data.modelKind==='sunzheng'||data.modelKind==='shill'||data.modelKind==='wangzhe'||data.modelKind==='hongtaoqi'||data.modelKind==='daxing';
         const scale=inEncore&&data.modelKind==='dove'?0.81:custom?(data.modelKind==='sunzheng'?1.08:1.0):(data.rank==='boss'?1.65:1.16);
         wizard.body.scale.setScalar(scale);
-        if(!custom)wizard.label.position.y=2.9*scale;
+        if(!custom){
+          // 高礼帽按缩放后的帽顶算名字高度（谢幕人首领帽顶约3.0×1.65≈5.0，固定2.9×缩放会压在帽子中间）
+          let ly=2.9*scale;
+          if(wizard._outfitId==='stage') ly=Math.max(ly,3.35*scale);
+          else if(wizard._outfitId==='shadowBoss') ly=Math.max(ly,3.7*scale);
+          wizard.label.position.y=ly;
+        }
       }
       const hpBar=data.hostile ? makeHpBarSprite() : null;
       if(hpBar){
