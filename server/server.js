@@ -964,6 +964,7 @@ function publicCharacter(c) {
     recallUntil: c.recallAt || 0,
     drunkLevel: now()<(c.drunkUntil||0)?(c.drunkLevel||0):0,
     drunkUntil: c.drunkUntil || 0,
+    fitnessUntil: now()<(c.fitnessUntil||0)?c.fitnessUntil:0,
     pets: c.pets ? normalizePets(c.pets) : freshPets(),
     bpcc: normalizeBpcc(c.bpcc),
     muscleSuit: !!c.muscleSuit,
@@ -1600,7 +1601,7 @@ function handleCast(session,msg) {
   const target=pick.target, targetId=target.identityId || target.id;
   const profile=Battle.attackProfile(p,pick.d);
   p.attackUntil=at+profile.cooldownMs;
-  const dmg=Rules.power(cls,p.level,wandAtk(p));
+  const dmg=Math.round(Rules.power(cls,p.level,wandAtk(p))*(fitnessActive(p,at)?1.05:1));
   const fx=Rules.effectFor(cls.id,p.wandId),flipBoost=at<p.flipUntil;
   const forced=!!p.forcedBoost && at<p.forcedBoostUntil;
   p.forcedBoost=false; p.forcedBoostUntil=0;
@@ -1663,7 +1664,7 @@ function killPlayer(target, attacker, weaponId = '') {
   target.sleepUntil = 0;
   target.moving = false;
   target.muscleSuit = false;
-  target.drunkLevel=0; target.drunkUntil=0;
+  target.drunkLevel=0; target.drunkUntil=0; target.fitnessUntil=0;
   target.collection=normalizeCollection(target.collection);
   if(target.collection.bearOut){target.collection.bearOut=false;target.collection.bearAuto=true;}
 
@@ -1834,6 +1835,9 @@ npcs.push({id:'wangzhe',name:'王哲',hostile:false,fan:true,modelKind:'wangzhe'
 const SEVEN_POINT={x:17.5,z:70.5};
 npcs.push({id:'hongtaoqi',name:'红桃七',hostile:false,spots:[[SEVEN_POINT.x,SEVEN_POINT.z]],maxHp:400,radius:3.2,
   x:SEVEN_POINT.x,z:SEVEN_POINT.z,angle:-1.9,moving:false,tx:SEVEN_POINT.x,tz:SEVEN_POINT.z,windup:0,castMs:0,nextGuardAt:0,modelKind:'hongtaoqi'});
+const DAXING_POINT={x:3,z:68.5};
+npcs.push({id:'daxing',name:'健身私教·大星',hostile:false,fan:true,fitnessCoach:true,modelKind:'daxing',spots:[[DAXING_POINT.x,DAXING_POINT.z]],maxHp:400,radius:3.2,
+  x:DAXING_POINT.x,z:DAXING_POINT.z,angle:Math.PI,moving:false,tx:DAXING_POINT.x,tz:DAXING_POINT.z,windup:0,castMs:0,nextAction:0,homeX:DAXING_POINT.x,homeZ:DAXING_POINT.z});
 const WANGZHE_POINT={x:-30,z:70.5};
 const MEI_BEER_POINT={x:-94.6,z:30.2};
 const BEER_TAP_POINT={x:-82.5,z:26};
@@ -2055,7 +2059,7 @@ for(const n of npcs) {
   if(n.hostile) n.hp=0;
   else spawnNpc(n,n.spots[crypto.randomInt(n.spots.length)]);
 }
-{ const wz=npcs.find(n=>n.id==='wangzhe'); if(wz) wz.angle=Math.PI; }
+{ const wz=npcs.find(n=>n.id==='wangzhe'); if(wz) wz.angle=Math.PI; const dx=npcs.find(n=>n.id==='daxing'); if(dx) dx.angle=Math.PI; }
 // 小径两侧是地图生成时预留的空地。保留中间通往研讨厅的路线。
 const gateSpots=[[-5,-57],[5,-57],[-2,-53],[2,-53],[0,-55]];
 const raidSpots=[[-14,-24],[14,-22],[-24,-34],[12,-32],[-38,-30],[28,-40],[-46,-46],[36,-52]];
@@ -2446,6 +2450,54 @@ function mallGuardTick(at, visitors){
       }else g.moving=false;
     }
   }
+}
+// 大星健身私教：引怪到健身角她就出手（比保安强一档，伤害 18），离开她的活动范围就回去接着练
+function daxingTick(at){
+  const g=npcs.find(n=>n.id==='daxing'&&n.fitnessCoach);
+  if(!g||!g.hp)return;
+  const homeX=g.homeX??DAXING_POINT.x, homeZ=g.homeZ??DAXING_POINT.z;
+  const nearHome=(x,z,r)=>Math.hypot(x-homeX,z-homeZ)<=r;
+  let target=null,best=Infinity;
+  for(const n of npcs){
+    if(!n.hostile||!n.hp||n.room==='theater'||n.room?.startsWith('encore-'))continue;
+    const nearCoach=nearHome(n.x,n.z,12);
+    const tp=n.target?players.get(n.target):null;
+    const threatening=tp&&tp.hp>0&&!tp.hall&&nearHome(tp.x,tp.z,10);
+    if(!nearCoach&&!threatening)continue;
+    const d=Math.hypot(n.x-g.x,n.z-g.z);
+    if(d<best){best=d;target=n;}
+  }
+  if(g.windup){
+    if(at<g.windup)return;
+    g.windup=0; g.nextAction=at+1100;
+    if(!target||Math.hypot(target.x-g.x,target.z-g.z)>3.4)return;
+    applyStrike(g,target,target,{weaponId:'fitness',dmg:FITNESS_DMG},at);
+    broadcast({type:'guardStrike',from:g.id,name:g.name,targetId:target.id,x:target.x,z:target.z,dmg:FITNESS_DMG});
+    return;
+  }
+  if(target){
+    const d=Math.hypot(target.x-g.x,target.z-g.z);
+    g.angle=Math.atan2(target.x-g.x,target.z-g.z);
+    g.tx=target.x; g.tz=target.z;
+    if(d>2.3){
+      const step=Math.min(d,1.35);
+      const nx=g.x+Math.sin(g.angle)*step, nz=g.z+Math.cos(g.angle)*step;
+      if(nearHome(nx,nz,14)){ g.x=nx; g.z=nz; g.moving=true; }
+      else g.moving=false;
+      Rules.pushWalls(g,.45);
+    }else{
+      g.moving=false;
+      if(at>=(g.nextAction||0)){ g.castMs=520; g.windup=at+520; }
+    }
+    return;
+  }
+  const dh=Math.hypot(homeX-g.x,homeZ-g.z);
+  if(dh>0.4){
+    g.angle=Math.atan2(homeX-g.x,homeZ-g.z);
+    g.x+=Math.sin(g.angle)*Math.min(dh,1.05); g.z+=Math.cos(g.angle)*Math.min(dh,1.05);
+    g.moving=true; g.tx=homeX; g.tz=homeZ;
+    Rules.pushWalls(g,.45);
+  }else g.moving=false;
 }
 const NURSE_CHASE_LINES={
   'nurse-1':['那是医院的救护车，不是网约车！','抢救护车，你要不要脸！','站住！再开我喊保安了！','病人还等着呢，你有没有良心！','别跑了，我记住你车牌了！','把车停下，不然我追到你下不了车！'],
@@ -2859,6 +2911,7 @@ function npcTick() {
   tigerTick(at,visitors);
   guardTick(at);
   mallGuardTick(at,visitors);
+  daxingTick(at);
   castleGuardTick(at);
   campTick(at);
 
@@ -2882,7 +2935,7 @@ function npcTick() {
 }
 const CLASS_SKILLS=Rules.skills;
 function skillPower(p){
-  return Rules.power(classOf(p),p.level,wandAtk(p));
+  return Math.round(Rules.power(classOf(p),p.level,wandAtk(p))*(fitnessActive(p,now())?1.05:1));
 }
 function areaStrike(p,action,at,test,dmg) {
   const blocked=combatRoom(p)?(()=>false):sightBlocked;
@@ -3501,6 +3554,23 @@ function syncBearRoom(p){
 function sendSevenState(p,extra={}){
   p.collection=normalizeCollection(p.collection);
   send(p.ws,{type:'sevenState',collection:p.collection,frag3Left:Math.max(0,10-frag3Minted()),gold:p.gold,...extra});
+}
+const FITNESS_PRICE=100, FITNESS_MS=300000, FITNESS_DMG=18;
+function fitnessActive(p,at){ return at<(p?.fitnessUntil||0); }
+function sendFitnessState(p){
+  p.collection=normalizeCollection(p.collection);
+  send(p.ws,{type:'fitnessState',fitnessUntil:p.fitnessUntil||0,gold:p.gold,price:FITNESS_PRICE});
+}
+function handleFitness(session,msg){
+  const p=session.player, at=now();
+  if(!p||p.state!=='alive'||p.hp<=0)return;
+  if(String(msg?.action||'state')==='state'){sendFitnessState(p);return;}
+  if(Math.hypot(p.x-DAXING_POINT.x,p.z-DAXING_POINT.z)>5.5)return sendError(p.ws,'请到培根魔术广场找大星上私教课。','fitness');
+  if(p.gold<FITNESS_PRICE)return sendError(p.ws,`金币不够，私教热身需要 ${FITNESS_PRICE} 金。`,'fitness');
+  p.gold-=FITNESS_PRICE;
+  p.fitnessUntil=at+FITNESS_MS;
+  saveCharacter(p);sendCombat(p);sendFitnessState(p);
+  send(p.ws,{type:'notice',text:`🏋️ 大星的私教课完成：热身状态 5 分钟，攻击和移速 +5%！`});
 }
 function handleSeven(session,msg){
   const p=session.player,at=now();
@@ -4346,6 +4416,9 @@ function handleMessage(session, msg) {
         return;
       case 'seven':
         if(actor&&actor.state==='alive'&&actor.hp>0)return handleSeven(session,msg);
+        return;
+      case 'fitness':
+        if(actor&&!actor.hall&&actor.state==='alive'&&actor.hp>0)return handleFitness(session,msg);
         return;
       case 'eat':{
         const p=session.player;

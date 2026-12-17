@@ -644,6 +644,11 @@
   .sevenOwned{color:#7ee787}
   .sevenMiss{color:#b8a7d6}
   .sevenCode{font:bold 22px ui-monospace,monospace;letter-spacing:2px;color:#ffe6b0;background:#17121f;border:1px solid #d9ab4f;border-radius:10px;padding:8px 10px;text-align:center;margin:8px 0}
+  #fitnessDialog{width:min(94vw,400px);color:#ffefd2;background:linear-gradient(165deg,#241a12,#120c08);border:1px solid #d9ab4f;border-radius:18px;padding:0;overflow:hidden}
+  #fitnessDialog::backdrop{background:rgba(20,10,4,.55)}
+  #fitnessDialog header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:linear-gradient(90deg,#17121f,#241a12)}
+  #fitnessDialog header b{color:#ffd98a}
+  #fitnessDialog .dreamBody{padding:10px 12px}
 </style>
 <link rel="stylesheet" href="/panels.css?v=6-bond">
 <style>
@@ -908,6 +913,15 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <header><div><b>红桃七 · 培根魔术特约专柜</b><small>碎片兑换 · 整书验证码 · 巨型泰迪熊</small></div><button id="closeSeven" aria-label="关闭红桃七">✕</button></header>
   <div class="dreamBody" id="sevenBody"></div>
 </dialog>
+<dialog id="fitnessDialog">
+  <header><div><b>大星 · 健身私教</b><small>培根魔术广场 · 热身训练</small></div><button id="closeFitness" aria-label="关闭私教课">✕</button></header>
+  <div class="dreamBody">
+    <div style="line-height:1.65;font-size:14px">大星：上私教课么？认真练五分钟，攻击和脚步都轻快一些。100 金币一节。</div>
+    <div id="fitnessState" style="color:#ffd76a;font-weight:800;margin:10px 0">—</div>
+    <button id="fitnessBuy" type="button" style="width:100%;min-height:44px;border-radius:12px;border:1px solid #d9ab4f;background:#6a4720;color:#ffe6b0;font:bold 15px system-ui">上私教课 · 100 金币</button>
+    <div class="tigerNote">热身状态持续 5 分钟：攻击 +5%、移速 +5%。到期自动结束，死亡清零。</div>
+  </div>
+</dialog>
 <dialog id="drinkDialog">
   <header><div><b id="drinkTitle">买酒</b><small id="drinkSub"></small></div><button id="closeDrink" aria-label="关闭买酒">✕</button></header>
   <div class="dreamBody">
@@ -1152,7 +1166,7 @@ import {starParty,prepareStars} from '/star-party.js?v=17';
 import {cardView} from '/flying-card.js?v=4';
 import {fashionPanel} from '/fashion-ui.js?v=2';
 import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=12-quality';
-import {decorate, batchScenery, buildWorldChunks, refreshWorldChunks, makeWorldLod, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature,makeSunzhengCreature,makeShillCreature,makeWangZheCreature,makeHongTaoQiCreature,makeTeddyBear} from '/art.js?v=4-seven';
+import {decorate, batchScenery, buildWorldChunks, refreshWorldChunks, makeWorldLod, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature,makeSunzhengCreature,makeShillCreature,makeWangZheCreature,makeHongTaoQiCreature,makeTeddyBear,makeDaxingCreature} from '/art.js?v=5-daxing';
 
 /* 入口统一：所有人只用 IP 入口（http://107.174.42.43:8000/）。
    从域名入口打开时，把本机已有的游客设备身份放到 URL 片段带过去并跳转；
@@ -2306,6 +2320,31 @@ function nearShop(){
   clothRing.rotation.x=-Math.PI/2;
   clothRing.position.set(-14,.14,68);
   scene.add(clothRing);
+  // 大星健身角：瑜伽垫 + 哑铃架 + 壶铃 + 训练凳（培根魔术左侧广场）
+  {
+    const fc=new THREE.Group(); scene.add(fc);
+    const fcAdd=(geo,mat,x,y,z,ry=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.y=ry;m.castShadow=m.receiveShadow=true;fc.add(m);return m;};
+    const mat1=fcAdd(new THREE.BoxGeometry(2.0,.06,.75),std(0x7a5ea8),1.2,.09,66.2,.35);
+    void mat1;
+    fcAdd(new THREE.BoxGeometry(1.9,.1,.28),OM.metal,5.4,.55,66.6,.2);
+    for(const sx of [-1,1]) fcAdd(new THREE.BoxGeometry(.12,.9,.5),OM.metal,5.4+sx*.85,.45,66.6,.2);
+    for(let i=0;i<3;i++){
+      const bx=4.75+i*.65;
+      const bar=fcAdd(new THREE.CylinderGeometry(.035,.035,.55,8),OM.metal,bx,.98,66.6,.2); bar.rotation.z=Math.PI/2; bar.rotation.y=.2;
+      for(const s of [-1,1]){ const disc=fcAdd(new THREE.CylinderGeometry(.13,.13,.06,12),std(0x2b2f36),bx+s*.24,.98,66.6+s*.05); disc.rotation.z=Math.PI/2; }
+    }
+    const kb=fcAdd(new THREE.SphereGeometry(.24,14,12),std(0x3a3f47),-.2,.24,69.2);
+    void kb;
+    const handle=fcAdd(new THREE.TorusGeometry(.16,.035,6,16,Math.PI),std(0x3a3f47),-.2,.46,69.2);
+    void handle;
+    fcAdd(new THREE.BoxGeometry(1.7,.14,.45),OM.wood,4.4,.5,64.6,-.3);
+    for(const sx of [-1,1]) fcAdd(new THREE.BoxGeometry(.12,.5,.4),OM.metal,4.4+sx*.7,.25,64.6,-.3);
+    fcAdd(new THREE.SphereGeometry(.16,10,8),std(0xb5324c),2.2,.16,65.2);
+    fcAdd(new THREE.SphereGeometry(.13,10,8),std(0x3a3f47),2.55,.13,65.45);
+    const fcSign=makeNameSprite('🏋️ 大星健身角');
+    fcSign.material.color.setHex(0x9fe8ff); fcSign.scale.set(3.2,.8,1); fcSign.position.set(2.6,3.1,67.8); fc.add(fcSign);
+    addObstacle(1.2,66.2,.7); addObstacle(5.4,66.6,.85); addObstacle(-.2,69.2,.4); addObstacle(4.4,64.6,.8); addObstacle(2.2,65.2,.3);
+  }
 }
 
 /* ---------- BPCC 印厂：东区独立厂房（自产扑克 · 不卖成品） ---------- */
@@ -5797,7 +5836,7 @@ player.root.rotation.y = Math.PI; // 面向北方的喷泉/城堡
 let combat = null;
 function freshCombat(classId){
   const cls = CLASSES[classId] || CLASSES.card;
-  return { hp:cls.hp, maxHp:cls.hp, level:1, xp:0, letters:0, invite:false, gold:50, kills:0, wandId:'', potions:0, silver:{walking:0,morgan:0}, inventory:{dvd:0}, collection:null, stats:null, recallUntil:0, drunkLevel:0, drunkUntil:0,
+  return { hp:cls.hp, maxHp:cls.hp, level:1, xp:0, letters:0, invite:false, gold:50, kills:0, wandId:'', potions:0, silver:{walking:0,morgan:0}, inventory:{dvd:0}, collection:null, stats:null, recallUntil:0, drunkLevel:0, drunkUntil:0, fitnessUntil:0,
            dead:false, deadUntil:0, rerollShown:false, deathSeq:0,
            vulnerableUntil:0, slowUntil:0, shieldUntil:0, stunUntil:0, sleepUntil:0, forcedBoost:false, mySpecials:[], pets:null, lastAttackerId:null, lastAttackerName:'' };
 }
@@ -5835,6 +5874,7 @@ function applyServerCharacter(ch, opts = {}){
   combat.recallUntil = Number(ch.recallUntil || 0);
   combat.drunkLevel = ch.drunkLevel || 0;
   combat.drunkUntil = localDeadline(ch.drunkUntil);
+  combat.fitnessUntil = localDeadline(ch.fitnessUntil);
   snack.hidden=!ch.skewer;
   combat.dead = !!ch.dead;
   combat.deadUntil = ch.dead ? localDeadline(ch.deadUntil) : 0;
@@ -7323,6 +7363,10 @@ const smallTalk={
     ['垃圾哪儿多？',['舞台后场一圈，扫完才算筹备齐，先去东头看看。','舞台后场一圈最多。先去东头看看，那边刚清完。']],
     ['老鼠呢？',['粮仓边有动静就去抓，听见吱吱声别犹豫。','听见吱吱声别犹豫，粮仓边的鼠窝我都标记好了。']]],
     {today:['寿宴今天！后场我扫了三遍，亮堂堂的，寿星走过都带风！']}],
+  daxing:[['上私教课么？','今天练了吗？','来，跟我活动活动？'],[
+    ['私教课多少钱？',['100 金币一节，热身五分钟，攻击和脚步都轻快些。']],
+    ['练什么？',['先热身。敌人来了我帮你一起打，你站我旁边别乱跑。']],
+    ['敌人来了怎么办？',['引到我身边来，我帮你打。别跑太远，我只在广场这一片活动。']]]],
   wangzhe:[['喝点吗？','来一杯白酒？','今儿整点白的？'],[
     ['多少钱？',['二十金一杯，烈是烈了点，先干为敬。']],
     ['造梦工厂卖什么？',['啊Force教学，旁边摊位就能买，我这儿只管酒。']],
@@ -7627,6 +7671,26 @@ function openSevenPanel(){
   if(sevenState)renderSeven();
 }
 document.getElementById('closeSeven').onclick=()=>sevenPanel.close();
+/* ---------- 大星私教课：100 金热身 5 分钟（攻击/移速 +5%） ---------- */
+const fitnessDialog=document.getElementById('fitnessDialog');
+let fitnessState=null;
+function renderFitness(){
+  if(!fitnessState)return;
+  const left=Math.max(0,Math.ceil(((fitnessState.fitnessUntil||0)-Date.now())/1000));
+  const el=document.getElementById('fitnessState');
+  if(el)el.textContent=(left>0?`热身中，还剩 ${Math.floor(left/60)}分${String(left%60).padStart(2,'0')}秒`:'当前没有热身状态')+` · 金币 ${fitnessState.gold}`;
+  const buy=document.getElementById('fitnessBuy');
+  if(buy)buy.disabled=fitnessState.gold<(fitnessState.price||100);
+}
+function openFitnessPanel(){
+  resetGameInput();
+  Multiplayer.sendEvent({type:'fitness',action:'state'});
+  closeOtherPanels(fitnessDialog);
+  if(!fitnessDialog.open)fitnessDialog.showModal();
+  if(fitnessState)renderFitness();
+}
+document.getElementById('fitnessBuy').onclick=()=>Multiplayer.sendEvent({type:'fitness',action:'buy'});
+document.getElementById('closeFitness').onclick=()=>fitnessDialog.close();
 /* ---------- 买酒：王哲白酒（晕）/ 青岛啤酒（回血，梅姐与环形打酒柱双入口） ---------- */
 const drinkDialog=document.getElementById('drinkDialog');
 let drinkKind='beer';
@@ -8251,7 +8315,7 @@ function updatePlayer(dt, t){
   const nowMs = performance.now();
   const slowed = nowMs < combat.slowUntil;
   const beforeX=player.root.position.x,beforeZ=player.root.position.z;
-  const speed = 6 * (running ? 2 : 1) * Math.min(mag, 1) * myClass().speedMul * (slowed ? 0.7 : 1);
+  const speed = 6 * (running ? 2 : 1) * Math.min(mag, 1) * myClass().speedMul * (slowed ? 0.7 : 1) * (performance.now()<(combat.fitnessUntil||0)?1.05:1);
 
   if(track.active){
     track.tick(dt,blocked?0:move.dot(fwd),blocked?0:move.dot(right),!!(blocked||braking||keys.Space));
@@ -8670,7 +8734,7 @@ function setNpcs(items){
         'mall-guard-1':0x2c5545,'mall-guard-2':0x2c4a63,'camp-f1':0x2c7a5e,'camp-f2':0xb06236,'camp-healer':0x8a4a6b,
         'gate-guard-1':0x24344d,'gate-guard-2':0x46525e,gatekeeper:0x6b4a2f,'nurse-1':0xf2e8dc,'nurse-2':0xf2e8dc,'coin-player':0xb9974f,
         'market-admin':0x8a6a45,'market-farmer':0x6d8a4f,'market-flower':0xd979a8,'market-fish':0x2e7fd9,'airport-info':0x214a7a,'airport-ground':0x214a7a,
-        'farm-herb':0x5da244,'farm-keeper':0x9a7a52,'west-shepherd':0xb06236,'west-fisher':0x5a7a8a,'north-hermit':0x8a8578,'side-usher':0x7a1f2b,'wedding-host':0x74839c,'prep-balloon':0xd979a8,'prep-sound':0x2e7fd9,'prep-cake':0xffb9d9,'prep-carpet':0xc23b6e,'prep-gifts':0xb06236,'prep-clean':0x5da244,'qd-fan1':0x8a6a45,'qd-fan2':0x2e7fd9,'qd-fan3':0x2f9e6e,'qd-fan4':0xc26a2a,'qd-fan5':0xd979a8,'qd-fan6':0x36a9a0,'qd-fan7':0x8a8578,'qd-fan8':0xb06236,wangzhe:0x2b2b33,hongtaoqi:0xb5324c,sunzheng:0xff6b6b,'shill-a':0x9aa0a6,'shill-b':0xb0b6c0};
+        'farm-herb':0x5da244,'farm-keeper':0x9a7a52,'west-shepherd':0xb06236,'west-fisher':0x5a7a8a,'north-hermit':0x8a8578,'side-usher':0x7a1f2b,'wedding-host':0x74839c,'prep-balloon':0xd979a8,'prep-sound':0x2e7fd9,'prep-cake':0xffb9d9,'prep-carpet':0xc23b6e,'prep-gifts':0xb06236,'prep-clean':0x5da244,'qd-fan1':0x8a6a45,'qd-fan2':0x2e7fd9,'qd-fan3':0x2f9e6e,'qd-fan4':0xc26a2a,'qd-fan5':0xd979a8,'qd-fan6':0x36a9a0,'qd-fan7':0x8a8578,'qd-fan8':0xb06236,wangzhe:0x2b2b33,daxing:0x9fe8ff,hongtaoqi:0xb5324c,sunzheng:0xff6b6b,'shill-a':0x9aa0a6,'shill-b':0xb0b6c0};
       const looks={'npc-0':'keeper','npc-1':'healer','npc-2':'gate','npc-3':'card','npc-4':'escape',
         'npc-5':'raider','npc-6':'mentalist',cards:'card',coin:'mentalist',fan:'stage',
         'party-fan':'escape','party-mage':'stage','mall-guard-1':'guard','mall-guard-2':'guard',
@@ -8686,6 +8750,7 @@ function setNpcs(items){
       let wizard;
       if(data.modelKind==='wangzhe') wizard=makeWangZheCreature();
       else if(data.modelKind==='hongtaoqi') wizard=makeHongTaoQiCreature();
+      else if(data.modelKind==='daxing') wizard=makeDaxingCreature();
       else if(data.modelKind==='sunzheng') wizard=makeSunzhengCreature();
       else if(data.modelKind==='shill') wizard=makeShillCreature(data.id==='shill-b'?'b':'a');
       else if(data.modelKind==='rabbit') wizard=makeRabbitCreature();
@@ -8703,7 +8768,7 @@ function setNpcs(items){
       if(!wizard.root.parent) scene.add(wizard.root);
       if(!wizard.label){
         wizard.label=makeNameSprite(displayName);
-        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:data.modelKind==='sunzheng'?2.85:data.modelKind==='shill'?2.65:(data.modelKind==='wangzhe'||data.modelKind==='hongtaoqi')?2.8:2.6;
+        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:data.modelKind==='sunzheng'?2.85:data.modelKind==='shill'?2.65:(data.modelKind==='wangzhe'||data.modelKind==='hongtaoqi'||data.modelKind==='daxing')?2.8:2.6;
         wizard.root.add(wizard.label);
       }
       wizard.label.material.color.setHex(color);
@@ -8720,7 +8785,7 @@ function setNpcs(items){
       ring.renderOrder=3;
       scene.add(ring);
       if(data.rank){
-        const custom=data.modelKind==='sunzheng'||data.modelKind==='shill'||data.modelKind==='wangzhe'||data.modelKind==='hongtaoqi';
+        const custom=data.modelKind==='sunzheng'||data.modelKind==='shill'||data.modelKind==='wangzhe'||data.modelKind==='hongtaoqi'||data.modelKind==='daxing';
         const scale=inEncore&&data.modelKind==='dove'?0.81:custom?(data.modelKind==='sunzheng'?1.08:1.0):(data.rank==='boss'?1.65:1.16);
         wizard.body.scale.setScalar(scale);
         if(!custom)wizard.label.position.y=2.9*scale;
@@ -9430,6 +9495,7 @@ const SHORT_LINES={
   'prep-carpet':['红毯铺直了！贵客从这儿上场，踩出喜气来！','边角都压平了，寿星的道儿必须体面！'],
   'prep-gifts':['这箱最沉，寿星的面子在里面，扶稳了！','搬完这箱还剩两箱——寿宴的排面，我扛住了！'],
   'prep-clean':['后场扫干净了，寿星进来才体面！','扫帚一挥，垃圾全进桶——看着就是舒坦。'],
+  daxing:['上私教课么？','今天练了吗？'],
   wangzhe:['喝点吗？','来一杯白酒？'],
   'qd-fan1':['通缉令看了吗？没看的罚站前排！','寿宴还没看？鲍叔先把你登记上。'],
   'qd-fan2':['啤酒冰上了！牌带来了吗？','青岛来的牌友都齐了，啤酒管够！'],
@@ -9717,6 +9783,19 @@ function animateNpcBody(n,t,dt){
     } else {
       n.wizard.body.position.y=movingNow?.05+Math.abs(Math.sin(ph))*.07:.045*Math.sin(t*3+n.x);
     }
+  } else if(n.modelKind==='daxing'){
+    if(movingNow){
+      n.wizard.body.position.y=.05+Math.abs(Math.sin(ph))*.07;
+      n.wizard.body.rotation.x=Math.min(.16,velApprox*.02);
+      if(n.wizard.offArm)n.wizard.offArm.rotation.x=Math.sin(ph)*.55;
+    }else{
+      const curl=Math.sin(t*2.2);
+      const squat=Math.max(0,Math.sin(t*1.1));
+      n.wizard.body.position.y=-.13*squat;
+      n.wizard.body.rotation.x=.22*squat;
+      if(n.wizard.offArm)n.wizard.offArm.rotation.x=-.5-.75*(0.5+0.5*curl) - .25*squat;
+      if(n.wizard.arm)n.wizard.arm.rotation.x=-.15-.3*squat;
+    }
   } else {
     const strideAmp=Math.min(.38,Math.max(.1,velApprox*.075));
     const stride=movingNow?Math.sin(ph):0;
@@ -9820,6 +9899,7 @@ function updateNpcs(t,dt){
       title:'进入魔术秘境',sub:'五幕加演 · 组队 · 印章兑换',action:()=>{sendPosition();encore.open()}});
     if(distTo(-30,70.5)<=4.5)candidates.push({key:'baijiu',priority:95,dist:distTo(-30,70.5),icon:'🍶',title:'王哲 · 白酒',sub:'喝点吗？白酒 20 金',action:()=>{sendPosition();openDrink('baijiu')}});
     if(distTo(17.5,70.5)<=4.5)candidates.push({key:'seven',priority:105,dist:distTo(17.5,70.5),icon:'♥',title:'红桃七 · 特约专柜',sub:'碎片兑换 · 泰迪熊',action:()=>{sendPosition();openSevenPanel()}});
+    if(distTo(3,68.5)<=4.5)candidates.push({key:'fitness',priority:95,dist:distTo(3,68.5),icon:'🏋️',title:'大星 · 私教课',sub:'100 金 · 热身 5 分钟',action:()=>{sendPosition();openFitnessPanel()}});
     { const mei=npcViews.get('qd-fan5'); const meiDist=mei?Math.hypot(p.x-mei.x,p.z-mei.z):Infinity;
       if(meiDist<=4.5)candidates.push({key:'beer-mei',priority:90,dist:meiDist,icon:'🍺',title:'青岛啤酒',sub:'梅姐摊位 · 10 金 · 回血',action:()=>{sendPosition();openDrink('beer')}}); }
     if(distTo(-82.5,26)<=4.5)candidates.push({key:'beer-tap',priority:90,dist:distTo(-82.5,26),icon:'🍺',title:'打青岛啤酒',sub:'环形打酒柱 · 10 金 · 回血',action:()=>{sendPosition();openDrink('beer')}});
@@ -9849,7 +9929,7 @@ function updateNpcs(t,dt){
   updateQuestDistance();
 }
 /* 面板互斥 + 离开范围自动关：同一时刻只允许一个摊位/店铺面板，走开就收 */
-const SHOP_PANEL_IDS=['dreamShop','dreamPlayer','clothShop','bagDialog','tigerShop','tigerPlayer','sealedDialog','coinShop','questLog','bpccPanel','drinkDialog','sevenPanel'];
+const SHOP_PANEL_IDS=['dreamShop','dreamPlayer','clothShop','bagDialog','tigerShop','tigerPlayer','sealedDialog','coinShop','questLog','bpccPanel','drinkDialog','sevenPanel','fitnessDialog'];
 function closeOtherPanels(keep){
   for(const id of SHOP_PANEL_IDS){
     const d=document.getElementById(id);
@@ -9893,6 +9973,7 @@ function autoClosePanels(){
   const nearBeer=canShop&&(Math.hypot(p.x+94.6,p.z-30.2)<6.5||Math.hypot(p.x+82.5,p.z-26)<6.5);
   if(drinkDialog.open&&!nearBaijiu&&!nearBeer)drinkDialog.close();
   if(sevenPanel.open&&Math.hypot(p.x-17.5,p.z-70.5)>9)sevenPanel.close();
+  if(fitnessDialog.open&&Math.hypot(p.x-3,p.z-68.5)>9)fitnessDialog.close();
   if(!nearCoinTrader&&coinShop.open){ coinShop.close(); }
   if(!nearDragon){
     for(const id of ['tigerShop','tigerPlayer','sealedDialog']){
@@ -10310,6 +10391,12 @@ const Multiplayer = {
       renderSpecialBtns();
       if(bagDialog.open)renderBag();
       if(data.exchanged&&data.token)showToast('📖 兑换成功！验证码：'+data.token);
+      return;
+    }
+    if(data.type==='fitnessState'){
+      fitnessState=data;
+      combat.fitnessUntil=localDeadline(data.fitnessUntil);
+      if(fitnessDialog.open)renderFitness();
       return;
     }
     if(data.type==='drinkResult'){

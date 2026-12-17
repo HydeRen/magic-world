@@ -1949,3 +1949,61 @@ export function makeTeddyBear() {
   root.userData={head,armL:arms[0],armR:arms[1],belly};
   return root;
 }
+
+/* ---------- 大星：培根魔术广场健身私教（运动背心+紧身裤+高马尾，手持哑铃） ---------- */
+export function makeDaxingCreature() {
+  const root=new T.Group(), body=new T.Group(); root.add(body);
+  const topMat=new T.MeshStandardMaterial({color:0x5a6a7d,roughness:.78});
+  const tight=new T.MeshStandardMaterial({color:0x1e1f24,roughness:.85});
+  const skin=new T.MeshStandardMaterial({color:0xf0c39b,roughness:.6});
+  const hair=new T.MeshStandardMaterial({color:0x17131c,roughness:.88});
+  const shoe=new T.MeshStandardMaterial({color:0x2a2c33,roughness:.7});
+  const darkMetal=new T.MeshStandardMaterial({color:0x2b2f36,metalness:.55,roughness:.45});
+  const eyeMat=new T.MeshBasicMaterial({color:0x1d1722});
+  const add=(geo,mat,x,y,z,parent=body)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m;};
+  // 黑色紧身裤 + 运动鞋
+  for(const s of [-1,1]){
+    add(new T.BoxGeometry(.2,.11,.4),shoe,s*.15,.055,.1);
+    add(new T.CylinderGeometry(.095,.115,.82,10),tight,s*.15,.52,0);
+  }
+  // 裸腰 + 高腰紧身裤腰头
+  add(new T.CylinderGeometry(.21,.24,.24,12),skin,0,.98,0);
+  add(new T.CylinderGeometry(.25,.27,.22,12),tight,0,.84,0);
+  // 灰蓝运动背心
+  add(new T.CylinderGeometry(.27,.3,.42,12),topMat,0,1.28,0);
+  add(new T.BoxGeometry(.3,.09,.06),topMat,0,1.47,.22);
+  for(const s of [-1,1]) add(new T.BoxGeometry(.07,.2,.06),topMat,s*.17,1.5,.18);
+  // 手臂（裸臂 + 肩膀）
+  const arm=new T.Group(); arm.position.set(.34,1.44,0); body.add(arm);
+  add(new T.SphereGeometry(.11,10,8),skin,0,-.02,0,arm);
+  add(new T.CylinderGeometry(.075,.09,.48,8),skin,0,-.28,0,arm);
+  add(new T.SphereGeometry(.08,8,6),skin,0,-.54,.02,arm);
+  const offArm=new T.Group(); offArm.position.set(-.34,1.44,0); body.add(offArm);
+  add(new T.SphereGeometry(.11,10,8),skin,0,-.02,0,offArm);
+  add(new T.CylinderGeometry(.075,.09,.48,8),skin,0,-.28,0,offArm);
+  // 左手哑铃（闲时弯举动画带着它动）
+  const db=new T.Group(); db.position.set(0,-.6,.03); offArm.add(db);
+  const bar=new T.Mesh(new T.CylinderGeometry(.03,.03,.42,8),darkMetal); bar.rotation.z=Math.PI/2; db.add(bar);
+  for(const s of [-1,1]){
+    const disc=new T.Mesh(new THREE.CylinderGeometry(.11,.11,.07,12),darkMetal);
+    disc.position.x=s*.19; disc.rotation.z=Math.PI/2; db.add(disc);
+  }
+  add(new T.SphereGeometry(.08,8,6),skin,0,-.56,.02,offArm);
+  // 头、黑色高马尾、五官
+  add(new T.SphereGeometry(.29,16,14),skin,0,1.82,0);
+  add(new T.SphereGeometry(.315,14,12),hair,0,1.87,-.04).scale.set(1.02,.9,1.02);
+  add(new T.BoxGeometry(.42,.09,.14),hair,0,2.03,.12);
+  const pony=add(new T.CylinderGeometry(.07,.1,.62,8),hair,0,1.72,-.27);
+  pony.rotation.x=.22;
+  add(new T.TorusGeometry(.06,.025,6,12),new T.MeshStandardMaterial({color:0xb5324c,roughness:.6}),0,1.99,-.2).rotation.x=Math.PI/2.6;
+  for(const s of [-1,1]){
+    add(new T.SphereGeometry(.09,10,8),skin,s*.28,1.8,0);
+    add(new T.SphereGeometry(.035,8,6),eyeMat,s*.1,1.84,.26);
+    const brow=add(new T.BoxGeometry(.11,.025,.03),hair,s*.1,1.94,.27); brow.rotation.z=-s*.08;
+  }
+  add(new T.ConeGeometry(.04,.11,6),skin,0,1.78,.28).rotation.x=Math.PI/2;
+  const smile=add(new T.TorusGeometry(.055,.011,5,12,Math.PI),new T.MeshBasicMaterial({color:0x8f3a30}),0,1.7,.27); smile.rotation.z=Math.PI;
+  const w=creatureAdapter(root,body,{});
+  w.arm=arm; w.offArm=offArm; w.hat.visible=false; w.brim.visible=false; w.hatBand.visible=false;
+  return w;
+}
