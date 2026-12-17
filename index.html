@@ -659,6 +659,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <link rel="stylesheet" href="/circuit.css?v=13">
 <link rel="stylesheet" href="/encore.css?v=19">
 <link rel="stylesheet" href="/fate.css?v=20">
+<link rel="stylesheet" href="/stack.css?v=21">
 </head>
 <body>
 <div id="app"></div>
@@ -1153,7 +1154,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="specialBtns"></div>
 </div>
 
-<script src="/combat.js?v=9-outlet-colliders"></script>
+<script src="/combat.js?v=21-stack"></script>
 <script src="/sounds.js?v=18"></script>
 <script type="importmap">
 { "imports": { "three": "/three.module.js" } }
@@ -1162,6 +1163,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <script type="module">
 import * as THREE from 'three';
 import {circuit} from '/circuit.js?v=15';
+import {machine} from '/stack-machine.js?v=21';
 import {encoreUI} from '/encore.js?v=20';
 import {styleActor,dropStyle,enhanceBolt} from '/regalia.js?v=20';
 let inEncore=false;
@@ -8101,7 +8103,7 @@ document.getElementById('btnCloth')?.addEventListener('click',()=>{
 });
 
 addEventListener('keydown', e=>{
-  if(quizOpen||track.modal||encore.blocked) return;
+  if(stack.blocked||quizOpen||track.modal||encore.blocked) return;
   if(track.active && !['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))return;
   if(gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||(questLog.open||document.getElementById('birthdayCurtain').open)||document.getElementById('sealedDialog').open)return;
   if(chatBox.open || e.isComposing || e.target.tagName==='INPUT') return;
@@ -8339,7 +8341,7 @@ function updatePlayer(dt, t){
   if(keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
   move.add(fwd.clone().multiplyScalar(-joyVec.y));
   move.add(right.clone().multiplyScalar(joyVec.x));
-  const blocked = encore.blocked || (inEncore&&combat.hp<=0) || track.modal || quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || bagDialog.open || coinShop.open || (questLog.open||document.getElementById('birthdayCurtain').open) || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
+  const blocked = stack.blocked || encore.blocked || (inEncore&&combat.hp<=0) || track.modal || quizOpen || creationOpen || shopOpen || chatBox.open || profile.open || gossip.open || oracle.open || dreamShop.open || dreamPlayer.open || accountDialog.open || clothShop.open || bagDialog.open || coinShop.open || (questLog.open||document.getElementById('birthdayCurtain').open) || combat.dead || sessionStatus !== 'alive' || performance.now() < (combat.stunUntil || 0) || performance.now() < (combat.sleepUntil || 0);
   if(blocked) move.set(0, 0, 0);
   const mag = move.length();
   const running = runMode || keys['ShiftLeft'] || keys['ShiftRight'];
@@ -9959,7 +9961,7 @@ function updateNpcs(t,dt){
   const bpccDStore=Math.hypot(p.x-84.5,p.z-18.5), bpccDPress=Math.hypot(p.x-84.5,p.z-29.5), bpccDBoss=Math.hypot(p.x-83.5,p.z-24);
   if(coinBtn) coinBtn.hidden=!nearCoinTrader||shopOpen||chatBox.open||profile.open||oracle.open||clothShop.open||coinShop.open||bagDialog.open||creationOpen;
   const nearGatekeeperPrompt=sessionStatus==='alive'&&!combat.dead&&!creationOpen&&!inHall&&!driving&&Math.hypot(p.x-2,p.z+60)<4.6;
-  const promptBlocked=encore.blocked||quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
+  const promptBlocked=stack.blocked||encore.blocked||quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
     gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||bpccPanel.open||(questLog.open||document.getElementById('birthdayCurtain').open)||chatBox.open||document.getElementById('sealedDialog').open;
   let topKey='';
   if(promptBlocked){
@@ -9967,6 +9969,8 @@ function updateNpcs(t,dt){
   } else {
     const distTo=(x,z)=>Math.hypot(p.x-x,p.z-z);
     const candidates=[];
+    if(stack.distance()<=3.5)candidates.push({key:'stack',priority:125,dist:stack.distance(),icon:'♠',
+      title:'Magic Stack · 牌序游戏机',sub:'免费游玩 · 八种玩法 · 全服排行',action:()=>{sendPosition();stack.open()}});
     if(distTo(125,-125)<=6)candidates.push({key:'encore',priority:120,dist:distTo(125,-125),icon:'♠',
       title:'进入魔术秘境',sub:'命运魔境 · 五幕加演 · 印章兑换',action:()=>{sendPosition();encore.open()}});
     if(distTo(-30,70.5)<=4.5)candidates.push({key:'baijiu',priority:95,dist:distTo(-30,70.5),icon:'🍶',title:'王哲 · 白酒',sub:'喝点吗？白酒 20 金',action:()=>{sendPosition();openDrink('baijiu')}});
@@ -10278,7 +10282,7 @@ const Multiplayer = {
   },
   _handleData(data){
     if(!data || !data.type) return;
-    if(encore.on(data))return;
+    if(stack.on(data)||encore.on(data))return;
     social?.receive(data);
     if(data.type.startsWith('race')){track.receive(data);return;}
     // Only the most recent full snapshot is relevant on returning to town.
@@ -10773,7 +10777,7 @@ const Multiplayer = {
       pendingChat=null;
       chatBox.close();
       pendingSnapshot=pendingNpcs=null;
-      resetSpirits();encore.reset();setNpcs([]);
+      resetSpirits();stack.close();encore.reset();setNpcs([]);
       this.mode = 'offline';
       this.authenticated = false;
       if(sessionStatus !== 'need_create') sessionStatus = 'connecting';
@@ -10965,6 +10969,9 @@ function updateSkyBodies(hour){
   if(scene.userData.skyStars)scene.userData.skyStars.position.copy(camera.position);
 }
 /* ---------- 主循环 ---------- */
+const stack=machine({outside,reset:resetGameInput,toast:showToast,click:()=>sfx.play('click'),
+  send:m=>Multiplayer.sendRaw(m),position:()=>player.root.position,
+  allowed:()=>roomId==='world'&&!driving&&!track.active&&!starView&&!combat.dead&&sessionStatus==='alive'});
 const encore=encoreUI({hero:player,send:m=>Multiplayer.sendEvent(m),reset:resetGameInput,toast:showToast,
   shop:()=>({forge:nearShop()||nearClothPos(),buy:nearClothPos()||!inHall&&Math.hypot(player.root.position.x-125,player.root.position.z+125)<=6}),
   create:()=>createWizard(pendingColor,'',false,true),
@@ -10990,6 +10997,7 @@ function animate(now){
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   checkStars();
+  stack.frame(t);
   if(starView){
     if(combat.dead||inHall||track.active)starView.close();
     else {starView.frame(dt);return}
@@ -11037,7 +11045,11 @@ function animate(now){
         camera.rotation.z+=Math.sin(t*.9)*.012*lv;
       }
     }
-    renderer.render(scene, camera);
+    if(stack.renderWorld(now)){
+      const visible=player.root.visible;
+      renderer.render(scene,stack.view(camera,player.root));
+      player.root.visible=visible;
+    }
     updateBubbles();
   }
   // 手机自适应：持续掉帧就再降一点分辨率，回到流畅再慢慢加回来
