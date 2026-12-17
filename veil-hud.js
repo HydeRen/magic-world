@@ -1,5 +1,5 @@
 import { communityPanels } from './community.js?v=35';
-import { magicIcon, classIcons } from './world-icons.js';
+import { magicIcon, classIcons, bindTouchPotion } from './world-icons.js?v=36';
 import { createSquad } from './team-ui.js?v=35';
 const $ = (id) => document.getElementById(id),
   R = MagicCombat;
@@ -85,7 +85,9 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
     };
   }
   $('abJump').onclick = $('btnJump').onclick = leap;
-  $('abPotion').onclick = $('btnPotion').onclick = () => ui.issue('potion');
+  const drink = () => ui.issue('potion');
+  $('abPotion').onclick = $('btnPotion').onclick = drink;
+  const updateTouchPotion = bindTouchPotion(drink);
   function setup(me) {
     controls = [];
     for (const id of ['classBtns', 'abClassSkills']) {
@@ -161,6 +163,7 @@ export function createHUD({ ui, send, notice, interrupt, attack, leap, hold, run
       n.style.setProperty('--cd', left / R.POTION_MS);
     }
     const sec = left ? Math.ceil(left / 1000) + '秒' : '';
+    updateTouchPotion(potionCount, sec, f.down || f.disabled);
     if ($('btnPotion').dataset.last !== sec + potionCount) {
       $('btnPotion').innerHTML = magicIcon('potion') + (sec || potionCount);
       $('btnPotion').dataset.last = sec + potionCount;
