@@ -2,7 +2,7 @@ import * as T from 'three';
 const tau=Math.PI*2, textures=new Map(), flat=new T.PlaneGeometry(1,1);
 const suits='♠♥♣♦', colors=['#e7d5ff','#ff797f','#73f3ef','#ffbf57'];
 const trails={deck:'🂡',rose:'❧',star:'✦',bolt:'ϟ',coin:'●',rainbow:'▬'};
-const titles={new:'魔术新星',clear:'秘境挑战者',master:'大魔术师',legend:'♠ 传奇魔术师 ♠',cards:'♠♥ 牌灵收藏家 ♣♦',rich:'◉ 岛上首富 ◉',fast:'极速传说',hand:'ϟ 神之手 ϟ',cash:'钞能力者'};
+const titles={destiny:'命运掌控者',miracle:'✦ 奇迹魔术师 ✦',new:'魔术新星',clear:'秘境挑战者',master:'大魔术师',legend:'♠ 传奇魔术师 ♠',cards:'♠♥ 牌灵收藏家 ♣♦',rich:'◉ 岛上首富 ◉',fast:'极速传说',hand:'ϟ 神之手 ϟ',cash:'钞能力者'};
 const hues={new:'#89ffb6',clear:'#70d4ff',master:'#dc9bff',legend:'#ffcf64',rich:'#ffd646',fast:'#ff7154',hand:'#ffe381'};
 function paint(key,size,fn,ratio=1){
   if(textures.has(key))return textures.get(key);
@@ -19,7 +19,7 @@ function stamp(g,s,size,x=0,y=0,c='white'){
 }
 function medallion(id){
   return paint('ring-'+id,512,g=>{
-    const c={sigil:'#ce95ff',poker:'#f8d8ff',cosmos:'#80bbff',fire:'#ff872f',angel:'#fff3bd',royal:'#ffd357',stage:'#b69aff'}[id];
+    const c={wheel:'#f8bd65',sigil:'#ce95ff',poker:'#f8d8ff',cosmos:'#80bbff',fire:'#ff872f',angel:'#fff3bd',royal:'#ffd357',stage:'#b69aff'}[id];
     const wash=g.createRadialGradient(0,0,.1,0,0,1);
     wash.addColorStop(0,c+'06');wash.addColorStop(.8,c+'55');wash.addColorStop(1,c+'00');
     fill(g,wash,1);g.shadowBlur=9;g.shadowColor=c;
@@ -32,6 +32,7 @@ function medallion(id){
         stamp(g,i%2?'✦':suits[i/2],.18,0,-.746,id==='poker'&&!(i%2)?colors[i/2]:c);
       }
     }
+    if(id==='wheel'){for(let i=0;i<12;i++){g.rotate(tau/12);stamp(g,i%2?'✦':'◆',.12,0,-.45,colors[i%4])}}
     if(id==='royal'||id==='stage'){line(g,.985,.008,c);line(g,.52,.01,c)}
     for(let i=0;i<80;i++){g.rotate(tau/80);fill(g,c,i%5?.005:.012,0,-.895)}
   });
@@ -93,7 +94,7 @@ export function styleActor(w,world,t,d,moving,hidden=false,mirror=false){
     }
     if(ring&&mid){
       f.pad=add(disc(w.root,medallion(ring),3.88,.09));
-      if(ring==='royal'&&near)f.inner=add(disc(w.root,medallion('sigil'),2.51,.11));
+      if((ring==='royal'||ring==='wheel')&&near)f.inner=add(disc(w.root,medallion('sigil'),2.51,.11));
       if(near&&!reduced)for(let i=0;i<4;i++){
         const sym={fire:'♦',angel:'❧',royal:'deck',poker:suits[i],cosmos:'✦',sigil:'✧'}[ring];
         const o=add(sprite(w.root,glyph(sym),.28));
@@ -114,7 +115,8 @@ export function styleActor(w,world,t,d,moving,hidden=false,mirror=false){
       }
     }
     if(trail&&near&&!reduced)for(let i=0;i<7;i++){
-      const o=add(sprite(world,glyph(trail),trail==='rainbow'?.88:.44));o.visible=false;
+      const o=add(sprite(world,glyph(trail==='prism'?'deck':trail),trail==='rainbow'?.88:.44));o.visible=false;
+      if(trail==='prism')o.material.color.setHSL(i/7,.84,.68);
       if(trail==='star')o.material.color.set('#ffe059');
       if(trail==='bolt')o.material.color.set('#69ecff');
       f.ribbon.push(o);

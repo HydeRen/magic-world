@@ -1,5 +1,6 @@
+import {fateUI} from './fate.js?v=20';
 import * as T from 'three';
-import {styleActor,makeStage,dropStyle} from './regalia.js';
+import {styleActor,makeStage,dropStyle} from './regalia.js?v=20';
 
 const $=s=>document.querySelector(s),esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const acts=['捣蛋鸽','偷食材的小贼','精英方块','谢幕人','夜幕公爵'];
@@ -164,19 +165,22 @@ export function encoreUI({send,reset,hero,create,wear,shop,toast}){
     }
     cmd(a,id);
   }
+  const fate=fateUI({hero,reset,toast,send,wardrobe,old(){lobby=null;home();cmd('list')}});
   panel.addEventListener('click',click);hud.addEventListener('click',click);
   panel.oncancel=e=>{if(['choice','party'].includes(page))e.preventDefault()};
   panel.onclose=()=>{drag=null;if(page==='quit')page='play'};
   return {
-    wardrobe,get blocked(){return panel.open},get hide(){return hidden},
-    open(){lobby=null;home();cmd('list')},
-    map(inRun,scene){
+    wardrobe,get blocked(){return panel.open||fate.open},get hide(){return hidden},
+    open(){fate.menu()},
+    map(inRun,scene,solo){
+      fate.map(scene,solo);
       if(inRun&&!stage)stage=makeStage(scene);
       if(stage)stage.visible=inRun;
       if(!inRun)hud.hidden=true;
     },
-    reset(){state=null;panel.close();hud.hidden=true;page='home'},
+    reset(){fate.clear();state=null;panel.close();hud.hidden=true;page='home'},
     on(m){
+      if(m.type?.startsWith('fate'))return fate.on(m);
       if(m.type==='encoreNotice'){
         if(panel.open&&['home','joinList','board'].includes(page)){
           let note=panel.querySelector('[role=status]');
@@ -194,6 +198,7 @@ export function encoreUI({send,reset,hero,create,wear,shop,toast}){
       return true;
     },
     frame(t){
+      fate.frame(t);
       if(!mirror||!panel.open||page!=='catalog'||!$('#mirror19')||t-last<.04)return;
       last=t;
       const {w,scene,cam,renderer}=mirror;

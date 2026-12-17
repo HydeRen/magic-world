@@ -658,6 +658,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 </style>
 <link rel="stylesheet" href="/circuit.css?v=13">
 <link rel="stylesheet" href="/encore.css?v=19">
+<link rel="stylesheet" href="/fate.css?v=20">
 </head>
 <body>
 <div id="app"></div>
@@ -1161,8 +1162,8 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <script type="module">
 import * as THREE from 'three';
 import {circuit} from '/circuit.js?v=15';
-import {encoreUI} from '/encore.js?v=19';
-import {styleActor,dropStyle,enhanceBolt} from '/regalia.js';
+import {encoreUI} from '/encore.js?v=20';
+import {styleActor,dropStyle,enhanceBolt} from '/regalia.js?v=20';
 let inEncore=false;
 import {starParty,prepareStars} from '/star-party.js?v=17';
 import {cardView} from '/flying-card.js?v=4';
@@ -5598,10 +5599,11 @@ function makeNameSprite(text){
   const g = c.getContext('2d');
   g.font = 'bold 54px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.shadowColor = 'rgba(0,0,0,.85)'; g.shadowBlur = 10;
-  g.fillStyle = '#ffffff'; g.fillText(text || '小巫师', 256, 64);
+  const fateName=String(text).startsWith('◆ Lv.');
+  g.fillStyle = '#ffffff'; g.fillText(text || '小巫师', 256, 64,fateName?502:10000);
   const tex = new THREE.CanvasTexture(c);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false }));
-  sp.scale.set(3.0, 0.75, 1); sp.position.y = 3.1;
+  sp.scale.set(fateName?4.7:3.0, 0.75, 1); sp.position.y = 3.1;
   return sp;
 }
 function makeInteractMarker(icon){
@@ -8742,6 +8744,18 @@ function drawHpBar(r){
    ============================================================ */
 // 每个演员复用一个模型；退场时隐藏，换点重返时再显示。
 const npcViews = new Map();
+function removeFateMonster(n){
+  for(const root of [n.wizard.root,n.ring]){
+    root.removeFromParent();
+    root.traverse(o=>{
+      if(o.userData.sharedPart)return;
+      if(o.isMesh)o.geometry?.dispose();
+      for(const mat of Array.isArray(o.material)?o.material:[o.material]){
+        if(o.isSprite)mat?.map?.dispose();mat?.dispose?.();
+      }
+    });
+  }
+}
 function setNpcs(items){
   for(const n of npcViews.values()) n.wizard.root.visible=false;
   for(const data of items){
@@ -8775,7 +8789,7 @@ function setNpcs(items){
       const talkable=!data.hostile&&(data.fan||TALK_IDS.has(data.id)||data.id==='camp-f1'||data.id==='camp-f2'||data.id==='camp-healer');
       const isGuard=String(data.id).startsWith('mall-guard')||String(data.id).startsWith('gate-guard');
       const displayName=data.hostile?`◆ ${data.name}`:isGuard?`🛡 ${data.name}`:talkable?`💬 ${data.name}`:data.name;
-      const robeColor=colors[data.id]||(String(data.id).startsWith('party-thief')?0x7a2b3a:String(data.id).startsWith('market-')?0x9a7a52:String(data.id).startsWith('farm-')?0x6d8a4f:String(data.id).startsWith('west-')?0x5a7a8a:0x138473);
+      const robeColor=data.tint?parseInt(data.tint.slice(1),16):colors[data.id]||(String(data.id).startsWith('party-thief')?0x7a2b3a:String(data.id).startsWith('market-')?0x9a7a52:String(data.id).startsWith('farm-')?0x6d8a4f:String(data.id).startsWith('west-')?0x5a7a8a:0x138473);
       let wizard;
       if(data.modelKind==='wangzhe') wizard=makeWangZheCreature();
       else if(data.modelKind==='hongtaoqi') wizard=makeHongTaoQiCreature();
@@ -8794,6 +8808,20 @@ function setNpcs(items){
         const outfitId=data.modelKind==='shadowBoss' ? 'shadowBoss' : data.id==='side-usher' ? 'usher' : (data.rank||looks[data.id]||(String(data.id).startsWith('party-thief')?'thief':'keeper'));
         outfit(wizard,outfitId,data.gender);
         wizard._outfitId=outfitId;
+      }
+      if(data.tint){
+        const tint=new THREE.Color(data.tint),copies=new Map();
+        wizard.body.traverse(o=>{
+          if(!o.isMesh||!o.material||o.isSprite||o.userData.sharedPart)return;
+          const apply=m=>{
+            if(!m.color||m.transparent||m.color.getHSL({}).l<.07)return m;
+            if(!copies.has(m)){
+              const c=m.clone();c.color.lerp(tint,.58);copies.set(m,c);
+            }
+            return copies.get(m);
+          };
+          o.material=Array.isArray(o.material)?o.material.map(apply):apply(o.material);
+        });
       }
       if(!wizard.root.parent) scene.add(wizard.root);
       if(!wizard.label){
@@ -8848,7 +8876,10 @@ function setNpcs(items){
     n.wizard.root.visible=!data.inCar;
     if(n.hpBar && redraw) drawHpBar(n);
   }
-  for(const n of npcViews.values()){
+  for(const [key,n] of npcViews){
+    if(!n.wizard.root.visible&&key.startsWith('encore-fate-')){
+      removeFateMonster(n);npcViews.delete(key);continue;
+    }
     if(!n.wizard.root.visible){n.ring.visible=false; if(n.marker)n.marker.visible=false;}
   }
 }
@@ -9857,6 +9888,10 @@ function updateNpcs(t,dt){
     n.ring.material.opacity=n.windup ? .48+.17*Math.sin(t*19) : 0.42;
     n.ring.visible=d<20 && (!n.hostile || !!n.windup);
     n.wizard.label.visible=d<40;
+    if(n.tint){
+      const scale=Math.min(1,Math.max(.22,camera.position.distanceTo(n.wizard.root.position)/9));
+      n.wizard.label.scale.set(4.65*scale,.78*scale,1);
+    }
     if(n.marker){
       const markerRange=(n.id==='coin-player' || n.id==='gatekeeper') ? 18 : 14;
       n.marker.visible=d<markerRange && !inHall;
@@ -9926,7 +9961,7 @@ function updateNpcs(t,dt){
     const distTo=(x,z)=>Math.hypot(p.x-x,p.z-z);
     const candidates=[];
     if(distTo(125,-125)<=6)candidates.push({key:'encore',priority:120,dist:distTo(125,-125),icon:'♠',
-      title:'进入魔术秘境',sub:'五幕加演 · 组队 · 印章兑换',action:()=>{sendPosition();encore.open()}});
+      title:'进入魔术秘境',sub:'命运魔境 · 五幕加演 · 印章兑换',action:()=>{sendPosition();encore.open()}});
     if(distTo(-30,70.5)<=4.5)candidates.push({key:'baijiu',priority:95,dist:distTo(-30,70.5),icon:'🍶',title:'王哲 · 白酒',sub:'喝点吗？白酒 20 金',action:()=>{sendPosition();openDrink('baijiu')}});
     if(distTo(17.5,70.5)<=4.5)candidates.push({key:'seven',priority:105,dist:distTo(17.5,70.5),icon:'♥',title:'红桃七 · 特约专柜',sub:'碎片兑换 · 泰迪熊',action:()=>{sendPosition();openSevenPanel()}});
     if(distTo(3,68.5)<=4.5)candidates.push({key:'fitness',priority:95,dist:distTo(3,68.5),icon:'🏋️',title:'大星 · 私教课',sub:'100 金 · 热身 5 分钟',action:()=>{sendPosition();openFitnessPanel()}});
@@ -10067,6 +10102,7 @@ function switchMap(room){
   resetSpirits();
   if(inEncore){
     for(const [key,n] of npcViews)if(key.startsWith('encore-')){
+      if(key.startsWith('encore-fate-')){removeFateMonster(n);npcViews.delete(key);continue}
       n.wizard.root.removeFromParent();n.ring.removeFromParent();
       for(const root of [n.wizard.root,n.ring])root.traverse(o=>{
         if(o.userData.sharedPart)return;
@@ -10077,7 +10113,7 @@ function switchMap(room){
     }
   }
   const fromEncore=inEncore;
-  inEncore=room.startsWith('encore-');encore.map(inEncore,scene);
+  inEncore=room.startsWith('encore-');encore.map(inEncore,scene,room.startsWith('encore-fate-'));
   document.body.classList.toggle('inEncore',inEncore);
   const inside=room!=='world';
   social?.stop();
@@ -10091,7 +10127,7 @@ function switchMap(room){
   document.body.classList.toggle('theater',room==='theater'||inEncore);
   door.textContent=inside?'返回广场':'进入魔术城堡';
   door.classList.toggle('exit',inside);
-  const title=inEncore?'✦ 魔术师的加演':room==='theater'?'✦ 旮旯剧场':room==='hall'?'✦ 魔术城堡 · 和平区':'✦ 魔术世界';
+  const title=room.startsWith('encore-fate-')?'✦ 命运魔境':inEncore?'✦ 魔术师的加演':room==='theater'?'✦ 旮旯剧场':room==='hall'?'✦ 魔术城堡 · 和平区':'✦ 魔术世界';
   document.querySelector('#hud h1').textContent=title;
   document.getElementById('hallTitle').textContent=title;
   document.getElementById('channel').textContent=inEncore?'队伍聊天':room==='theater'?'剧场聊天':room==='hall'?'研讨厅聊天':'广场聊天';
@@ -10115,7 +10151,7 @@ function switchMap(room){
   camDist=inEncore?8:room==='theater'?4.6:inside?7:worldZoom;
   camPitch=inEncore?.46:room==='theater'?0.5:0.22;
   camera.position.set(room==='hall'?0:room==='theater'?0:10, room==='theater'?4.2:5, room==='hall'?14:room==='theater'?12:-58);
-  showToast(inEncore?'加演开场 · 注意躲开地面的红圈':room==='theater'?'旮旯剧场 · 舞台前有魔术师·孙峥和两名托儿（10 级精英副本）':room==='hall'?'和平区 · 点聊天 → 城堡，可登台、看书或发布想法':'已返回广场');
+  showToast(room.startsWith('encore-fate-')?'命运魔境 · 红圈出现时迅速移开':inEncore?'加演开场 · 注意躲开地面的红圈':room==='theater'?'旮旯剧场 · 舞台前有魔术师·孙峥和两名托儿（10 级精英副本）':room==='hall'?'和平区 · 点聊天 → 城堡，可登台、看书或发布想法':'已返回广场');
 }
 const Multiplayer = {
   mode: 'offline', // offline | connecting | online

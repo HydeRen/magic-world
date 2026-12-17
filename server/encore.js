@@ -166,7 +166,7 @@ function create({db,players,send,save,eligible,enter,leave,sync,hit,refresh}){
       if(r.team.size){sync(r.id);if(!r.next||at>=r.next){r.next=at+1000;status(r)}}
     }
   }
-  return {handle,tick,units:id=>rooms.get(id)?.units||[],
+  return {handle,tick,has:p=>byPlayer.has(p.identityId),units:id=>rooms.get(id)?.units||[],
     killed(n){
       const r=rooms.get(n.room);
       if(r&&r.phase==='fight'&&!n.reported&&r.units.includes(n)){
