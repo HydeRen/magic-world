@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <link rel="icon" href="data:," />
+    <title>幻术大陆 · 魔术世界</title>
+    <link rel="stylesheet" href="/veil.css" />
+    <script type="importmap">
+      { "imports": { "three": "/three.module.js" } }
+    </script>
+  </head>
+  <body class="vland">
+    <canvas id="land"></canvas>
+    <div id="hud">
+      <strong id="place">幻术大陆</strong>
+      <div id="life"><i></i><b></b></div>
+      <div id="target">正在读取角色…</div>
+    </div>
+    <nav id="vnav">
+      <button id="map">地图</button><button id="gear">装备</button><button id="trade">交易</button
+      ><button id="recall">回城</button><button id="chat">聊天</button><button id="soundToggle">音效</button
+      ><input id="soundVolume" type="range" hidden /><span id="soundPercent" hidden></span>
+    </nav>
+    <div id="questline"></div>
+    <div id="toast"></div>
+    <div id="stick"><i></i></div>
+    <button id="use" hidden></button>
+    <div id="hotkeys">
+      <div id="skills"></div>
+      <div id="attacks">
+        <button id="run">跑步</button><button id="jump">跳跃</button><button id="heal">喝药</button
+        ><button id="attack">普攻</button>
+      </div>
+    </div>
+    <div id="help">WASD 移动 · 拖动视角 · F 攻击 · 1—4 技能 · E 互动 · R 喝药</div>
+    <script src="/combat.js"></script>
+    <script src="/sounds.js"></script>
+    <script src="/veil-core.js"></script>
+    <script type="module" src="/veil.js"></script>
+  </body>
+</html>

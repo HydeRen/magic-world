@@ -1,0 +1,372 @@
+.vland,
+.vpanel {
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  color: #fff4df;
+  --trim: #ccab73;
+  --ink: #211933;
+  --gold: #ffe1a2;
+}
+.vpanel,
+.vpanel *,
+.vland * {
+  box-sizing: border-box;
+}
+.vpanel[open] {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(96vw, 620px);
+  max-height: 92dvh;
+  height: fit-content;
+  overflow: hidden;
+  border: 1px solid var(--trim);
+  outline: 3px double #af896654;
+  outline-offset: -6px;
+  background: radial-gradient(ellipse at top, #47325b, #1b1729 67%);
+  border-radius: 19px;
+  box-shadow: 0 20px 80px #100621a8;
+  z-index: 1200;
+}
+.vpanel::backdrop {
+  background: #09081c99;
+}
+.vpanel header,
+.vrow,
+.vpanel nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 5px 0;
+}
+.vpanel header {
+  justify-content: space-between;
+  color: var(--gold);
+  font-size: 19px;
+  letter-spacing: 0.06em;
+}
+.vpanel header small {
+  font-size: 13px;
+}
+.vpanel section {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  touch-action: pan-y;
+}
+.vpanel button,
+.vland button {
+  font:
+    600 14px/1.4 system-ui,
+    sans-serif;
+  min-height: 38px;
+  min-width: 36px;
+  cursor: pointer;
+  width: auto;
+  padding: 8px 11px;
+  white-space: pre-line;
+  border-radius: 10px;
+  border: 1px solid #bd9c7563;
+  background: linear-gradient(#403352ef, #251c38f5);
+  color: #fff0d4;
+  box-shadow:
+    inset 0 1px #ffefcd19,
+    0 2px 5px #140e2e44;
+  touch-action: manipulation;
+}
+.vpanel button.sel,
+.vland #use,
+.vland #attack {
+  color: #332040;
+  background: linear-gradient(#ffe7a5, #e9af64);
+  border-color: #ffedbf;
+}
+.vpanel button:disabled {
+  opacity: 0.56;
+}
+.vpanel button:active,
+.vland button:active {
+  filter: brightness(1.4);
+}
+.vpanel .vslots {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1fr;
+  gap: 6px;
+  align-items: stretch;
+}
+.vpanel .vslots button {
+  font-size: 13px;
+  padding: 4px;
+  min-height: 56px;
+  overflow-wrap: anywhere;
+}
+.vhero {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, #bb8fff45, transparent 70%);
+}
+.vhero canvas {
+  width: min(28vw, 154px);
+  touch-action: none;
+  cursor: grab;
+}
+.vpanel .q0 {
+  color: #fff;
+}
+.vpanel .q1 {
+  color: #84efab;
+}
+.vpanel .q2 {
+  color: #8dcdff;
+}
+.vpanel .q3 {
+  color: #d8a7ff;
+}
+.vpanel .q4 {
+  color: #ffb45c;
+}
+.vpanel input {
+  color: #ffedce;
+  background: #1a122c;
+  border: 1px solid #887394;
+  border-radius: 8px;
+  min-width: 0;
+  width: 42%;
+  padding: 7px;
+  font-size: 16px;
+}
+.vpanel small {
+  display: block;
+  color: #e1d2f2;
+}
+.vpanel p {
+  font-size: 13px;
+  color: var(--gold);
+  margin: 8px 0;
+}
+.vgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 5px;
+  margin: 8px 0;
+}
+.vgrid button {
+  font-size: 12px;
+}
+.vrow[hidden] {
+  display: none;
+}
+.vnotice {
+  position: sticky;
+  bottom: 0;
+  text-align: center;
+  color: var(--gold);
+  background: #271d38;
+}
+.vland {
+  margin: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  background: #373254;
+}
+#land {
+  width: 100vw;
+  height: 100dvh;
+  display: block;
+}
+.vland #hud,
+.vland #vnav,
+.vland #toast,
+.vland #questline,
+.vland #hotkeys,
+.vland #stick,
+.vland #use,
+.vland #help {
+  position: fixed;
+  z-index: 1;
+}
+#hud {
+  background: #201630dc;
+  border: 1px solid #efcf9c8f;
+  border-radius: 14px;
+  top: max(env(safe-area-inset-top), 10px);
+  left: 10px;
+  padding: 10px;
+  width: min(46vw, 240px);
+  font-size: 13px;
+}
+#place {
+  color: #ffde96;
+}
+#life {
+  background: #19112b;
+  border-radius: 8px;
+  position: relative;
+  height: 17px;
+  overflow: hidden;
+  margin: 4px 0;
+}
+#life i {
+  display: block;
+  background: linear-gradient(90deg, #bd4059, #f07c70);
+  height: 100%;
+}
+#life b {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  font-size: 12px;
+}
+#target {
+  font-size: 12px;
+  color: #ffe5da;
+}
+#vnav {
+  right: 10px;
+  top: max(env(safe-area-inset-top), 10px);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+#questline,
+#toast,
+#help,
+#use {
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  text-shadow: 0 1px 4px #111;
+  pointer-events: none;
+}
+#questline {
+  top: max(14px, env(safe-area-inset-top));
+  font-size: 13px;
+  background: #281b39bb;
+  padding: 6px 12px;
+  border-radius: 15px;
+}
+#toast {
+  top: 29%;
+  color: #fff2b5;
+  font-weight: bold;
+  max-width: 90vw;
+  overflow-wrap: anywhere;
+}
+#help {
+  bottom: 8px;
+  font-size: 12px;
+}
+#hotkeys {
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+}
+#skills,
+#attacks {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+#hotkeys button {
+  padding: 5px;
+  min-width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  font-size: 13px;
+  touch-action: none;
+}
+#hotkeys #attack {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  font-size: 18px;
+}
+#stick {
+  bottom: max(32px, env(safe-area-inset-bottom));
+  left: max(20px, env(safe-area-inset-left));
+  width: 113px;
+  height: 113px;
+  border: 2px solid #fff7;
+  border-radius: 50%;
+  background: #17152d66;
+  touch-action: none;
+}
+#stick i {
+  position: absolute;
+  left: 30%;
+  top: 30%;
+  background: #ffe3b4bd;
+  border-radius: 50%;
+  width: 40%;
+  height: 40%;
+}
+.vland #use {
+  bottom: 26%;
+  pointer-events: auto;
+  text-shadow: none;
+}
+@media (max-width: 820px) {
+  #questline {
+    top: calc(103px + env(safe-area-inset-top));
+    font-size: 12px;
+    max-width: 92vw;
+    width: max-content;
+  }
+  #help {
+    display: none;
+  }
+  #vnav button {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  #stick {
+    width: 96px;
+    height: 96px;
+    left: 12px;
+  }
+  .vland #use {
+    bottom: calc(158px + env(safe-area-inset-bottom));
+    width: max-content;
+  }
+  #hotkeys button {
+    min-width: 43px;
+  }
+}
+@media (max-height: 490px) {
+  #questline {
+    top: 6px;
+    max-width: 32vw;
+  }
+  #toast {
+    top: 25%;
+  }
+  .vland #use {
+    bottom: 18%;
+  }
+  #help {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  #stick {
+    width: 78px;
+    height: 78px;
+  }
+  #hotkeys {
+    right: 4px;
+  }
+  #hotkeys button {
+    font-size: 12px;
+    min-width: 38px;
+  }
+  #vnav button {
+    padding: 3px 6px;
+  }
+}

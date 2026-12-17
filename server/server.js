@@ -919,7 +919,7 @@ function characterRow(c) {
 }
 function saveCharacter(c) {
   if (!c || !c.identityId) return;
-  stmt.upsertCharacter.run(characterRow(c));
+  stmt.upsertCharacter.run(characterRow(c.vDown && c.room==="veil" ? {...c,hp:c.maxHp}:c));
 }
 function publicCharacter(c) {
   return {
@@ -1107,6 +1107,7 @@ function loadPickups() {
   refreshPickups(false);
 }
 function sendPickups(ws) {
+  if(veil.here(ws._mwSession?.player))return;
   const room=ws._mwSession?.player?.room || 'world';
   if(room.startsWith('encore-')){send(ws,{type:'npcList',items:activeNpcs(room)});return;}
   if(room==='hall') { send(ws,table); return; }
@@ -1293,7 +1294,7 @@ function keepDeadlines(p){
 function deactivateSession(session) {
   const p = session.player;
   if (p && players.get(p.identityId) === p) {
-    encore.detach(p);fate.detach(p);spirits.delete(p.identityId);
+    veil.detach(p);encore.detach(p);fate.detach(p);spirits.delete(p.identityId);
     leaveStars(p);
     racing.detach(p);
     park(p,true);
@@ -1313,6 +1314,8 @@ function activateCharacter(ch, session) {
     if(expires>now())Object.assign(p,cd);
     actionDeadlines.delete(p.identityId);
   }
+  p.room ||= 'world';
+  veil.attach(p);
   session.player = p;
   players.set(p.identityId, p);
   syncBearRoom(p);
@@ -1392,7 +1395,7 @@ function handleHello(session, msg) {
   if (old && old !== session) {
     const oldPlayer = old.player;
     if (oldPlayer && players.get(identity.id) === oldPlayer) {
-      encore.detach(oldPlayer);fate.detach(oldPlayer);spirits.delete(oldPlayer.identityId);
+      veil.detach(oldPlayer);encore.detach(oldPlayer);fate.detach(oldPlayer);spirits.delete(oldPlayer.identityId);
       racing.detach(oldPlayer);
       park(oldPlayer,true);
       saveCharacter(oldPlayer);
@@ -4430,6 +4433,8 @@ function handleMessage(session, msg) {
     if (type === 'hello') return handleHello(session, msg);
     if (!session.authenticated) { sendError(session.ws, '连接还没有完成登录。', 'auth'); return; }
     const actor=session.player;
+    if(type==='veil')return veil.handle(actor,msg);
+    if(veil.here(actor)&&type!=='getRecoveryCode')return;
     if(type==='stack')return stack.handle(session,msg);
     if(actor&&type==='fate')return fate.handle(actor,msg);
     if(actor?.fate){
@@ -4617,6 +4622,7 @@ function snapshotPlayer(p, at) {
 }
 function sendSnapshots() {
   const at = now();
+  try{veil.tick()}catch(e){console.error("veil tick",e.message)}
 
   // 空间哈希先把玩家分桶，避免稀疏分布时每位玩家都扫描全体玩家。
   // 桶宽等于可见距离，因此只需检查自身及相邻 8 个桶，再做精确圆形距离过滤。
@@ -4693,6 +4699,8 @@ function checkDeaths() {
 }
 
 const club=require('./club')({db,players,send,broadcast,stmt,saveCharacter});
+const veil=require('./veil').create({db,save:saveCharacter,players,publicCharacter,send,combat:sendCombat,
+  driving:drivenCar,spirits,baseHP:derivedMaxHp,equip:handleGearEquip,fashion:handleFashion});
 const manage=require('./admin')({db,players,send,keyFile:DB_PATH===':memory:'?null:DB_PATH+'.admin-key'});
 // 祭坛 AI 之神：密钥只从服务器环境/run/oracle.env 读取，浏览器拿不到。
 function loadEnvFile(file) {
@@ -4815,6 +4823,10 @@ for (const s of ['S', 'H', 'C', 'D']) {
 }
 STATIC_FILES['/cardspirit/box.webp'] = 'media/cardspirit/box.webp';
 STATIC_FILES['/cardspirit/tuck-preview.png'] = 'media/cardspirit/tuck-preview.png';
+for(const file of ['veil.html','veil.js','veil-ui.js','veil.css','veil-core.js','veil-map.js'])
+  STATIC_FILES['/'+file]=file;
+for(const name of require('../veil-core').monsters)STATIC_FILES['/veil/'+name+'.glb']='media/veil/'+name+'.glb';
+STATIC_FILES['/skeleton.js']='node_modules/three/examples/jsm/utils/SkeletonUtils.js';
 STATIC_FILES['/cardspirit/red-tuck.glb'] = 'media/cardspirit/red-tuck.glb';
 STATIC_FILES['/castle-ai.glb'] = 'media/castle-ai.glb';
 STATIC_FILES['/airport/terminal-real.glb'] = 'media/airport/terminal-real.glb';

@@ -2,8 +2,8 @@ import * as T from 'three';
 const tau=Math.PI*2, textures=new Map(), flat=new T.PlaneGeometry(1,1);
 const suits='♠♥♣♦', colors=['#e7d5ff','#ff797f','#73f3ef','#ffbf57'];
 const trails={deck:'🂡',rose:'❧',star:'✦',bolt:'ϟ',coin:'●',rainbow:'▬'};
-const titles={destiny:'命运掌控者',miracle:'✦ 奇迹魔术师 ✦',new:'魔术新星',clear:'秘境挑战者',master:'大魔术师',legend:'♠ 传奇魔术师 ♠',cards:'♠♥ 牌灵收藏家 ♣♦',rich:'◉ 岛上首富 ◉',fast:'极速传说',hand:'ϟ 神之手 ϟ',cash:'钞能力者'};
-const hues={new:'#89ffb6',clear:'#70d4ff',master:'#dc9bff',legend:'#ffcf64',rich:'#ffd646',fast:'#ff7154',hand:'#ffe381'};
+const titles={archmage:'✧ 幻术宗师 ✧',destiny:'命运掌控者',miracle:'✦ 奇迹魔术师 ✦',new:'魔术新星',clear:'秘境挑战者',master:'大魔术师',legend:'♠ 传奇魔术师 ♠',cards:'♠♥ 牌灵收藏家 ♣♦',rich:'◉ 岛上首富 ◉',fast:'极速传说',hand:'ϟ 神之手 ϟ',cash:'钞能力者'};
+const hues={archmage:'#ffe4a5',new:'#89ffb6',clear:'#70d4ff',master:'#dc9bff',legend:'#ffcf64',rich:'#ffd646',fast:'#ff7154',hand:'#ffe381'};
 function paint(key,size,fn,ratio=1){
   if(textures.has(key))return textures.get(key);
   const c=document.createElement('canvas');c.width=size;c.height=size/ratio;
@@ -19,7 +19,7 @@ function stamp(g,s,size,x=0,y=0,c='white'){
 }
 function medallion(id){
   return paint('ring-'+id,512,g=>{
-    const c={wheel:'#f8bd65',sigil:'#ce95ff',poker:'#f8d8ff',cosmos:'#80bbff',fire:'#ff872f',angel:'#fff3bd',royal:'#ffd357',stage:'#b69aff'}[id];
+    const c={aurora:'#99fff2',wheel:'#f8bd65',sigil:'#ce95ff',poker:'#f8d8ff',cosmos:'#80bbff',fire:'#ff872f',angel:'#fff3bd',royal:'#ffd357',stage:'#b69aff'}[id];
     const wash=g.createRadialGradient(0,0,.1,0,0,1);
     wash.addColorStop(0,c+'06');wash.addColorStop(.8,c+'55');wash.addColorStop(1,c+'00');
     fill(g,wash,1);g.shadowBlur=9;g.shadowColor=c;

@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+<script>try{if(!location.hash&&!location.search&&localStorage.getItem('mw_veil')==='1')location.replace('/veil.html')}catch{}</script>
 <meta name="mw-build" content="2026-12-15-wardrobe-3">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
@@ -1156,6 +1157,8 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="specialBtns"></div>
 </div>
 
+<link rel="stylesheet" href="/veil.css">
+<script src="/veil-core.js"></script>
 <script src="/combat.js?v=21-stack"></script>
 <script src="/sounds.js?v=18"></script>
 <script type="importmap">
@@ -1164,10 +1167,12 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 
 <script type="module">
 import * as THREE from 'three';
+import {gate as veilGate,label as veilLabel} from '/veil-map.js';
+import {createUI as veilUI} from '/veil-ui.js';
 import {circuit} from '/circuit.js?v=15';
 import {machine} from '/stack-machine.js?v=21';
 import {encoreUI} from '/encore.js?v=20';
-import {styleActor,dropStyle,enhanceBolt} from '/regalia.js?v=20';
+import {styleActor,dropStyle,enhanceBolt} from '/regalia.js?v=22';
 let inEncore=false;
 import {starParty,prepareStars} from '/star-party.js?v=17';
 import {cardView} from '/flying-card.js?v=4';
@@ -6157,7 +6162,7 @@ const LANDMARKS_MINI=[
   {x:44,z:-34,t:'营地',c:'#7ee787'},{x:-38,z:42,t:'剧场',c:'#c9a4ff'},
   {x:125,z:-125,t:'祭坛',c:'#ffe6b0'},{x:-64,z:0,t:'庆典',c:'#ff8aa0'},
   {x:40,z:-66,t:'P1停车',c:'#9fb6cc'},{x:68,z:-133,t:'P3停车',c:'#9fb6cc'},{x:0,z:-160,t:'首都机场',c:'#9fe8ff'},{x:88,z:24,t:'印厂',c:'#ffb27a'},{x:128,z:92,t:'菜市',c:'#ffd76a'},
-  {x:-20,z:150,t:'农场',c:'#a7f2b0'},{x:-150,z:45,t:'草甸',c:'#9fe8ff'},{x:-175,z:-110,t:'后山',c:'#cfd8ff'},
+  {x:-20,z:150,t:'农场',c:'#a7f2b0'},{x:-150,z:45,t:'草甸',c:'#9fe8ff'},{x:-168,z:-111,t:'幻术门',c:'#cfd8ff'},
 ];
 function updateMinimap(nowMs){
   if(!mctx || inHall || !mmap) return;
@@ -8115,6 +8120,10 @@ function renderBag(){
   if(bagTab==='coins') renderBagCoins();
 }
 function openBag(){
+  if(inHall||sessionStatus!=='alive'||driving)return legacyBag();
+  resetGameInput();sendPosition();closeOtherPanels();veilMenu.open();
+}
+function legacyBag(){
   resetGameInput();bagTab='gear';clearGearPreview();
   closeOtherPanels(bagDialog);
   if(!bagDialog.open)bagDialog.showModal();
@@ -8216,6 +8225,18 @@ runToggle.addEventListener('click',()=>{
 const el = renderer.domElement;
 let dragId = null, lastPX = 0, lastPY = 0, mouseFireId = null;
 const pointers=new Map();
+let veilTap=null;
+el.addEventListener('pointerdown',e=>{veilTap=e.button===0?[e.clientX,e.clientY]:null});
+el.addEventListener('pointerup',e=>{
+ if(!veilTap||Math.hypot(e.clientX-veilTap[0],e.clientY-veilTap[1])>7||inHall||driving||sessionStatus!=='alive'||document.querySelector('dialog[open]'))return;
+ for(const r of Multiplayer.remotes.values()){
+   const root=r.wizard?.root;if(!root?.visible||root.position.distanceTo(player.root.position)>5)continue;
+   const v=root.position.clone();v.y+=1.5;v.project(camera);
+   if(v.z>=-1&&v.z<=1&&Math.hypot((1+v.x)*innerWidth/2-e.clientX,(1-v.y)*innerHeight/2-e.clientY)<42){
+     resetGameInput();sendPosition();veilMenu.open('trade');return;
+   }
+ }
+});
 let pinchDistance=0,pinchZoom=camDist;
 function twoPointerDistance(){
   const [a,b]=[...pointers.values()];
@@ -9919,6 +9940,7 @@ function animateNpcBody(n,t,dt){
   }
 }
 function updateNpcs(t,dt){
+  veilArch.visible=!inHall&&Math.hypot(player.root.position.x+168,player.root.position.z+111)<95;
   const p=player.root.position;
   nearbyFan=null; nearbyFanDist=Infinity;
   for(const n of npcViews.values()){
@@ -10003,7 +10025,7 @@ function updateNpcs(t,dt){
   const bpccDStore=Math.hypot(p.x-84.5,p.z-18.5), bpccDPress=Math.hypot(p.x-84.5,p.z-29.5), bpccDBoss=Math.hypot(p.x-83.5,p.z-24);
   if(coinBtn) coinBtn.hidden=!nearCoinTrader||shopOpen||chatBox.open||profile.open||oracle.open||clothShop.open||coinShop.open||bagDialog.open||creationOpen;
   const nearGatekeeperPrompt=sessionStatus==='alive'&&!combat.dead&&!creationOpen&&!inHall&&!driving&&Math.hypot(p.x-2,p.z+60)<4.6;
-  const promptBlocked=stack.blocked||encore.blocked||quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
+  const promptBlocked=veilMenu.active||stack.blocked||encore.blocked||quizOpen||creationOpen||shopOpen||inHall||driving||sessionStatus!=='alive'||combat.dead||
     gossip.open||profile.open||oracle.open||dreamShop.open||dreamPlayer.open||accountDialog.open||clothShop.open||bagDialog.open||tigerShop.open||tigerPlayer.open||coinShop.open||bpccPanel.open||(questLog.open||document.getElementById('birthdayCurtain').open)||chatBox.open||document.getElementById('sealedDialog').open;
   let topKey='';
   if(promptBlocked){
@@ -10033,6 +10055,9 @@ function updateNpcs(t,dt){
     if(bpccNearBase&&bpccDPress<3.6) candidates.push({key:'bpcc-press',priority:86,dist:bpccDPress,icon:'🖨',title:'印刷机',sub:'印一副牌',action:()=>Multiplayer.sendEvent({type:'bpccPrint'})});
     if(bpccNearBase&&bpccDBoss<3.6) candidates.push({key:'bpcc-boss',priority:84,dist:bpccDBoss,icon:'🃏',title:'印厂厂长',sub:'BPCC · 清点卖牌',action:()=>openBpccPanel()});
     if(nearGatekeeperPrompt) candidates.push({key:'invite',priority:90,dist:distTo(2,-60),icon:combat.invite?'🏰':'📨',title:'守门人·陆伯',sub:combat.invite?'邀请函已备 · 进入城堡':(combat.letters||0)>=2?'兑换邀请函':`邀请函 · 推荐信 ${combat.letters||0}/2`,action:()=>inviteBtn.click()});
+    if(!inHall&&!driving&&distTo(-168,-111)<5)candidates.push({key:'veil',priority:130,dist:distTo(-168,-111),icon:'✧',title:'幻术大陆',sub:'10 级开放 · 进入传送门',action:()=>{sendPosition();veilMenu.issue('travel')}});
+    const parcel=veilMenu.drops.find(g=>distTo(g.x,g.z)<3&&!inHall);
+    if(parcel)candidates.push({key:'parcel',priority:131,dist:distTo(parcel.x,parcel.z),icon:'◆',title:parcel.label,sub:'拾取地面物品',action:()=>veilMenu.issue('take',{id:parcel.id})});
     addQuestPrompt(candidates);
     candidates.sort((a,b)=>b.priority-a.priority || a.dist-b.dist);
     topKey=candidates.length?candidates[0].key:'';
@@ -10324,6 +10349,10 @@ const Multiplayer = {
   },
   _handleData(data){
     if(!data || !data.type) return;
+    if((data.type==='veilTravel'&&data.enter)||(data.type==='session'&&data.character?.room==='veil')){
+      localStorage.setItem('mw_veil','1');location.replace('/veil.html');return;
+    }
+    if(veilMenu.receive(data)){if(data.type==='veilNear')refreshParcels();return;}
     if(stack.on(data)||encore.on(data))return;
     social?.receive(data);
     if(data.type.startsWith('race')){track.receive(data);return;}
@@ -10479,7 +10508,7 @@ const Multiplayer = {
       return;
     }
     if(data.type==='levelUp'){
-      showToast(`✨ 升到 ${data.level} 级！血量回满`);
+      showToast(data.level===10?'已满 10 级 · 前往城堡后山的幻术门，领取 5 枚印章':`✨ 升到 ${data.level} 级！血量回满`);
       burst(player.root.position.clone().add(new THREE.Vector3(0,1.5,0)),0xffd76a,60,5,.9,.5,3);
       return;
     }
@@ -10809,7 +10838,7 @@ const Multiplayer = {
       try { this._handleData(JSON.parse(ev.data)); } catch(e){}
     };
     ws.onclose = () => {
-      starView?.close();clearStarRequest();seenCurtain=0;
+      veilMenu.reset();starView?.close();clearStarRequest();seenCurtain=0;
       if(quizOpen) showToast('连接断开，本次答题已结束。');
       quizDebuffClient=false;
       closeQuiz();hideInteractPrompt();
@@ -11011,6 +11040,17 @@ function updateSkyBodies(hour){
   if(scene.userData.skyStars)scene.userData.skyStars.position.copy(camera.position);
 }
 /* ---------- 主循环 ---------- */
+const veilMenu=veilUI({world:true,send:m=>Multiplayer.sendEvent(m),notice:showToast,oldBag:legacyBag});
+const veilArch=veilGate(scene,-168,terrainHeight(-168,-111),-111);
+const parcels=new Map();
+function refreshParcels(){
+  for(const [id,a] of parcels)if(!veilMenu.drops.some(g=>g.id===id)){
+    a.removeFromParent();a.material.map.dispose();a.material.dispose();parcels.delete(id);
+  }
+  for(const g of veilMenu.drops)if(!parcels.has(g.id)){
+    const a=veilLabel('◆ '+g.label,'#ffdc84');a.position.set(g.x,terrainHeight(g.x,g.z)+1.1,g.z);parcels.set(g.id,a);outside.add(a);
+  }
+}
 const stack=machine({outside,reset:resetGameInput,toast:showToast,click:()=>sfx.play('click'),
   send:m=>Multiplayer.sendRaw(m),position:()=>player.root.position,
   allowed:()=>roomId==='world'&&!driving&&!track.active&&!starView&&!combat.dead&&sessionStatus==='alive'});

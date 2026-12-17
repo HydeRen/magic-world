@@ -1,0 +1,575 @@
+'use strict';
+const R = require('../combat'),
+  C = require('../veil-core'),
+  { randomInt: r } = require('node:crypto');
+const D = R.range,
+  round = Math.round,
+  period = 7200000,
+  models = ['窃牌怪', '刺球精', '潮汐蟾', '荒原斧手', '咒弓手', '星岩傀儡', '破晓魔王'];
+const traits = ['狂暴', '吸血', '坚硬', '分裂', '冰霜', '雷击', '自爆', '召唤'];
+const live = (p) => p.hp > 0 && !p.vDown;
+const ready = (p, k, t) => !(p[k] > t);
+const heal = (p, n) => {
+  if (live(p)) p.hp = Math.min(p.maxHp, p.hp + round(n));
+};
+const branch = (p, id) => {
+  const s = p.vbag.skills[id];
+  return !s ? 0 : s.path ? -s.lv : s.lv;
+};
+function create({ players, pack, store, view, send, note, here, makeItem, slots }) {
+  const mobs = [],
+    fields = [],
+    party = () => [...players.values()].filter(here);
+  let seq = 0,
+    frame = 0,
+    nextBoss = Math.ceil(Date.now() / period) * period,
+    announced = false;
+  function spawn(z, x, y, rank = 0, add = false) {
+    const id = ++seq,
+      k =
+        rank === 3
+          ? 6
+          : rank === 2
+            ? [0, 3, 5, 2, 4, 6][z]
+            : [0, id % 2, 3 + (id % 2), 2, id % 2 ? 5 : 1, id % 2 ? 4 : 5][z];
+    const max = [260 + z * 205, 1500 + z * 350, 7000 + z * 1350, 30000][rank];
+    const m = {
+      id,
+      x,
+      z: y,
+      ox: x,
+      oz: y,
+      k,
+      zone: z,
+      rank,
+      add,
+      hp: max,
+      max,
+      atk: [22 + z * 6, 40 + z * 7, 66 + z * 9, 122][rank],
+      name: rank === 3 ? '失控的魔术之神' : (rank === 2 ? '领主 · ' : rank ? '精英 · ' : '') + models[k],
+      trait: rank ? traits[(id + z) % 8] : '',
+      credit: new Map(),
+      next: 0,
+    };
+    mobs.push(m);
+    return m;
+  }
+  for (const z of C.zones.slice(1)) {
+    for (let i = 0; i < 36; i++) {
+      const a = i * 2.4,
+        d = 12 + ((i * 17) % 42);
+      spawn(z.id, z.x + Math.cos(a) * d, z.z + Math.sin(a) * d, i % 9 === 0 ? 1 : 0);
+    }
+    spawn(z.id, z.x + 8, z.z, 2);
+  }
+  for (let i = 1; i < 6; i++) {
+    const z = C.zones[i],
+      d = Math.hypot(z.x, z.z);
+    for (let j = 52; j < d - 38; j += 21) spawn(i, (z.x * j) / d, (z.z * j) / d);
+  }
+  function fx(p, tag, target, n = 0, size = 1) {
+    for (const q of party())
+      if (D(q, target) < 55)
+        send(q.ws, {
+          type: 'veilFx',
+          from: p.identityId || p.id,
+          tag,
+          id: target.identityId || target.id,
+          x: target.x,
+          z: target.z,
+          n,
+          size,
+        });
+  }
+  function reward(m) {
+    const t = Date.now();
+    for (const [p, at] of m.credit) {
+      if (!live(p) || !here(p) || players.get(p.identityId) !== p || t - at > 45000 || D(p, m) > 52) continue;
+      const b = pack(p),
+        rank = m.rank;
+      if (m.add) continue;
+      b.done[0]++;
+      if (rank) b.done[1]++;
+      if (rank >= 2) b.done[2]++;
+      p.gold += [25, 130, 750, 3000][rank];
+      if (rank || r(3) === 0) b.gem++;
+      if (rank === 1 && r(8) === 0) p.glory.stamps++;
+      if (rank === 2) {
+        p.glory.stamps += 2 + r(4);
+        b.rune++;
+      }
+      if (rank === 3 && b.worldDay !== b.day) {
+        b.worldDay = b.day;
+        p.glory.stamps += 5 + r(6);
+        b.rune += 3;
+      }
+      if (rank >= 2 || r(100) < (rank ? 42 : 8)) {
+        let q = rank === 3 ? 3 + r(2) : rank === 2 ? 2 + r(2) : rank ? 1 + r(2) : r(2);
+        if (b.gear.length < 48) {
+          const i = makeItem(slots[r(5)], q);
+          b.gear.push(i);
+          note(p, '获得 ' + C.quality[q] + ' · ' + i.name);
+        } else {
+          b.gem += q + 1;
+          note(p, '背包已满，本次掉落折成结晶');
+        }
+      }
+      store(p);
+      view(p);
+    }
+    m.credit.clear();
+  }
+  function hurt(m, p, raw, t) {
+    if (!live(p) || C.safe(p) || !here(p)) return;
+    p.vrecall = 0;
+    p.lastCombatAt = t;
+    p.focus = m;
+    if (p.fore > 0) {
+      p.fore--;
+      fx(p, '闪避', p);
+      if (branch(p, 'foretell') < 0 && m.hp > 0) hit(p, m, raw * -branch(p, 'foretell') * 0.3, '反弹', t);
+      return;
+    }
+    const dmg = Math.max(1, R.mitigate(raw * (m.ribbon > t ? 0.7 : 1), p.vstats.def) - (p.vshield || 0));
+    p.vshield = 0;
+    p.hp = Math.max(0, p.hp - dmg);
+    fx(m, '受击', p, dmg);
+    if (m.trait === '冰霜') p.ice = t + 1800;
+    if (m.trait === '吸血' && m.hp > 0) m.hp = Math.min(m.max, m.hp + dmg);
+    if (!p.hp) {
+      detach(p);
+      p.vDown = t + 5000;
+      p.moving = false;
+      p.spirit = 0;
+      p.x = 0;
+      p.z = 6;
+      p.y = 0;
+      // Store the safe respawn immediately, even if the socket closes before the countdown.
+      store({ ...p, hp: p.maxHp });
+      note(p, '倒地 · 5 秒后在小镇复活');
+    }
+  }
+  function summon(m, t) {
+    if (mobs.filter((a) => a.add && a.hp > 0 && D(a, m) < 30).length >= 6) return;
+    for (const s of [-1, 1]) {
+      const a = spawn(m.zone, m.x + s * 2, m.z, 0, true);
+      a.until = t + 25000;
+      a.hp = a.max = 240;
+    }
+  }
+  function hit(p, m, raw, tag, t) {
+    if (!live(p) || !here(p) || !m || m.hp <= 0 || C.safe(p)) return;
+    m.credit.set(p, t);
+    p.lastCombatAt = t;
+    p.focus = m;
+    if (m.sleep > t && m.deep) m.deep = false;
+    else m.sleep = 0;
+    const dmg = Math.max(
+      1,
+      round(raw * (m.mark > t ? 1.18 : 1) * (m.weak > t ? 1.2 : 1) * (m.trait === '坚硬' ? 0.76 : 1))
+    );
+    m.hp = Math.max(0, m.hp - dmg);
+    fx(p, tag, m, dmg);
+    if (!m.hp) {
+      for (const q of players.values()) if (q.focus === m) q.focus = null;
+      m.respawn = t + [22000, 50000, 180000, period][m.rank];
+      m.cast = 0;
+      reward(m);
+      if (m.trait === '分裂') summon(m, t);
+      if (m.trait === '自爆') fields.push({ x: m.x, z: m.z, size: 5, m, next: t + 1300, left: 1 });
+    }
+  }
+  function nearby(p, d) {
+    return mobs.filter((m) => m.hp > 0 && D(m, p) <= d).sort((a, b) => D(p, a) - D(p, b));
+  }
+  function detach(p) {
+    for (const m of mobs) m.credit.delete(p);
+    for (let i = fields.length - 1; i >= 0; i--) if (fields[i].p === p) fields.splice(i, 1);
+    Object.assign(p, {
+      spirit: 0,
+      focus: null,
+      fore: 0,
+      forced: 0,
+      vrecall: 0,
+      flip: 0,
+      vshield: 0,
+      haste: 0,
+      ice: 0,
+    });
+  }
+  function act(p, msg) {
+    const t = Date.now(),
+      s = p.vstats;
+    if (!live(p)) return;
+    if (msg.op === 'move') {
+      let { x, z, rot } = msg;
+      if (![x, z, rot].every(Number.isFinite)) return;
+      let speed = 10 * R.classes[p.classId].speedMul * (1 + s.speed / 100) * (p.ice > t ? 0.55 : 1);
+      const dt = Math.min(0.45, (t - (p.vMoved || t)) / 1000);
+      p.vMoved = t;
+      const fromX = p.x,
+        fromZ = p.z;
+      const blocked = [0.25, 0.5, 0.75, 1].some((k) => !C.free(fromX + (x - fromX) * k, fromZ + (z - fromZ) * k));
+      p.vCredit = Math.min(speed * 0.48, (p.vCredit ?? 0.5) + speed * dt);
+      if (D(p, msg) > p.vCredit + 0.04 || blocked) return send(p.ws, { type: 'veilPos', x: p.x, z: p.z });
+      p.vCredit -= D(p, msg);
+      Object.assign(p, { x, z, y: C.height(x, z), rot, moving: !!msg.moving });
+      return;
+    }
+    if (msg.op === 'chat') {
+      if (p.vchat > t) return;
+      p.vchat = t + 900;
+      const str = String(msg.text || '')
+        .trim()
+        .slice(0, 72);
+      if (str) for (const q of party()) note(q, p.name + ' · ' + str);
+      return;
+    }
+    if (msg.op === 'potion') {
+      if (p.hp >= p.maxHp || p.vDrink > t) return;
+      if (p.vbag.tonic) p.vbag.tonic--;
+      else if (p.potions) p.potions--;
+      else return note(p, '没有药剂，请到神秘商店购买');
+      p.vDrink = t + 5000;
+      heal(p, p.maxHp * 0.35);
+      store(p);
+      view(p);
+      return;
+    }
+    const basic = msg.op === 'hit',
+      skill = R.skills[p.classId].find((a) => a.id === msg.id);
+    if (!basic && !skill) return;
+    const id = basic ? 'basic' : skill.id,
+      a = branch(p, id),
+      lv = Math.abs(a);
+    const list = nearby(p, basic ? R.basicRange(p.classId) : 30),
+      m = list.find((u) => u.id === msg.target) || list[0];
+    p.skillCdMs ||= {};
+    if (basic ? p.attackUntil > t : p.gcdUntil > t || p.skillCdMs[id] > t) return;
+    if (basic || ['fan', 'pull', 'dove', 'bonfire', 'snowfall', 'ribbon', 'hypnosis'].includes(id)) {
+      if (C.safe(p)) return note(p, '小镇安全区');
+      if (!m || (id === 'fan' && D(m, p) > 6)) return note(p, '范围内没有敌人');
+      p.rot = Math.atan2(m.x - p.x, m.z - p.z);
+    }
+    if (basic) {
+      p.attackUntil = t + round(R.attackMs(R.classes[p.classId]) / (p.haste > t ? 1.35 : 1));
+      const forced = p.forced && p.forceEnd > t,
+        flip = branch(p, 'doubleFlip');
+      const twice = p.classId === 'card' && r(100) < (p.flip > t ? 50 + Math.max(0, flip) * 10 : 20);
+      const mult = forced
+        ? p.forcePower
+        : twice
+          ? 2
+          : r(1000) < 10 * (R.critChanceFor(p.level) + s.crit)
+            ? R.crit
+            : 1;
+      if (forced) p.forced--;
+      else if (twice && flip < 0) p.haste = t + 900 - flip * 500;
+      hit(p, m, s.atk * mult, 'basic', t);
+      if (p.classId === 'mentalist') m.mark = t + 3000;
+      return;
+    }
+    const damage = s.atk * (1 + s.skill / 100),
+      around = (q, d) => nearby(q, d),
+      strike = (u, f) => hit(p, u, f * damage, id, t);
+    const cc = (u, k, ms) => {
+      if (!(u.resist > t)) {
+        u[k] = t + (u.rank >= 2 ? Math.min(ms, 800) : ms);
+        u.resist = u[k] + (u.rank >= 2 ? 6000 : 300);
+        if (k !== 'root') u.cast = 0;
+      }
+    };
+    switch (id) {
+      case 'fan':
+        for (const u of around(p, 6))
+          if (a > 0 || Math.cos(Math.atan2(u.x - p.x, u.z - p.z) - p.rot) >= 0) {
+            strike(u, 1.9 + (a > 0 ? lv * 0.14 : 0));
+            if (a < 0) fields.push({ p, u, next: t + 900, left: 3, raw: damage * (0.14 + 0.1 * lv), tag: '流血' });
+          }
+        break;
+      case 'pull':
+        if (m.rank >= 2) return note(p, '首领免疫拉牌');
+        for (const [j, u] of [m, ...list.filter((u) => u !== m && u.rank < 2)]
+          .slice(0, a > 0 ? 2 + lv : 1)
+          .entries()) {
+          const x = p.x + 2 * Math.sin(p.rot + j * 0.34),
+            z = p.z + 2 * Math.cos(p.rot + j * 0.34);
+          if (!C.safe({ x, z })) {
+            u.x = x;
+            u.z = z;
+          }
+          if (a < 0) cc(u, 'stun', 500 + 500 * lv);
+          strike(u, 0.6);
+        }
+        break;
+      case 'forced':
+        p.forced = a < 0 ? lv : 1;
+        p.forcePower = a < 0 ? 2.6 - lv * 0.2 : 3 + lv / 3;
+        p.forceEnd = t + 8000;
+        break;
+      case 'doubleFlip':
+        p.flip = t + 4000;
+        break;
+      case 'dove':
+        if (a > 0)
+          for (const u of [m, ...around(m, 7).filter((u) => u !== m)].slice(0, lv + 1))
+            strike(u, u === m ? 2.1 : 1.35);
+        else {
+          strike(m, 2.1 + 0.5 * lv);
+          if (a < 0) cc(m, 'stun', lv * 500);
+        }
+        break;
+      case 'bonfire':
+        fields.push({
+          p,
+          x: m.x,
+          z: m.z,
+          next: t,
+          left: 4 + Math.max(a, 0),
+          size: 2.8 + Math.max(0, a) * 0.7,
+          raw: 0.65 * damage,
+          boom: a < 0 ? lv * 0.6 * damage : 0,
+          tag: '吞火',
+        });
+        break;
+      case 'snowfall':
+        for (const u of around(m, 4 + Math.max(0, a))) {
+          strike(u, 2.1);
+          u.slow = t + 2000 + Math.max(0, a) * 1000;
+          if (a < 0) cc(u, 'stun', lv * 700);
+        }
+        break;
+      case 'ribbon':
+        for (const u of a < 0 ? around(m, 3 + lv) : [m]) {
+          u.ribbon = t + 4000;
+          if (a < 0) cc(u, 'root', 1000 + lv * 900);
+          if (a > 0) u.weak = t + 2000 + lv * 1000;
+        }
+        break;
+      case 'foretell':
+        if (p.fore) return note(p, '预言仍在生效');
+        p.fore = a > 0 ? 2 : 1;
+        break;
+      case 'hypnosis':
+        for (const u of a > 0 ? around(m, 2 + lv) : [m]) {
+          cc(u, 'sleep', 5000 + (a < 0 ? lv * 1000 : 0));
+          u.deep = a < 0;
+        }
+        break;
+      case 'suggestion':
+        for (const q of a > 0 ? party() : [p]) {
+          if (D(q, p) > 8 + lv * 2 || !live(q) || q.hp >= q.maxHp) continue;
+          heal(q, q.maxHp * (a > 0 ? 0.14 + lv * 0.02 : a < 0 ? 0.18 + (0.17 * lv) / 3 : 0.18));
+          fx(p, '治疗', q);
+          for (const u of mobs) if (u.hp && u.credit.get(q) > t - 12000 && D(u, p) < 32) u.credit.set(p, t);
+        }
+        break;
+      case 'summon':
+        p.spirit = ((p.spirit || 0) + 1) % 3;
+        note(p, ['收回灵体', '灵体助战', '灵体跟随'][p.spirit]);
+        break;
+    }
+    p.gcdUntil = t + 300;
+    p.skillCdMs[id] = t + round(skill.cd * (1 - s.cd / 100) * (id === 'foretell' && a > 0 ? 1 - 0.05 * lv : 1));
+    fx(p, id, ['bonfire', 'snowfall', 'dove', 'hypnosis', 'ribbon'].includes(id) ? m : p, 0, lv === 3 ? 2 : 1);
+  }
+
+  function companions(p, t) {
+    if (!live(p) || C.safe(p)) return;
+    const list = nearby(p, 18).filter((m) => !(m.sleep > t));
+    const target = list.includes(p.focus) ? p.focus : list.find((m) => D(p, m) < 12);
+    if (!target) return;
+    const a = branch(p, 'summon');
+    if (p.spirit === 1 && ready(p, 'vSpirit', t)) {
+      p.vSpirit = t + 1600;
+      const raw = p.vstats.atk * 0.42;
+      hit(p, target, raw, a > 0 ? '火灵' : a < 0 ? '水灵' : '灵体', t);
+      if (a > 0)
+        fields.push({
+          p,
+          x: target.x,
+          z: target.z,
+          size: 3,
+          next: t + 450,
+          left: 2,
+          raw: raw * a * 0.18,
+          tag: '火灵',
+        });
+      if (a < 0) {
+        target.slow = t + 1300;
+        heal(p, 2 - a * 2);
+      }
+    }
+    const id = p.pets?.active,
+      e = p.pets?.pets?.[id];
+    if (
+      !e?.n ||
+      p.pets.mode === 'follow' ||
+      (p.pets.mode === 'passive' && target !== p.focus) ||
+      !ready(p, 'vPet', t)
+    )
+      return;
+    const st = R.companion(id, e.xp),
+      proc = r(100) < st.chance;
+    p.vPet = t + st.interval;
+    hit(p, target, p.vstats.atk * st.power * (proc && st.suit === 'S' ? 2 : 1), '牌灵', t);
+    if (proc) {
+      if (st.suit === 'H') heal(p, st.heal);
+      if (st.suit === 'C') p.vshield = st.shield;
+      if (st.suit === 'D')
+        for (const m of list.filter((x) => x !== target).slice(0, st.chain))
+          hit(p, m, p.vstats.atk * st.power * 0.6, '连锁', t);
+    }
+  }
+  function tick(t) {
+    const ps = party();
+    if (!announced && t >= nextBoss - 300000) {
+      announced = true;
+      for (const p of players.values()) note(p, '精灵遗迹 · 世界首领即将降临');
+    }
+    if (t >= nextBoss) {
+      if (!mobs.some((m) => m.rank === 3 && m.hp > 0)) spawn(5, -239, -60, 3);
+      for (const p of players.values()) note(p, '世界首领已在精灵遗迹出现！');
+      announced = false;
+      nextBoss += period * Math.ceil((t - nextBoss + 1) / period);
+    }
+    if (!ps.length) return;
+    for (const p of ps) {
+      if (p.vDown && p.vDown <= t) {
+        p.vDown = 0;
+        p.hp = p.maxHp;
+        store(p);
+        view(p);
+      }
+      if (p.vrecall && p.vrecall <= t) {
+        p.vrecall = 0;
+        p.x = 0;
+        p.z = 4;
+        p.y = 0;
+        p.moving = false;
+        store(p);
+        send(p.ws, { type: 'veilPos', x: 0, z: 4 });
+      }
+      companions(p, t);
+    }
+    const active = ps.filter((p) => live(p) && !C.safe(p));
+    for (let i = fields.length - 1; i >= 0; i--) {
+      const f = fields[i];
+      if (f.next > t) continue;
+      f.left--;
+      f.next = t + 1000;
+      if (f.m) {
+        for (const p of active) if (D(p, f) < f.size) hurt(f.m, p, 90, t);
+      } else if (f.u) {
+        if (f.u.hp) hit(f.p, f.u, f.raw, f.tag, t);
+      } else for (const m of nearby(f, f.size)) hit(f.p, m, f.raw + (!f.left ? f.boom || 0 : 0), f.tag, t);
+      if (!f.left) fields.splice(i, 1);
+    }
+    for (let i = mobs.length - 1; i >= 0; i--) {
+      let m = mobs[i];
+      if ((m.add && (!m.hp || m.until < t)) || (!m.hp && m.rank === 3)) {
+        mobs.splice(i, 1);
+        continue;
+      }
+      if (!m.hp) {
+        if (m.respawn < t) {
+          m.engaged = 0;
+          m.hp = m.max;
+          m.x = m.ox;
+          m.z = m.oz;
+          m.trait = m.rank ? traits[r(8)] : '';
+        }
+        continue;
+      }
+      if (m.stun > t || m.sleep > t) continue;
+      const close = active.filter((q) => D(q, m) < 35);
+      const p = close
+        .filter((q) => D(q, m) < (m.rank === 3 ? 19 : 8) || m.credit.get(q) > t - 10000)
+        .sort((a, b) => D(a, m) - D(b, m))[0];
+      if (!p) {
+        m.cast = 0;
+        if (m.engaged && t - m.engaged > 7000) {
+          Object.assign(m, { x: m.ox, z: m.oz, hp: m.max, engaged: 0, cast: 0 });
+          m.credit.clear();
+        }
+        continue;
+      }
+      m.engaged = t;
+      if (m.rank === 3) {
+        const n = 30000 + 14000 * (close.length - 1);
+        if (n > m.max) {
+          m.hp += n - m.max;
+          m.max = n;
+        }
+      }
+      const d = D(p, m),
+        ranged = m.k === 4 || m.trait === '雷击';
+      if (m.cast) {
+        if (m.cast > t) continue;
+        for (const q of active) if (Math.hypot(q.x - m.tx, q.z - m.tz) < m.rad) hurt(m, q, m.atk, t);
+        m.cast = 0;
+        m.next = t + (m.trait === '狂暴' && m.hp < m.max * 0.3 ? 600 : 1550);
+        if (m.trait === '召唤' && r(4) === 0) summon(m, t);
+      } else if (d > (ranged ? 10 : 2.3)) {
+        const step = ((m.slow > t ? 0.18 : 0.42) * (m.rank >= 2 ? 1.3 : 1)) / d;
+        if (!(m.root > t)) {
+          m.x += (p.x - m.x) * step;
+          m.z += (p.z - m.z) * step;
+        }
+      } else if (m.next <= t) {
+        m.cast = t + (m.rank ? 1050 : 650);
+        m.tx = p.x;
+        m.tz = p.z;
+        m.rad = m.rank >= 2 ? 4 : m.rank ? 3 : 2;
+      }
+    }
+    if (++frame % 2) return;
+    for (const p of ps) {
+      const list = mobs
+        .filter((m) => m.hp > 0 && D(p, m) < 51)
+        .map((m) => [
+          m.id,
+          m.k,
+          m.name,
+          round(m.x * 10) / 10,
+          round(m.z * 10) / 10,
+          m.hp,
+          m.max,
+          m.rank,
+          m.zone,
+          m.trait,
+          m.sleep > t
+            ? 'ZZ'
+            : m.stun > t
+              ? '晕'
+              : m.root > t
+                ? '禁锢'
+                : m.slow > t
+                  ? '缓'
+                  : m.weak > t
+                    ? '破甲'
+                    : '',
+          m.cast > t ? [m.tx, m.tz, m.rad] : null,
+        ]);
+      send(p.ws, {
+        type: 'veilFrame',
+        list,
+        hp: p.hp,
+        max: p.maxHp,
+        t,
+        down: !!p.vDown,
+        slow: p.ice > t,
+        nextBoss,
+        boss: mobs.some((m) => m.rank === 3 && m.hp > 0),
+        allies: ps
+          .filter((q) => D(p, q) <= 50)
+          .map((q) => [q.identityId, q.spirit, branch(q, 'summon'), q.pets?.active || '']),
+        cd: [p.attackUntil, ...R.skills[p.classId].map((u) => p.skillCdMs?.[u.id] || 0)],
+        fore: p.fore || 0,
+        fields: fields.filter((f) => f.size && D(p, f) < 50).map((f) => [f.x, f.z, f.size, !!f.m]),
+      });
+    }
+  }
+  return { tick, act, detach };
+}
+module.exports = create;
