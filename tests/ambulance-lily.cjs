@@ -20,11 +20,11 @@ run(async()=>{
   const amb=()=>ev.cars.find(x=>x.id==='ambulance');
   assert(amb().driver===c.id,'boarded ambulance');
   // 开到(60,80)后下车（服务器会持久化车辆位置）
-  for(let i=0;i<10;i++){ c.send({type:'move',x:60,z:80,rot:Math.PI/2,y:0,driving:true}); await wait(60); }
+  for(let i=0;i<10;i++){ c.send({type:'move',x:68,z:62,rot:Math.PI/2,y:0,driving:true}); await wait(60); }
   await wait(200);
   c.send({type:'ride'});
-  ev=await c.take('car',m=>{const a=m.cars?.find(x=>x.id==='ambulance');return a&&!a.driver&&Math.hypot(a.x-60,a.z-80)<2;},3000);
-  assert(Math.hypot(ev.cars.find(x=>x.id==='ambulance').x-60,ev.cars.find(x=>x.id==='ambulance').z-80)<2,'ambulance stays where abandoned');
+  ev=await c.take('car',m=>{const a=m.cars?.find(x=>x.id==='ambulance');return a&&!a.driver&&Math.hypot(a.x-68,a.z-62)<2;},3000);
+  assert(Math.hypot(ev.cars.find(x=>x.id==='ambulance').x-68,ev.cars.find(x=>x.id==='ambulance').z-62)<2,'ambulance stays where abandoned');
   // 护士开始追/步行，最终上车并开回原位
   let sawCar=false, sawNpc=false, sawSay=false;
   const deadline=Date.now()+22000;

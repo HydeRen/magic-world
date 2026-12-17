@@ -1985,7 +1985,7 @@ export function makeDaxingCreature() {
   const db=new T.Group(); db.position.set(0,-.6,.03); offArm.add(db);
   const bar=new T.Mesh(new T.CylinderGeometry(.03,.03,.42,8),darkMetal); bar.rotation.z=Math.PI/2; db.add(bar);
   for(const s of [-1,1]){
-    const disc=new T.Mesh(new THREE.CylinderGeometry(.11,.11,.07,12),darkMetal);
+    const disc=new T.Mesh(new T.CylinderGeometry(.11,.11,.07,12),darkMetal);
     disc.position.x=s*.19; disc.rotation.z=Math.PI/2; db.add(disc);
   }
   add(new T.SphereGeometry(.08,8,6),skin,0,-.56,.02,offArm);

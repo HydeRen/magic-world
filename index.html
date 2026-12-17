@@ -1859,18 +1859,21 @@ function addOutletBuilding(x, z, rotY, opt){
       cn.fillStyle='#8efabb'; cn.font='bold 36px system-ui, sans-serif'; cn.fillText('买断永久拥有',256,685);
       const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=4; return t;
     })();
-    add(new THREE.BoxGeometry(1.85,2.6,.14), std(0x17121f), 2.65, 1.55, -.3);
-    const forcePanel=new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.45), new THREE.MeshBasicMaterial({map:forceTex,toneMapped:false}));
-    forcePanel.rotation.y=Math.PI; forcePanel.position.set(2.65,1.55,-.38); g.add(forcePanel);
-    add(new THREE.BoxGeometry(1.95,.12,.2), std(0xd9ab4f), 2.65, 2.92, -.34);
-    { // 门外 A 字牌（王哲站在其外侧，不挡门）
+    // 挂墙 Force 竖牌：放在柜台上方（原位置被柜台遮住下半截，10000金币等文字被切）
+    add(new THREE.BoxGeometry(1.58,2.2,.14), std(0x17121f), 2.65, 2.24, -.3);
+    const forcePanel=new THREE.Mesh(new THREE.PlaneGeometry(1.38,2.02), new THREE.MeshBasicMaterial({map:forceTex,toneMapped:false}));
+    forcePanel.rotation.y=Math.PI; forcePanel.position.set(2.65,2.24,-.375); g.add(forcePanel);
+    add(new THREE.BoxGeometry(1.68,.12,.2), std(0xd9ab4f), 2.65, 3.35, -.34);
+    add(new THREE.BoxGeometry(1.68,.1,.2), std(0xd9ab4f), 2.65, 1.13, -.34);
+    { // 门外 A 字牌：去掉会挡住海报面的背板，双面直接显示 Force 海报
       const aframe=new THREE.Group(); aframe.position.set(3.4,0,-2.6); aframe.rotation.y=.25; g.add(aframe);
+      const forceMat=new THREE.MeshBasicMaterial({map:forceTex,toneMapped:false,side:THREE.DoubleSide});
       for(const s of [-1,1]){
-        const pA=new THREE.Mesh(new THREE.PlaneGeometry(1.15,1.65), new THREE.MeshBasicMaterial({map:forceTex,toneMapped:false,side:THREE.DoubleSide}));
+        const pA=new THREE.Mesh(new THREE.PlaneGeometry(1.15,1.65), forceMat);
         pA.position.set(0,.82,s*.34); pA.rotation.x=-s*.32; aframe.add(pA);
-        const back=new THREE.Mesh(new THREE.BoxGeometry(1.2,1.7,.05), std(0x2b2138));
-        back.position.set(0,.82,s*.37); back.rotation.x=-s*.32; aframe.add(back);
       }
+      const hinge=add(new THREE.BoxGeometry(1.2,.06,.1), std(0x17121f), 0, .84, 0, aframe);
+      void hinge;
     }
   }else if(opt.mode==='hospital'){
     // 美式医院：红十字窗贴 + 病床 + 输液架 + 星条旗布幔与旗杆 + 急诊雨棚 + 山墙大红十字 + 屋顶停机坪 + 救护车道
@@ -2320,6 +2323,20 @@ function nearShop(){
   clothRing.rotation.x=-Math.PI/2;
   clothRing.position.set(-14,.14,68);
   scene.add(clothRing);
+  // 奥莱医院治疗区：门口绿色十字光环 + 标识
+  {
+    const hx=50, hz=69.5;
+    const hRing=new THREE.Mesh(new THREE.RingGeometry(9.2,10.0,56),new THREE.MeshBasicMaterial({color:0x55f2a0,transparent:true,opacity:.32,side:THREE.DoubleSide,depthWrite:false}));
+    hRing.rotation.x=-Math.PI/2; hRing.position.set(hx,.07,hz); scene.add(hRing);
+    const hInner=new THREE.Mesh(new THREE.RingGeometry(2.4,2.8,40),new THREE.MeshBasicMaterial({color:0x7dffb0,transparent:true,opacity:.6,side:THREE.DoubleSide,depthWrite:false}));
+    hInner.rotation.x=-Math.PI/2; hInner.position.set(hx,.08,hz+1); scene.add(hInner);
+    const hCrossA=new THREE.Mesh(new THREE.BoxGeometry(.34,1.1,.06),new THREE.MeshBasicMaterial({color:0x2fd17a,toneMapped:false}));
+    hCrossA.position.set(hx,.8,hz+1); scene.add(hCrossA);
+    const hCrossB=new THREE.Mesh(new THREE.BoxGeometry(.74,.34,.06),new THREE.MeshBasicMaterial({color:0x2fd17a,toneMapped:false}));
+    hCrossB.position.set(hx,.8,hz+1); scene.add(hCrossB);
+    const hSign=makeNameSprite('✚ 医院治疗区');
+    hSign.material.color.setHex(0x8efabb); hSign.scale.set(3.4,.85,1); hSign.position.set(hx,3.4,hz+1); scene.add(hSign);
+  }
   // 大星健身角：瑜伽垫 + 哑铃架 + 壶铃 + 训练凳（培根魔术左侧广场）
   {
     const fc=new THREE.Group(); scene.add(fc);
@@ -9814,7 +9831,7 @@ function updateNpcs(t,dt){
     const d=Math.hypot(p.x-n.x,p.z-n.z);
     const detailed=n.setDetail(d);
     n.wizard.root.position.lerp(n.pos,Math.min(1,dt*10));
-    const yaw=n.hostile||n.windup||n.moving?n.angle:d<10?Math.atan2(p.x-n.x,p.z-n.z):0;
+    const yaw=n.hostile||n.windup||n.moving?n.angle:d<10?Math.atan2(p.x-n.x,p.z-n.z):(Number.isFinite(n.angle)?n.angle:0);
     n.wizard.root.rotation.y=angleLerp(n.wizard.root.rotation.y,yaw,Math.min(1,dt*8));
     if(detailed){
       animateNpcBody(n,t,dt);

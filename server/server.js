@@ -30,6 +30,7 @@ const FOUNTAIN_HEAL_R = 8;          // 喷泉池边回血范围 (池子障碍半
 // 奥莱医院（东端）：奥莱内死亡在此复活，护士从这里出诊治疗奥莱受伤玩家。
 const HOSPITAL = { x: 50, z: 74, doorX: 50, doorZ: 69.5, spawn: { x: 50, z: 66, rot: Math.PI } };
 const FOUNTAIN_HEAL_PER_SEC = 6;    // 泉边回血速度
+const HOSPITAL_HEAL = { x: 50, z: 69.5, r: 10, perSec: 10 }; // 奥莱医院门口治疗区：站在医院前自动回血
 
 const Rules=require('../combat.js');
 const Battle=require('./battle.js');
@@ -1140,7 +1141,7 @@ const cars=[
   {id:'bmw320-outlet',name:'宝马 320 · 奥莱',x:61.3,z:51.3,rot:Math.PI,driver:null,speed:0,lastMoveAt:0,lastHit:new Map()},
   {id:'wagon-outlet',name:'旅行车 · 奥莱',x:71.5,z:66.9,rot:0,driver:null,speed:0,lastMoveAt:0,lastHit:new Map()},
   // 奥莱医院急诊雨棚下的救护车：可驾驶，能当车开走再停回来
-  {id:'ambulance',name:'救护车',x:41,z:66.5,rot:Math.PI/2,driver:null,speed:0,lastMoveAt:0,lastHit:new Map(),collisionLen:3.0,collisionWid:1.3},
+  {id:'ambulance',name:'救护车',x:50,z:70.5,rot:Math.PI/2,driver:null,speed:0,lastMoveAt:0,lastHit:new Map(),collisionLen:3.0,collisionWid:1.3},
 ];
 const Race=require('./race.js');
 const racing=Race.create({
@@ -1199,6 +1200,8 @@ function saveAllVehicles(){ for(const c of cars) saveVehicleState(c,true); }
 for(const row of stmt.allVehicleStates.all()){
   const c=carById.get(row.id); if(!c)continue;
   if(Number.isFinite(row.x)&&Number.isFinite(row.z)&&Number.isFinite(row.rot)&&Math.hypot(row.x,row.z)<WORLD_R-2){c.x=row.x;c.z=row.z;c.rot=row.rot;}
+  // 奥莱重排后：旧医院旁(41,66.5)的救护车存档迁到新医院停靠点(50,70.5)
+  if(c.id==='ambulance'&&Math.hypot(c.x-41,c.z-66.5)<3){c.x=50;c.z=70.5;c.rot=Math.PI/2;saveVehicleState(c,true);}
 }
 const publicCar=c=>({id:c.id,name:c.name,x:c.x,z:c.z,rot:c.rot,driver:c.driver});
 function broadcastCars(){ broadcast({type:'car',car:publicCar(car),cars:cars.map(publicCar)}); }
@@ -2059,7 +2062,10 @@ for(const n of npcs) {
   if(n.hostile) n.hp=0;
   else spawnNpc(n,n.spots[crypto.randomInt(n.spots.length)]);
 }
-{ const wz=npcs.find(n=>n.id==='wangzhe'); if(wz) wz.angle=Math.PI; const dx=npcs.find(n=>n.id==='daxing'); if(dx) dx.angle=Math.PI; }
+// 奥莱/商场生活区 NPC 初始朝外面向广场，不要面壁（spawnNpc 会把角度重置为 0）
+for(const n of npcs){
+  if(['wangzhe','daxing','hongtaoqi','coin-player','nurse-1','nurse-2','cards','coin','fan','mall-guard-1','mall-guard-2'].includes(n.id)) n.angle=Math.PI;
+}
 // 小径两侧是地图生成时预留的空地。保留中间通往研讨厅的路线。
 const gateSpots=[[-5,-57],[5,-57],[-2,-53],[2,-53],[0,-55]];
 const raidSpots=[[-14,-24],[14,-22],[-24,-34],[12,-32],[-38,-30],[28,-40],[-46,-46],[36,-52]];
@@ -2497,7 +2503,7 @@ function daxingTick(at){
     g.x+=Math.sin(g.angle)*Math.min(dh,1.05); g.z+=Math.cos(g.angle)*Math.min(dh,1.05);
     g.moving=true; g.tx=homeX; g.tz=homeZ;
     Rules.pushWalls(g,.45);
-  }else g.moving=false;
+  }else{ g.moving=false; g.angle=Math.PI; }
 }
 const NURSE_CHASE_LINES={
   'nurse-1':['那是医院的救护车，不是网约车！','抢救护车，你要不要脸！','站住！再开我喊保安了！','病人还等着呢，你有没有良心！','别跑了，我记住你车牌了！','把车停下，不然我追到你下不了车！'],
@@ -2709,7 +2715,7 @@ function nurseTick(at){
         n.angle=Math.atan2(n.homeX-n.x,n.homeZ-n.z);
         n.x+=Math.sin(n.angle)*Math.min(dh,1.1); n.z+=Math.cos(n.angle)*Math.min(dh,1.1);
         n.moving=true; n.tx=n.homeX; n.tz=n.homeZ;
-      }else n.moving=false;
+      }else{ n.moving=false; n.angle=Math.PI; }
       continue;
     }
     n.targetId=target.identityId;
@@ -4975,6 +4981,20 @@ function fountainHealTick() {
     const before = Math.ceil(p.hp);
     p.hp = Math.min(p.maxHp, p.hp + FOUNTAIN_HEAL_PER_SEC * 0.25);
     if (Math.ceil(p.hp) !== before) sendCombat(p);
+  }
+  hospitalHealTick();
+}
+function hospitalHealTick() {
+  const at=now();
+  for (const p of players.values()) {
+    if (p.hall || p.state !== 'alive' || p.hp <= 0 || p.hp >= p.maxHp) continue;
+    if (Math.hypot(p.x-HOSPITAL_HEAL.x, p.z-HOSPITAL_HEAL.z) > HOSPITAL_HEAL.r) continue;
+    const before = Math.ceil(p.hp);
+    p.hp = Math.min(p.maxHp, p.hp + HOSPITAL_HEAL.perSec * 0.25);
+    if (Math.ceil(p.hp) !== before) {
+      sendCombat(p);
+      if(at>=(p.hospitalFxAt||0)){ p.hospitalFxAt=at+900; send(p.ws,{type:'npcHeal'}); }
+    }
   }
 }
 
