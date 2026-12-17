@@ -1836,3 +1836,116 @@ export function makeWangZheCreature() {
   w.arm=arm; w.offArm=offArm; w.hat.visible=false; w.brim.visible=false; w.hatBand.visible=false;
   return w;
 }
+
+/* ---------- 红桃七：培根魔术门口特约专柜（红黑执事风 + 红桃 7 徽章） ---------- */
+const sevenBadgeTex=paint(256,256,g=>{
+  g.clearRect(0,0,256,256);
+  g.fillStyle='#17121f'; g.beginPath(); g.arc(128,128,120,0,Math.PI*2); g.fill();
+  g.strokeStyle='#d9ab4f'; g.lineWidth=10; g.stroke();
+  g.fillStyle='#e33b5a'; g.textAlign='center'; g.textBaseline='middle';
+  g.font='bold 120px serif'; g.fillText('♥',128,100);
+  g.fillStyle='#ffe6b0'; g.font='bold 86px system-ui, sans-serif'; g.fillText('7',128,190);
+});
+export function makeHongTaoQiCreature() {
+  const root=new T.Group(), body=new T.Group(); root.add(body);
+  const red=new T.MeshStandardMaterial({color:0x8f2638,roughness:.72});
+  const redDark=new T.MeshStandardMaterial({color:0x5c1626,roughness:.8});
+  const black=new T.MeshStandardMaterial({color:0x1a181f,roughness:.82});
+  const white=new T.MeshStandardMaterial({color:0xf2eee5,roughness:.85});
+  const skin=new T.MeshStandardMaterial({color:0xf0c7a4,roughness:.62});
+  const hair=new T.MeshStandardMaterial({color:0x17131c,roughness:.86});
+  const gold=new T.MeshStandardMaterial({color:0xd9ab4f,metalness:.6,roughness:.35});
+  const eye=new T.MeshBasicMaterial({color:0x1d1722});
+  const add=(geo,mat,x,y,z,parent=body)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m;};
+  for(const s of [-1,1]){
+    add(new T.BoxGeometry(.2,.12,.38),black,s*.15,.06,.1);
+    add(new T.CylinderGeometry(.09,.1,.5,8),skin,s*.15,.38,0);
+    add(new T.CylinderGeometry(.13,.2,.42,10),black,s*.16,.76,0);
+  }
+  // 红黑执事制服
+  add(new T.CylinderGeometry(.31,.36,.72,14),red,0,1.2,0);
+  add(new T.BoxGeometry(.2,.55,.05),white,0,1.26,.34);
+  add(new T.BoxGeometry(.12,.4,.05),redDark,0,1.26,.37);
+  for(const s of [-1,1]){
+    const lapel=add(new T.BoxGeometry(.14,.35,.045),redDark,s*.17,1.38,.36); lapel.rotation.z=s*.3;
+    add(new T.SphereGeometry(.025,8,6),gold,s*.14,1.36,.39);
+    const tail=add(new T.BoxGeometry(.2,.46,.07),red,s*.19,.88,-.12); tail.rotation.x=.12;
+  }
+  add(new T.BoxGeometry(.2,.06,.05),gold,0,1.52,.35);
+  const badge=new T.Mesh(new T.PlaneGeometry(.26,.26),new T.MeshBasicMaterial({map:sevenBadgeTex,transparent:true,toneMapped:false}));
+  badge.position.set(0,1.09,.375); body.add(badge);
+  // 手臂
+  const arm=new T.Group(); arm.position.set(.39,1.42,0); body.add(arm);
+  add(new T.CylinderGeometry(.09,.12,.5,8),red,0,-.22,0,arm);
+  add(new T.CylinderGeometry(.1,.105,.06,8),white,0,-.49,0,arm);
+  add(new T.SphereGeometry(.08,8,6),skin,0,-.56,.02,arm);
+  const offArm=new T.Group(); offArm.position.set(-.39,1.42,0); body.add(offArm);
+  add(new T.CylinderGeometry(.09,.12,.5,8),red,0,-.22,0,offArm);
+  add(new T.CylinderGeometry(.1,.105,.06,8),white,0,-.49,0,offArm);
+  add(new T.SphereGeometry(.08,8,6),skin,0,-.56,.02,offArm);
+  offArm.rotation.z=.2; arm.rotation.z=-.1;
+  // 头、黑色短发波波头、红桃发卡
+  add(new T.SphereGeometry(.3,16,14),skin,0,1.88,0);
+  add(new T.SphereGeometry(.325,14,12),hair,0,1.92,-.05).scale.set(1.02,.92,1.02);
+  add(new T.BoxGeometry(.44,.1,.15),hair,0,2.1,.13);
+  for(const s of [-1,1]){
+    const bob=add(new T.CylinderGeometry(.09,.13,.42,8),hair,s*.3,1.74,-.02); bob.rotation.z=s*.08;
+    add(new T.SphereGeometry(.09,10,8),skin,s*.29,1.86,0);
+  }
+  const clip=add(new T.ConeGeometry(.08,.14,4),red,.2,2.02,.12); clip.rotation.z=Math.PI/2;
+  for(const s of [-1,1]){
+    add(new T.SphereGeometry(.036,8,6),eye,s*.105,1.9,.27);
+    const brow=add(new T.BoxGeometry(.12,.025,.03),hair,s*.105,2.01,.28); brow.rotation.z=-s*.08;
+  }
+  add(new T.ConeGeometry(.043,.11,6),skin,0,1.84,.3).rotation.x=Math.PI/2;
+  const smile=add(new T.TorusGeometry(.06,.011,5,12,Math.PI),new T.MeshBasicMaterial({color:0x9c3148}),0,1.76,.28); smile.rotation.z=Math.PI;
+  const w=creatureAdapter(root,body,{});
+  w.arm=arm; w.offArm=offArm; w.hat.visible=false; w.brim.visible=false; w.hatBand.visible=false;
+  return w;
+}
+
+/* ---------- 巨型泰迪熊（比人物略小，约 1.7m）：红桃七出售的随身大宠物 ---------- */
+export function makeTeddyBear() {
+  const root=new T.Group(), body=new T.Group(); root.add(body);
+  const fur=new T.MeshStandardMaterial({color:0xa9723f,roughness:.95});
+  const furLight=new T.MeshStandardMaterial({color:0xd5aa78,roughness:.96});
+  const furDark=new T.MeshStandardMaterial({color:0x80542c,roughness:.96});
+  const black=new T.MeshBasicMaterial({color:0x1b1418});
+  const red=new T.MeshStandardMaterial({color:0xb5324c,roughness:.7});
+  const add=(geo,mat,x,y,z,parent=body)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m;};
+  // 脚与腿
+  for(const s of [-1,1]){
+    const leg=add(new T.SphereGeometry(.21,12,10),fur,s*.25,.28,.08); leg.scale.set(.9,.9,1.15);
+    const sole=add(new T.SphereGeometry(.13,10,8),furLight,s*.25,.17,.24); sole.scale.set(1.05,.55,.7);
+  }
+  // 圆滚滚大肚子
+  const belly=add(new T.SphereGeometry(.5,18,14),fur,0,.86,0); belly.scale.set(1,.98,.86);
+  const tummy=add(new T.SphereGeometry(.34,14,12),furLight,0,.84,.31); tummy.scale.set(1,.98,.45);
+  // 手臂
+  const arms=[];
+  for(const s of [-1,1]){
+    const arm=add(new T.SphereGeometry(.17,12,10),fur,s*.5,.98,.05); arm.scale.set(.85,1.25,.9); arm.rotation.z=s*.55; arms.push(arm);
+    add(new T.SphereGeometry(.12,10,8),furDark,s*.6,.74,.08).scale.set(.8,.8,.8);
+  }
+  // 头、耳朵、口鼻、眼睛
+  const head=add(new T.SphereGeometry(.38,18,14),fur,0,1.42,.02);
+  for(const s of [-1,1]){
+    const ear=add(new T.SphereGeometry(.145,12,10),fur,s*.31,1.68,-.02); ear.scale.set(1,1,.55);
+    add(new T.SphereGeometry(.085,10,8),furLight,s*.31,1.68,.02).scale.set(1,1,.35);
+    add(new T.SphereGeometry(.04,8,6),black,s*.14,1.48,.34);
+    add(new T.SphereGeometry(.014,6,6),new T.MeshBasicMaterial({color:0xffffff}),s*.14-.015,1.495,.375);
+  }
+  const muzzle=add(new T.SphereGeometry(.18,14,12),furLight,0,1.32,.3); muzzle.scale.set(1.15,.85,.8);
+  const nose=add(new T.SphereGeometry(.055,10,8),black,0,1.37,.46); nose.scale.set(1.2,.85,.8);
+  const mouth=add(new T.TorusGeometry(.07,.013,5,12,Math.PI),furDark,0,1.28,.43); mouth.rotation.z=Math.PI;
+  // 红桃补丁
+  const hc=document.createElement('canvas'); hc.width=hc.height=128;
+  const hg=hc.getContext('2d');
+  hg.fillStyle='#c8374f'; hg.beginPath(); hg.moveTo(64,104); hg.bezierCurveTo(8,64,18,20,64,44); hg.bezierCurveTo(110,20,120,64,64,104); hg.fill();
+  const htex=new T.CanvasTexture(hc); htex.colorSpace=T.SRGBColorSpace;
+  const patch=new T.Mesh(new T.PlaneGeometry(.24,.24),new T.MeshBasicMaterial({map:htex,transparent:true,toneMapped:false}));
+  patch.position.set(0,1.02,.455); body.add(patch);
+  const rootW=new T.Group(); rootW.add(root);
+  root.userData={head,armL:arms[0],armR:arms[1],belly};
+  return root;
+}

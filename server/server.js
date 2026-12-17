@@ -247,6 +247,7 @@ CREATE TABLE IF NOT EXISTS characters (
   silver_json TEXT NOT NULL DEFAULT '{"walking":0,"morgan":0}',
   quest_json TEXT NOT NULL DEFAULT '{}',
   inventory_json TEXT NOT NULL DEFAULT '{}',
+  collection_json TEXT NOT NULL DEFAULT '{}',
   updated_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pickups (
@@ -286,7 +287,7 @@ if (!db.pragma('table_info(pickups)').some(c=>c.name==='room')) {
   db.exec("ALTER TABLE pickups ADD COLUMN room TEXT NOT NULL DEFAULT 'world'");
 }
 let addedInviteColumn = false;
-for (const [col, def] of [['level', 'INTEGER NOT NULL DEFAULT 1'], ['xp', 'INTEGER NOT NULL DEFAULT 0'], ['discovered_json', "TEXT NOT NULL DEFAULT '[]'"], ['gear_json', "TEXT NOT NULL DEFAULT '{}'"], ['room', "TEXT NOT NULL DEFAULT 'world'"], ['letters_json', "TEXT NOT NULL DEFAULT '[]'"], ['invite', 'INTEGER NOT NULL DEFAULT 0'], ['gender', "TEXT NOT NULL DEFAULT 'male'"], ['stun_until', 'INTEGER NOT NULL DEFAULT 0'], ['special_skill', "TEXT NOT NULL DEFAULT ''"], ['silver_json', "TEXT NOT NULL DEFAULT '{\"walking\":0,\"morgan\":0}'"], ['quest_json', "TEXT NOT NULL DEFAULT '{}'"], ['pets_json', "TEXT NOT NULL DEFAULT '{}'"], ['bpcc_json', "TEXT NOT NULL DEFAULT '{}'"], ['body', "TEXT NOT NULL DEFAULT 'wizard'"], ['inventory_json', "TEXT NOT NULL DEFAULT '{}'"]]) {
+for (const [col, def] of [['level', 'INTEGER NOT NULL DEFAULT 1'], ['xp', 'INTEGER NOT NULL DEFAULT 0'], ['discovered_json', "TEXT NOT NULL DEFAULT '[]'"], ['gear_json', "TEXT NOT NULL DEFAULT '{}'"], ['room', "TEXT NOT NULL DEFAULT 'world'"], ['letters_json', "TEXT NOT NULL DEFAULT '[]'"], ['invite', 'INTEGER NOT NULL DEFAULT 0'], ['gender', "TEXT NOT NULL DEFAULT 'male'"], ['stun_until', 'INTEGER NOT NULL DEFAULT 0'], ['special_skill', "TEXT NOT NULL DEFAULT ''"], ['silver_json', "TEXT NOT NULL DEFAULT '{\"walking\":0,\"morgan\":0}'"], ['quest_json', "TEXT NOT NULL DEFAULT '{}'"], ['pets_json', "TEXT NOT NULL DEFAULT '{}'"], ['bpcc_json', "TEXT NOT NULL DEFAULT '{}'"], ['body', "TEXT NOT NULL DEFAULT 'wizard'"], ['inventory_json', "TEXT NOT NULL DEFAULT '{}'"], ['collection_json', "TEXT NOT NULL DEFAULT '{}'"]]) {
   if (!db.pragma('table_info(characters)').some(c => c.name === col)) {
     db.exec(`ALTER TABLE characters ADD COLUMN ${col} ${def}`);
     if (col === 'invite') addedInviteColumn = true;
@@ -315,6 +316,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS private_lessons(
   PRIMARY KEY(identity_id,video_id))`);
 db.exec(`CREATE TABLE IF NOT EXISTS dream_payouts(
   identity_id TEXT PRIMARY KEY,pending INTEGER NOT NULL DEFAULT 0)`);
+db.exec(`CREATE TABLE IF NOT EXISTS server_meta(
+  key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 db.exec(`CREATE TABLE IF NOT EXISTS accounts(
   identity_id TEXT PRIMARY KEY REFERENCES identities(id) ON DELETE CASCADE,
   username TEXT NOT NULL COLLATE NOCASE UNIQUE,
@@ -369,9 +372,9 @@ const stmt = {
   getCharacter: db.prepare('SELECT * FROM characters WHERE identity_id = ?'),
   upsertCharacter: db.prepare(`
     INSERT INTO characters(identity_id, version, name, color, class_id, hp, max_hp, gold, kills, weapon, owned_json,
-      potions, x, y, z, rot, state, dead_until, death_seq, vulnerable_until, slow_until, shield_until, level, xp, discovered_json, gear_json, room, letters_json, invite, gender, stun_until, special_skill, silver_json, quest_json, pets_json, bpcc_json, body, inventory_json, updated_at, hall)
+      potions, x, y, z, rot, state, dead_until, death_seq, vulnerable_until, slow_until, shield_until, level, xp, discovered_json, gear_json, room, letters_json, invite, gender, stun_until, special_skill, silver_json, quest_json, pets_json, bpcc_json, body, inventory_json, collection_json, updated_at, hall)
     VALUES (@identity_id, @version, @name, @color, @class_id, @hp, @max_hp, @gold, @kills, @weapon, @owned_json,
-      @potions, @x, @y, @z, @rot, @state, @dead_until, @death_seq, @vulnerable_until, @slow_until, @shield_until, @level, @xp, @discovered_json, @gear_json, @room, @letters_json, @invite, @gender, @stun_until, @special_skill, @silver_json, @quest_json, @pets_json, @bpcc_json, @body, @inventory_json, @updated_at, @hall)
+      @potions, @x, @y, @z, @rot, @state, @dead_until, @death_seq, @vulnerable_until, @slow_until, @shield_until, @level, @xp, @discovered_json, @gear_json, @room, @letters_json, @invite, @gender, @stun_until, @special_skill, @silver_json, @quest_json, @pets_json, @bpcc_json, @body, @inventory_json, @collection_json, @updated_at, @hall)
     ON CONFLICT(identity_id) DO UPDATE SET
       version=excluded.version, name=excluded.name, color=excluded.color, class_id=excluded.class_id,
       hp=excluded.hp, max_hp=excluded.max_hp, gold=excluded.gold, kills=excluded.kills, weapon=excluded.weapon,
@@ -379,7 +382,7 @@ const stmt = {
       rot=excluded.rot, state=excluded.state, dead_until=excluded.dead_until, death_seq=excluded.death_seq,
       vulnerable_until=excluded.vulnerable_until, slow_until=excluded.slow_until, shield_until=excluded.shield_until,
       level=excluded.level, xp=excluded.xp, discovered_json=excluded.discovered_json, gear_json=excluded.gear_json,
-      updated_at=excluded.updated_at, room=excluded.room, letters_json=excluded.letters_json, invite=excluded.invite, gender=excluded.gender, stun_until=excluded.stun_until, special_skill=excluded.special_skill, silver_json=excluded.silver_json, quest_json=excluded.quest_json, pets_json=excluded.pets_json, bpcc_json=excluded.bpcc_json, body=excluded.body, inventory_json=excluded.inventory_json, hall=excluded.hall
+      updated_at=excluded.updated_at, room=excluded.room, letters_json=excluded.letters_json, invite=excluded.invite, gender=excluded.gender, stun_until=excluded.stun_until, special_skill=excluded.special_skill, silver_json=excluded.silver_json, quest_json=excluded.quest_json, pets_json=excluded.pets_json, bpcc_json=excluded.bpcc_json, body=excluded.body, inventory_json=excluded.inventory_json, collection_json=excluded.collection_json, hall=excluded.hall
   `),
   allPickups: db.prepare('SELECT * FROM pickups ORDER BY created_at ASC'),
   ambientCount: db.prepare('SELECT COUNT(*) AS n FROM pickups WHERE ambient = 1'),
@@ -392,6 +395,8 @@ const stmt = {
       taken=@taken, respawn_at=@respawn_at, expires_at=@expires_at, room=@room WHERE id=@id
   `),
   deletePickup: db.prepare('DELETE FROM pickups WHERE id = ?'),
+  getMeta: db.prepare('SELECT value FROM server_meta WHERE key=?'),
+  setMeta: db.prepare('INSERT INTO server_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'),
 };
 
 // 烤串限量：展示盘最多 5 串，每 10 分钟补烤 1 串（可用环境变量缩短，仅测试）。
@@ -572,6 +577,33 @@ function normalizeInventory(v){
 }
 function parseInventoryJson(json){ return normalizeInventory(json); }
 const dvdCount=c=>normalizeInventory(c?.inventory).dvd;
+const FRAGMENT_NAMES={1:'专业纸牌技巧碎片一',2:'专业纸牌技巧碎片二',3:'专业纸牌技巧碎片三',4:'专业纸牌技巧碎片四'};
+function freshCollection(){
+  return {f1:false,f2:false,f3:false,f4:false, pity:{f1:0,f2:0,f4:0}, rabbitKills:0, bossDone:false, f3Misses:0,
+    book:false, token:'', tokenUsed:false, bear:false, bearOut:false, bearAuto:false};
+}
+function normalizeCollection(v){
+  let raw=v;
+  if(typeof raw==='string'){ try{ raw=JSON.parse(raw||'{}'); }catch{ raw={}; } }
+  const o=raw&&typeof raw==='object'?raw:{};
+  const p=o.pity&&typeof o.pity==='object'?o.pity:{};
+  const n=(x,hi=1000000)=>Math.max(0,Math.min(hi,Math.floor(Number(x)||0)));
+  return {
+    f1:!!o.f1, f2:!!o.f2, f3:!!o.f3, f4:!!o.f4,
+    pity:{f1:n(p.f1),f2:n(p.f2),f4:n(p.f4)},
+    rabbitKills:n(o.rabbitKills,3), bossDone:!!o.bossDone, f3Misses:n(o.f3Misses,4),
+    book:!!o.book, token:typeof o.token==='string'?o.token.slice(0,32):'', tokenUsed:!!o.tokenUsed,
+    bear:!!o.bear, bearOut:!!o.bearOut, bearAuto:!!o.bearAuto,
+  };
+}
+function parseCollectionJson(json){ return normalizeCollection(json); }
+function frag3Minted(){ return Math.max(0,Math.floor(Number(stmt.getMeta.get('frag3_minted')?.value)||0)); }
+function setFrag3Minted(n){ stmt.setMeta.run('frag3_minted',String(Math.max(0,Math.floor(n)))); }
+function makeBookToken(){
+  const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const g=()=>{ let s=''; for(let i=0;i<4;i++)s+=A[crypto.randomInt(A.length)]; return s; };
+  return 'BM7-'+g()+'-'+g();
+}
 function defaultQuestLine() { return { step: 0, count: 0, flags: {} }; }
 function normalizeQuestLine(lineId, raw) {
   const def = QUEST_LINES[lineId];
@@ -827,6 +859,7 @@ function rowToCharacter(row) {
     bpcc: normalizeBpcc(row.bpcc_json),
     silver: parseSilverJson(row.silver_json),
     inventory: parseInventoryJson(row.inventory_json),
+    collection: parseCollectionJson(row.collection_json),
     quests: questSave.lines,
     previousQuests: questSave.legacy,
     trackQuestLine: questSave.track,
@@ -867,6 +900,7 @@ function characterRow(c) {
     silver_json: JSON.stringify(normalizeSilver(c.silver)),
     quest_json: JSON.stringify({ version:2, legacy:c.previousQuests, track: c.trackQuestLine || 'party', lines: normalizeQuests({ lines: c.quests || {} }) }),
     inventory_json: JSON.stringify(normalizeInventory(c.inventory)),
+    collection_json: JSON.stringify(normalizeCollection(c.collection)),
     pets_json: JSON.stringify(normalizePets(c.pets)),
     bpcc_json: JSON.stringify(normalizeBpcc(c.bpcc)),
     hall: (c.room ? c.room !== 'world' : !!c.hall) ? 1 : 0,
@@ -925,6 +959,7 @@ function publicCharacter(c) {
       return list;
     })(),
     inventory: normalizeInventory(c.inventory),
+    collection: normalizeCollection(c.collection),
     stats: playerStats(c),
     recallUntil: c.recallAt || 0,
     drunkLevel: now()<(c.drunkUntil||0)?(c.drunkLevel||0):0,
@@ -1063,6 +1098,10 @@ function loadPickups() {
       ambient: true, taken: false, respawnAt: 0, expiresAt: 0, createdAt: now(), room: 'world',
     }));
   }
+  if(!pickups.has('frag4-spawn')){
+    putPickup({id:'frag4-spawn',type:'frag4',weaponId:null,value:4,x:99.5,z:24,
+      ambient:true,taken:false,respawnAt:0,expiresAt:0,createdAt:now(),room:'world'});
+  }
   refreshPickups(false);
 }
 function sendPickups(ws) {
@@ -1133,10 +1172,12 @@ const encore=require('./encore').create({players,db,send,save:saveCharacter,sync
     shiftScene(p);
     Object.assign(p,{room:id,hall:true,x:old?.x??(i%2?2:-2),z:old?.z??(i<2?4:6),rot:0,y:0,
       hp:old?.hp??p.maxHp,shieldUntil:0});
+    syncBearRoom(p);
     sceneSession(p);
   },
   leave(p,online){
     shiftScene(p);Object.assign(p,p.encoreHome);delete p.encoreHome;
+    syncBearRoom(p);
     if(online)sceneSession(p);
   },
   refresh(p){if(players.get(p.identityId)===p)sendCombat(p)}
@@ -1261,6 +1302,7 @@ function activateCharacter(ch, session) {
   }
   session.player = p;
   players.set(p.identityId, p);
+  syncBearRoom(p);
   return p;
 }
 let newIdentityWindow = { start: 0, count: 0 };
@@ -1442,6 +1484,7 @@ function handleCreateCharacter(session, msg) {
     potions: 0,
     silver: { walking: 0, morgan: 0 },
     inventory: { dvd: 0 },
+    collection: freshCollection(),
     quests: normalizeQuests({}),
     trackQuestLine: 'party',
     x: 0, y: 0, z: 28, rot: Math.PI,
@@ -1621,6 +1664,8 @@ function killPlayer(target, attacker, weaponId = '') {
   target.moving = false;
   target.muscleSuit = false;
   target.drunkLevel=0; target.drunkUntil=0;
+  target.collection=normalizeCollection(target.collection);
+  if(target.collection.bearOut){target.collection.bearOut=false;target.collection.bearAuto=true;}
 
   try {
     stmt.deathInsert.run(at, target.identityId || null, target.name || '',
@@ -1786,6 +1831,9 @@ npcs.push({id:'wedding-host',name:'婚庆主持世安',hostile:false,fan:true,we
 // 王哲（造梦工厂门口卖白酒）：新奥莱布局中站在造梦工厂门前东侧
 npcs.push({id:'wangzhe',name:'王哲',hostile:false,fan:true,modelKind:'wangzhe',spots:[[-30,70.5]],maxHp:400,radius:3.5,
   x:-30,z:70.5,angle:Math.PI,moving:false,tx:-30,tz:70.5,windup:0,castMs:0,nextGuardAt:0});
+const SEVEN_POINT={x:17.5,z:70.5};
+npcs.push({id:'hongtaoqi',name:'红桃七',hostile:false,spots:[[SEVEN_POINT.x,SEVEN_POINT.z]],maxHp:400,radius:3.2,
+  x:SEVEN_POINT.x,z:SEVEN_POINT.z,angle:-1.9,moving:false,tx:SEVEN_POINT.x,tz:SEVEN_POINT.z,windup:0,castMs:0,nextGuardAt:0,modelKind:'hongtaoqi'});
 const WANGZHE_POINT={x:-30,z:70.5};
 const MEI_BEER_POINT={x:-94.6,z:30.2};
 const BEER_TAP_POINT={x:-82.5,z:26};
@@ -3377,6 +3425,119 @@ function classSkill(p,msg) {
   p.gcdUntil=at+Rules.skillLock;
   broadcast({...event,until:p.skillCdMs[id],lockUntil:p.gcdUntil,serverTime:at},null,p.room||'world');
 }
+// ===== 红桃七：四块专业纸牌技巧碎片 / 整书兑换 / 巨型泰迪熊 =====
+function grantFragment(p,n,source=''){
+  if(!p||!p.ws||p.state==='dead')return false;
+  p.collection=normalizeCollection(p.collection);
+  const key='f'+n;
+  if(p.collection[key])return false;
+  if(n===3&&frag3Minted()>=10)return false;
+  p.collection[key]=true;
+  if(n===1){p.collection.rabbitKills=3;p.collection.pity.f1=0;}
+  if(n===2){p.collection.bossDone=true;p.collection.pity.f2=0;}
+  if(n===4){p.collection.pity.f4=0;}
+  if(n===3){p.collection.f3Misses=0;setFrag3Minted(frag3Minted()+1);}
+  saveCharacter(p);sendCombat(p);
+  const extra=n===3?`（全服第 ${frag3Minted()}/10 块）`:'';
+  send(p.ws,{type:'fragmentGot',fragment:n,text:`获得【${FRAGMENT_NAMES[n]}】${extra}`});
+  send(p.ws,{type:'notice',text:`📜 获得【${FRAGMENT_NAMES[n]}】${extra}${source?' · '+source:''}`});
+  if(n===3&&frag3Minted()>=10)broadcast({type:'notice',text:'📜 专业纸牌技巧碎片三全服 10 块已经全部现世！'});
+  return true;
+}
+function fragmentQuestCredit(npc,at,participants){
+  if(!participants.length)return;
+  // 一号委托：击败城堡小径礼帽兔 ×3（人人可做）
+  if(npc.questKind==='rabbit'){
+    for(const p of participants){
+      p.collection=normalizeCollection(p.collection);
+      if(p.collection.f1)continue;
+      p.collection.rabbitKills=Math.min(3,p.collection.rabbitKills+1);
+      saveCharacter(p);sendCombat(p);
+      if(p.collection.rabbitKills>=3)grantFragment(p,1,'红桃七委托完成');
+      else send(p.ws,{type:'notice',text:`红桃七委托：礼帽兔 ${p.collection.rabbitKills}/3`});
+    }
+  }
+  // 二号委托：参与击败谢幕人一次
+  if(npc===questShadowBoss){
+    for(const p of participants){
+      p.collection=normalizeCollection(p.collection);
+      if(p.collection.f2)continue;
+      grantFragment(p,2,'红桃七委托完成');
+    }
+  }
+}
+function rollWildFragments(p,at){
+  if(!p||!p.ws||p.state==='dead')return;
+  p.collection=normalizeCollection(p.collection);
+  let got=[];
+  for(const n of [1,2,4]){
+    const key='f'+n;
+    if(p.collection[key])continue;
+    const count=Math.min(999999,(p.collection.pity[key]||0)+1);
+    p.collection.pity[key]=count;
+    const chance=Math.min(.02, .0001 + Math.floor(count/100)*.0005);
+    if(Math.random()<chance){
+      p.collection[key]=true;p.collection.pity[key]=0;got.push(n);
+    }
+  }
+  if(got.length){
+    saveCharacter(p);sendCombat(p);
+    for(const n of got){
+      send(p.ws,{type:'fragmentGot',fragment:n,text:`野怪身上掉出【${FRAGMENT_NAMES[n]}】`});
+      send(p.ws,{type:'notice',text:`📜 野怪身上蹦出【${FRAGMENT_NAMES[n]}】！`});
+    }
+  }else saveCharacter(p);
+}
+function syncBearRoom(p){
+  if(!p)return;
+  p.collection=normalizeCollection(p.collection);
+  const indoor=!!p.hall||!!p.racing||!!drivenCar(p)||p.state==='dead';
+  if(indoor){
+    if(p.collection.bearOut){p.collection.bearOut=false;p.collection.bearAuto=true;}
+  }else if(p.collection.bear&&p.collection.bearAuto&&p.state==='alive'&&!p.racing&&!drivenCar(p)){
+    p.collection.bearOut=true;p.collection.bearAuto=false;
+  }
+}
+function sendSevenState(p,extra={}){
+  p.collection=normalizeCollection(p.collection);
+  send(p.ws,{type:'sevenState',collection:p.collection,frag3Left:Math.max(0,10-frag3Minted()),gold:p.gold,...extra});
+}
+function handleSeven(session,msg){
+  const p=session.player,at=now();
+  if(!p||p.state==='dead'||p.hp<=0)return;
+  const action=String(msg?.action||'state');
+  p.collection=normalizeCollection(p.collection);
+  if(action==='state'){sendSevenState(p);return;}
+  if(action==='bearToggle'){
+    if(!p.collection.bear)return sendError(p.ws,'还没有巨型泰迪熊，先找红桃七购买。','seven');
+    if(p.hall||p.racing||drivenCar(p))return sendError(p.ws,'室内或载具中不能放出巨型小熊。','seven');
+    p.collection.bearOut=!p.collection.bearOut;
+    p.collection.bearAuto=false;
+    saveCharacter(p);sendCombat(p);sendSevenState(p);
+    if(p.collection.bearOut)send(p.ws,{type:'notice',text:'🧸 巨型泰迪熊凭空蹦了出来！'});
+    return;
+  }
+  if(Math.hypot(p.x-SEVEN_POINT.x,p.z-SEVEN_POINT.z)>5.5)return sendError(p.ws,'请到培根魔术门口找红桃七。','seven');
+  if(action==='exchange'){
+    if(p.collection.book)return sendError(p.ws,'每个账号只能兑换一本，你已经换过了。','seven');
+    if(!(p.collection.f1&&p.collection.f2&&p.collection.f3&&p.collection.f4))return sendError(p.ws,'四块专业纸牌技巧碎片还没集齐。','seven');
+    const token=makeBookToken();
+    p.collection={...p.collection,f1:false,f2:false,f3:false,f4:false,book:true,token,tokenUsed:false};
+    saveCharacter(p);sendCombat(p);
+    sendSevenState(p,{exchanged:true,token});
+    send(p.ws,{type:'notice',text:`📖 兑换成功！《专业纸牌技巧（试印版）》验证码：${token}`});
+    broadcast({type:'notice',text:`📖 ${p.name} 集齐四块碎片，在红桃七处兑换了《专业纸牌技巧（试印版）》！`},p,'world');
+    return;
+  }
+  if(action==='buyBear'){
+    if(p.collection.bear)return sendError(p.ws,'你已经拥有巨型泰迪熊了。','seven');
+    if(p.gold<5000)return sendError(p.ws,'金币不够，巨型泰迪熊需要 5000 金。','seven');
+    p.gold-=5000;p.collection.bear=true;p.collection.bearOut=false;p.collection.bearAuto=false;
+    saveCharacter(p);sendCombat(p);sendSevenState(p);
+    send(p.ws,{type:'notice',text:'🧸 成功买到巨型泰迪熊！点动作条上的小熊按钮就能让它凭空出现。'});
+    return;
+  }
+}
 // All killing blows (including friendly NPCs) resolve against the same party.
 function finishEnemy(npc, at, killerId) {
   Battle.endWindup(npc);
@@ -3389,6 +3550,14 @@ function finishEnemy(npc, at, killerId) {
     if(npc===theaterNpcById.get('sunzheng')){
       const total=participants.reduce((sum,p)=>sum+(npc.dmgBy[p.identityId]||0),0);
       if(total>0)for(const p of participants)awardXpTo(p.identityId,Math.max(1,Math.round(100*(npc.dmgBy[p.identityId]||0)/total)));
+      for(const p of participants){
+        p.collection=normalizeCollection(p.collection);
+        if(p.collection.f3||frag3Minted()>=10)continue;
+        const chance=Math.min(.30,.10+.05*Math.min(4,p.collection.f3Misses||0));
+        if(Math.random()<chance){ if(grantFragment(p,3,'击败孙峥'))continue; }
+        p.collection.f3Misses=Math.min(4,(p.collection.f3Misses||0)+1);
+        saveCharacter(p);sendCombat(p);
+      }
       npc.respawnAt=at+60000;
       for(const sh of theaterNpcs)if(sh.shill){ sh.hp=0; sh.respawnAt=at+60000; sh.windup=0; sh.windupKind=null; sh.castMs=0; sh.target=null; sh.dmgBy={}; }
     }else{
@@ -3411,6 +3580,8 @@ function finishEnemy(npc, at, killerId) {
       participants.reduce((a,b)=>npc.dmgBy[a.identityId]>=npc.dmgBy[b.identityId]?a:b);
     awardXpTo(credited.identityId,npc.rank==='elite'?25:10);
   }
+  fragmentQuestCredit(npc,at,participants);
+  if(room==='world')for(const p of participants)rollWildFragments(p,at);
   for(const p of participants)send(p.ws,{type:'npcLoot'});
 }
 function questKillCredit(npc, at, participants) {
@@ -3686,6 +3857,7 @@ function handlePickup(session, msg) {
   const it = pickups.get(String(msg.itemId || ''));
   if ((it?.room||'world') !== (p.room||'world')) return sendError(session.ws, '这个物品不在当前房间。', 'pickup');
   if (!it || !pickupVisible(it)) { sendError(session.ws, '这个物品已经被捡走了。', 'pickup'); return; }
+  if(it.type==='frag4' && normalizeCollection(p.collection).f4) return sendError(session.ws,'你已经拥有专业纸牌技巧碎片四了。','pickup');
   const dist = Math.hypot(p.x - it.x, p.z - it.z);
   if (dist > 2.1) { sendError(session.ws, '离物品太远了。', 'pickup'); return; }
   if(!p.hall && Rules.wallFraction(p.x,p.z,it.x,it.z)<1)return;
@@ -3700,11 +3872,14 @@ function collectPickup(p,it){
     } else if (it.type === 'dvd') {
       p.inventory=normalizeInventory(p.inventory);
       p.inventory.dvd=Math.min(9999,p.inventory.dvd+1);
+    } else if (it.type === 'frag4') {
+      p.collection=normalizeCollection(p.collection);
+      p.collection.f4=true;
     }
     saveCharacter(p);
     if (it.ambient) {
       it.taken = true;
-      it.respawnAt = now() + 15000;
+      it.respawnAt = now() + (it.type==='frag4'?1800000:15000);
       savePickup(it);
     } else {
       pickups.delete(it.id);
@@ -3715,6 +3890,10 @@ function collectPickup(p,it){
 
   sendCombat(p);
   send(p.ws, { type: 'pickupResult', itemId: it.id, pickupType: it.type, weaponId: it.weaponId, value: it.value });
+  if(it.type==='frag4'){
+    send(p.ws,{type:'fragmentGot',fragment:4,text:'在BPCC印厂后方捡到【专业纸牌技巧碎片四】'});
+    send(p.ws,{type:'notice',text:'📜 获得【专业纸牌技巧碎片四】！下一块将在 30 分钟后刷新。'});
+  }
   if (it.ambient) broadcast({ type: 'pickupAmbient', itemId: it.id, taken: true, respawnAt: it.respawnAt },null,it.room||'world');
   else broadcastPickupRemoved(it.id, it.room||'world');
 }
@@ -3788,6 +3967,7 @@ function handleRecall(session){
   Companions.reset(p); spirits.delete(p.identityId);
   p.recallAt=at+30000;
   p.room='world'; p.hall=false;
+  syncBearRoom(p);
   Object.assign(p,{x:0,y:0,z:28,rot:Math.PI,moving:false});
   p.combatEpoch=(p.combatEpoch||0)+1;
   p.mirror=null;p.voice=false;p.hiddenUntil=0;p.stunUntil=0;p.sleepUntil=0;
@@ -3856,6 +4036,7 @@ function handleDoor(session,msg){
     p.room='world';
   }
   p.hall = p.room!=='world';
+  syncBearRoom(p);
   if(p.room==='hall')spirits.delete(p.identityId);
   const sp=spirits.get(p.identityId);
   if(sp)Object.assign(sp,{room:p.room,x:p.x+1,z:p.z,targetId:null});
@@ -4163,6 +4344,9 @@ function handleMessage(session, msg) {
       case 'glory':
         if(actor&&!actor.hall&&actor.state==='alive'&&actor.hp>0)return glory.handle(actor,msg);
         return;
+      case 'seven':
+        if(actor&&actor.state==='alive'&&actor.hp>0)return handleSeven(session,msg);
+        return;
       case 'eat':{
         const p=session.player;
         if(!p||p.hp<=0)return;
@@ -4307,6 +4491,7 @@ function snapshotPlayer(p, at) {
     vuln: at < (p.vulnerableUntil || 0),
     muscleSuit: !!p.muscleSuit,
     pet: !p.muscleSuit && !drivenCar(p) && p.pets?.active && p.pets.pets[p.pets.active]?.n ? p.pets.active : '',
+    bear: !!(p.collection?.bear && p.collection?.bearOut && !p.hall && p.state==='alive'),
     petBond:p.pets?.pets?.[p.pets.active]?.bond||0,
   };
 }
@@ -4346,7 +4531,7 @@ function sendSnapshots() {
         }
       }
     }
-    send(p.ws, { type: 'snapshot', glory:glory.look(p), players: list, online: players.size, car:p.hall?undefined:publicCar(car),cars:p.hall?undefined:cars.map(publicCar),hall:!!p.hall, room:p.room||'world', serverTime: at });
+    send(p.ws, { type: 'snapshot', glory:glory.look(p), players: list, bear:!!(p.collection?.bear&&p.collection?.bearOut&&!p.hall&&p.state==='alive'), online: players.size, car:p.hall?undefined:publicCar(car),cars:p.hall?undefined:cars.map(publicCar),hall:!!p.hall, room:p.room||'world', serverTime: at });
   }
 }
 // 死亡只掉金币；到点回出生点复活，保留原角色。
@@ -4378,6 +4563,7 @@ function checkDeaths() {
       const oldRoom=p.room||'world';
       reviveCharacter(p);
       p.moving = false;
+      syncBearRoom(p);
       saveCharacter(p);
       sendCombat(p);
       send(p.ws, { type: 'respawn', x: p.x, z: p.z, hp: p.hp, shieldUntil: p.shieldUntil, room:p.room||'world' });

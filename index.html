@@ -625,6 +625,25 @@
   #drinkDialog header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:linear-gradient(90deg,#17121f,#241a12)}
   #drinkDialog header b{color:#ffd98a}
   #drinkDialog .dreamBody{padding:10px 12px}
+  #bagCollection{margin-top:10px;padding-top:8px;border-top:1px solid #5c4177}
+  .colGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+  .colCell{background:#2a1c3d;border:1px solid #5c4177;border-radius:10px;padding:8px 6px;color:#d9c8ff;font-size:12px;text-align:center;cursor:pointer}
+  .colCell.owned{color:#ffe6b0;border-color:#d9ab4f;background:#4a3014}
+  .colCell.sel{outline:2px solid #ffe6b0}
+  .colDetail{margin-top:8px;font-size:12px;line-height:1.6;color:#e8d9ff;background:#1d1430;border-radius:10px;padding:8px}
+  #sevenPanel{width:min(94vw,460px);max-height:88dvh;padding:0;color:#ffefd2;background:linear-gradient(165deg,#241a12,#120c08);border:1px solid #d9ab4f;border-radius:18px;overflow:hidden}
+  #sevenPanel::backdrop{background:#08030f99}
+  #sevenPanel header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:linear-gradient(90deg,#17121f,#241a12)}
+  #sevenPanel header b{font-size:16px;color:#ffd98a}
+  #sevenPanel header small{display:block;font-size:11px;color:#c9b6e6;font-weight:400}
+  #sevenPanel .dreamBody{overflow-y:auto;padding:10px 12px}
+  .sevenGreet{font-size:14px;line-height:1.7;color:#ffe9c8;background:#2a1c3d;border:1px solid #7b5e9f;border-radius:12px;padding:9px 11px;margin-bottom:10px}
+  .sevenFrag{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed #4a3567}
+  .sevenFrag b{flex:0 0 auto;font-size:13px}
+  .sevenFrag small{display:block;color:#c9b6e6;font-size:11px;line-height:1.5}
+  .sevenOwned{color:#7ee787}
+  .sevenMiss{color:#b8a7d6}
+  .sevenCode{font:bold 22px ui-monospace,monospace;letter-spacing:2px;color:#ffe6b0;background:#17121f;border:1px solid #d9ab4f;border-radius:10px;padding:8px 10px;text-align:center;margin:8px 0}
 </style>
 <link rel="stylesheet" href="/panels.css?v=6-bond">
 <style>
@@ -862,6 +881,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
       <button data-bagtab="coins">银币</button>
     </div>
     <div id="bagGearList"></div>
+    <div id="bagCollection" hidden></div>
     <div id="bagLooks" hidden></div>
     <div id="bagItems" hidden></div>
     <div id="bagCoins" hidden></div>
@@ -883,6 +903,10 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
     <div id="bpccSellList"></div>
     <div class="tigerNote">金边牌约四分之一，夜光牌约二十分之一；机器冷却 20 秒。</div>
   </div>
+</dialog>
+<dialog id="sevenPanel">
+  <header><div><b>红桃七 · 培根魔术特约专柜</b><small>碎片兑换 · 整书验证码 · 巨型泰迪熊</small></div><button id="closeSeven" aria-label="关闭红桃七">✕</button></header>
+  <div class="dreamBody" id="sevenBody"></div>
 </dialog>
 <dialog id="drinkDialog">
   <header><div><b id="drinkTitle">买酒</b><small id="drinkSub"></small></div><button id="closeDrink" aria-label="关闭买酒">✕</button></header>
@@ -1128,7 +1152,7 @@ import {starParty,prepareStars} from '/star-party.js?v=17';
 import {cardView} from '/flying-card.js?v=4';
 import {fashionPanel} from '/fashion-ui.js?v=2';
 import {dress,wardrobe,emblem,performer} from '/wardrobe.js?v=12-quality';
-import {decorate, batchScenery, buildWorldChunks, refreshWorldChunks, makeWorldLod, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature,makeSunzhengCreature,makeShillCreature,makeWangZheCreature} from '/art.js?v=3-wangzhe';
+import {decorate, batchScenery, buildWorldChunks, refreshWorldChunks, makeWorldLod, robePrint, cardPrint, spellShapes, makeHall, makeCar,makeAmbulance,birthdayHost,costume,statueStone,femaleAdorn,maleAdorn,makeRabbitCreature,makeDoveCreature,makeCrateCreature,makeRatCreature,makeWeddingHostCreature,makeNurseCreature,makeFoxCreature,makeCatCreature,makeDogCreature,makeSunzhengCreature,makeShillCreature,makeWangZheCreature,makeHongTaoQiCreature,makeTeddyBear} from '/art.js?v=4-seven';
 
 /* 入口统一：所有人只用 IP 入口（http://107.174.42.43:8000/）。
    从域名入口打开时，把本机已有的游客设备身份放到 URL 片段带过去并跳转；
@@ -5773,7 +5797,7 @@ player.root.rotation.y = Math.PI; // 面向北方的喷泉/城堡
 let combat = null;
 function freshCombat(classId){
   const cls = CLASSES[classId] || CLASSES.card;
-  return { hp:cls.hp, maxHp:cls.hp, level:1, xp:0, letters:0, invite:false, gold:50, kills:0, wandId:'', potions:0, silver:{walking:0,morgan:0}, inventory:{dvd:0}, stats:null, recallUntil:0, drunkLevel:0, drunkUntil:0,
+  return { hp:cls.hp, maxHp:cls.hp, level:1, xp:0, letters:0, invite:false, gold:50, kills:0, wandId:'', potions:0, silver:{walking:0,morgan:0}, inventory:{dvd:0}, collection:null, stats:null, recallUntil:0, drunkLevel:0, drunkUntil:0,
            dead:false, deadUntil:0, rerollShown:false, deathSeq:0,
            vulnerableUntil:0, slowUntil:0, shieldUntil:0, stunUntil:0, sleepUntil:0, forcedBoost:false, mySpecials:[], pets:null, lastAttackerId:null, lastAttackerName:'' };
 }
@@ -5806,6 +5830,7 @@ function applyServerCharacter(ch, opts = {}){
   combat.potions = ch.potions || 0;
   combat.silver = { walking: Math.max(0, Math.floor(Number(ch.silver?.walking || 0)) || 0), morgan: Math.max(0, Math.floor(Number(ch.silver?.morgan || 0)) || 0) };
   combat.inventory = { dvd: Math.max(0, Math.floor(Number(ch.inventory?.dvd || 0)) || 0) };
+  if(ch.collection) combat.collection = ch.collection;
   combat.stats = ch.stats || null;
   combat.recallUntil = Number(ch.recallUntil || 0);
   combat.drunkLevel = ch.drunkLevel || 0;
@@ -6305,6 +6330,16 @@ function makeCoinMesh(){
   glow.scale.setScalar(1.5); g.add(glow);
   return g;
 }
+function makeFragMesh(){
+  const g=new THREE.Group();
+  const card=new THREE.Mesh(new THREE.BoxGeometry(.46,.62,.045),std(0x2a1c3d,{roughness:.6}));
+  card.position.y=.42; card.rotation.y=.3; g.add(card);
+  const shard=new THREE.Mesh(new THREE.OctahedronGeometry(.24,0),new THREE.MeshStandardMaterial({color:0xc9a4ff,emissive:0x7b3ff0,emissiveIntensity:1.5,roughness:.2,metalness:.3}));
+  shard.position.y=.62; shard.scale.set(1,1.45,1); g.add(shard);
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xc9a4ff,transparent:true,opacity:.75,depthWrite:false,blending:THREE.AdditiveBlending}));
+  glow.scale.setScalar(1.8); glow.position.y=.55; g.add(glow);
+  return g;
+}
 function makeDvdMesh(){
   const g=new THREE.Group();
   const cover=new THREE.Mesh(new THREE.BoxGeometry(.56,.72,.14),std(0x9aa0a6,{roughness:.55,metalness:.15}));
@@ -6339,8 +6374,8 @@ function addPickup(item){
     return;
   }
   item.taken = false;
-  item.mesh = item.type==='potion' ? makePotionMesh() : item.type==='dvd' ? makeDvdMesh() : makeCoinMesh();
-  item.mesh.position.set(item.x, item.type==='dvd'?0.7:0.6, item.z);
+  item.mesh = item.type==='potion' ? makePotionMesh() : item.type==='dvd' ? makeDvdMesh() : item.type==='frag4' ? makeFragMesh() : makeCoinMesh();
+  item.mesh.position.set(item.x, item.type==='dvd'?0.7:(item.type==='frag4'?0.9:0.6), item.z);
   scene.add(item.mesh);
   pickups.push(item);
 }
@@ -6400,6 +6435,9 @@ function handlePickupResult(data){
     sfx.play('coin',.42);
     showToast('📀 拾取「胖虎的把柄」×1（灰色）· 持有即可驾驶大胖虎');
     burst(player.root.position.clone().add(new THREE.Vector3(0,1,0)), 0xc8ccd2, 14, 1.8, 0.5, 0.3, 1.2);
+  } else if(data.pickupType === 'frag4'){
+    sfx.play('coin',.55);
+    burst(player.root.position.clone().add(new THREE.Vector3(0,1.2,0)), 0xc9a4ff, 30, 3.2, 0.8, 0.4, 1.5);
   }
 }
 
@@ -6852,6 +6890,29 @@ function renderSpecialBtns(){
       abMount.appendChild(b);
     }
   }
+  if(combat.collection?.bear){
+    const on=!!combat.collection.bearOut&&!inHall;
+    if(mount){
+      const b=document.createElement('button');
+      b.type='button'; b.dataset.bear='1'; b.setAttribute('aria-label','巨型泰迪熊');
+      b.innerHTML=`<span class="spLabel">${on?'收起小熊':'🧸 小熊'}</span>`;
+      b.addEventListener('pointerdown',e=>{e.preventDefault();useBearToggle();});
+      mount.appendChild(b);
+    }
+    if(abMount){
+      const b=document.createElement('button');
+      b.type='button'; b.className='actionBtn specialSkillBtn'; b.dataset.bear='1'; b.setAttribute('aria-label','巨型泰迪熊');
+      b.innerHTML=`<span class="spLabel">${on?'收起小熊':'🧸 小熊'}</span><em>G</em>`;
+      b.addEventListener('click',()=>useBearToggle());
+      abMount.appendChild(b);
+    }
+  }
+}
+function useBearToggle(){
+  if(creationOpen||combat.dead||sessionStatus!=='alive')return;
+  if(inHall){showToast('室内不能放出巨型小熊');return;}
+  if(!combat.collection?.bear){showToast('还没有巨型泰迪熊，去培根魔术门口找红桃七买');return;}
+  Multiplayer.sendEvent({type:'seven',action:'bearToggle'});
 }
 function useSpecial(skillId){
   if(inHall||driving||creationOpen||combat.dead||shopOpen||chatBox.open||sessionStatus!=='alive')return;
@@ -7514,6 +7575,58 @@ document.getElementById('oracleForm').addEventListener('submit', async e=>{
   }
 });
 
+/* ---------- 红桃七 · 培根魔术特约专柜：碎片/整书验证码/巨型泰迪熊 ---------- */
+const sevenPanel=document.getElementById('sevenPanel');
+let sevenState=null, sevenGreetSeed=0;
+function sevenGreeting(c){
+  const f=[c.f1,c.f2,c.f3,c.f4].filter(Boolean).length;
+  if(c.book)return ['书都到手啦？验证码可收好了，那是换实物的凭据。','又来看小熊啦？书和码都给你留着呢。'][sevenGreetSeed++%2];
+  if(f===4)return '四块都齐了？快拿来，我给你换整本《专业纸牌技巧（试印版）》！';
+  if(f===3&&c.f3)return '就差最后一块了，碎片四在 BPCC 印厂后方刷，或者大街上碰运气！';
+  if(f>=1)return [`已经 ${f} 块了，继续加油，红桃七这儿随时给你换整本。`,`差 ${4-f} 块啦，小熊也可以先看看。`][sevenGreetSeed++%2];
+  return ['我是培根魔术红桃七，有什么能帮你的？','来看看？特约柜台今天有碎片和熊。','我是培根魔术红桃七，集齐四块碎片能换整本，还能看小熊。'][sevenGreetSeed++%3];
+}
+function renderSeven(){
+  if(!sevenState)return;
+  const c=sevenState.collection||{}, body=document.getElementById('sevenBody');
+  if(!body)return;
+  const own=n=>`<span class="${c['f'+n]?'sevenOwned':'sevenMiss'}">${c['f'+n]?'已获得':'未获得'}</span>`;
+  const left=sevenState.frag3Left??0;
+  const all=c.f1&&c.f2&&c.f3&&c.f4;
+  let html=`<div class="sevenGreet">红桃七：${sevenGreeting(c)}</div>`;
+  html+=`<div class="sevenFrag"><b>碎片一</b><small>${own(1)} · 大街野怪万分之一（慢速保底）；红桃七委托：礼帽兔 ${Math.min(3,c.rabbitKills||0)}/3；精英速刷约2%。</small></div>`;
+  html+=`<div class="sevenFrag"><b>碎片二</b><small>${own(2)} · 大街野怪万分之一（慢速保底）；红桃七委托：击败谢幕人一次；速刷约5%。</small></div>`;
+  html+=`<div class="sevenFrag"><b>碎片三</b><small>${own(3)} · 击败孙峥结算概率 10%→30%；全服限量10块，剩余 <b style="color:#ffd76a">${left}</b> 块。</small></div>`;
+  html+=`<div class="sevenFrag"><b>碎片四</b><small>${own(4)} · 大街野怪万分之一；BPCC印厂后方刷新，最多同时1块，被捡走后30分钟再刷。</small></div>`;
+  if(c.book){
+    html+=`<div class="sevenFrag"><b>整书</b><small><span class="sevenOwned">已兑换《专业纸牌技巧（试印版）》</span><br>唯一验证码：<span style="color:#ffe6b0;font-weight:800">${c.token}</span>（凭码换实物，每个账号限一本）</small></div>`;
+  }else{
+    html+=`<div class="sevenFrag"><b>整书</b><small>${all?'四块已齐，可兑换《专业纸牌技巧（试印版）》及唯一验证码。':'集齐四块碎片可兑换《专业纸牌技巧（试印版）》，成功兑换后获得唯一验证码，凭码换实物。每个账号限一本。'}</small></div>
+      <button id="sevenExchange" type="button" ${all?'':'disabled'} style="width:100%;min-height:44px;margin:8px 0;border-radius:12px;border:1px solid #d9ab4f;background:#6a4720;color:#ffe6b0;font:bold 15px system-ui">${all?'兑换整本 · 生成验证码':'还差 '+(4-[c.f1,c.f2,c.f3,c.f4].filter(Boolean).length)+' 块碎片'}</button>`;
+  }
+  html+=`<div class="sevenFrag"><b>巨型泰迪熊</b><small>${c.bear?'<span class="sevenOwned">已拥有</span> · 比人略小，点动作条 🧸 按钮凭空放出/收回，进室内自动收起。':'售价 5000 金币 · 比人略小，买下后可随身放出跟随，进室内自动收起。'}</small></div>`;
+  if(!c.bear){
+    html+=`<button id="sevenBuyBear" type="button" ${sevenState.gold>=5000?'':'disabled'} style="width:100%;min-height:44px;margin:8px 0;border-radius:12px;border:1px solid #d9ab4f;background:#3b2a12;color:#ffe6b0;font:bold 15px system-ui">购买巨型泰迪熊 · 5000 金币（现有 ${sevenState.gold}）</button>`;
+  }else{
+    html+=`<button id="sevenBearToggle" type="button" ${inHall?'disabled':''} style="width:100%;min-height:44px;margin:8px 0;border-radius:12px;border:1px solid #d9ab4f;background:#3b2a12;color:#ffe6b0;font:bold 15px system-ui">${inHall?'室内已自动收起':(c.bearOut?'收起巨型泰迪熊':'放出巨型泰迪熊')}</button>`;
+  }
+  html+=`<div class="sevenFrag" style="border-bottom:0"><b>后续上新</b><small>更多限定纪念品与实物兑换会继续放在红桃七这里。</small></div>`;
+  body.innerHTML=html;
+  const ex=document.getElementById('sevenExchange');
+  if(ex)ex.onclick=()=>Multiplayer.sendEvent({type:'seven',action:'exchange'});
+  const bb=document.getElementById('sevenBuyBear');
+  if(bb)bb.onclick=()=>Multiplayer.sendEvent({type:'seven',action:'buyBear'});
+  const bt=document.getElementById('sevenBearToggle');
+  if(bt)bt.onclick=()=>Multiplayer.sendEvent({type:'seven',action:'bearToggle'});
+}
+function openSevenPanel(){
+  resetGameInput();
+  Multiplayer.sendEvent({type:'seven',action:'state'});
+  closeOtherPanels(sevenPanel);
+  if(!sevenPanel.open)sevenPanel.showModal();
+  if(sevenState)renderSeven();
+}
+document.getElementById('closeSeven').onclick=()=>sevenPanel.close();
 /* ---------- 买酒：王哲白酒（晕）/ 青岛啤酒（回血，梅姐与环形打酒柱双入口） ---------- */
 const drinkDialog=document.getElementById('drinkDialog');
 let drinkKind='beer';
@@ -7824,6 +7937,27 @@ function renderBagCoins(){
   note.textContent='银币是背包资产：死亡只掉金币，不掉银币。也可以卖回给资深硬币玩家换金币。';
   box.append(note);
 }
+let collectionSel='f1';
+function renderBagCollection(){
+  const box=document.getElementById('bagCollection');
+  if(!box)return;
+  const c=combat.collection||{};
+  const cells=[['f1','碎片一',!!c.f1],['f2','碎片二',!!c.f2],['f3','碎片三',!!c.f3],['f4','碎片四',!!c.f4],['book','整书',!!c.book],['bear','泰迪熊',!!c.bear]];
+  box.innerHTML='<div style="font-weight:800;color:#ffd98a">藏品 · 专业纸牌技巧 / 红桃七</div><div class="colGrid">'+
+    cells.map(([id,name,own])=>`<button type="button" class="colCell ${own?'owned':''} ${collectionSel===id?'sel':''}" data-col="${id}">${own?'★ ':'○ '}${name}</button>`).join('')+
+    '</div><div class="colDetail" id="colDetail"></div>';
+  const detail=box.querySelector('#colDetail');
+  const text={
+    f1:`专业纸牌技巧碎片一：${c.f1?'已获得':'未获得'}。来源：大街野怪万分之一随机掉落（带慢速保底），或完成红桃七委托——击败城堡小径礼帽兔（${Math.min(3,c.rabbitKills||0)}/3）。精英速刷约 2%。`,
+    f2:`专业纸牌技巧碎片二：${c.f2?'已获得':'未获得'}。来源：大街野怪万分之一随机掉落（带慢速保底），或完成红桃七委托——参与击败谢幕人一次。谢幕人速刷约 5%。`,
+    f3:`专业纸牌技巧碎片三：${c.f3?'已获得':'未获得'}。来源：击败孙峥后结算概率（10%起，每次未中+5%，最高30%）；全服限量 10 块。`,
+    f4:`专业纸牌技巧碎片四：${c.f4?'已获得':'未获得'}。来源：BPCC 印厂后方刷新（最多同时 1 块，被捡走后 30 分钟再刷），也参与大街野怪万分之一随机掉落。`,
+    book:`《专业纸牌技巧（试印版）》：${c.book?'已兑换':'未集齐四块碎片，去找红桃七兑换'}。每个账号只能兑换一本。${c.book?`验证码：${c.token}（凭码兑换实物，请妥善保存）`:''}`,
+    bear:`巨型泰迪熊：${c.bear?'已拥有':'未拥有'}，售价 5000 金币，在红桃七处购买。${c.bear?'点动作条 🧸 按钮可凭空放出/收回，进室内会自动收起。':'它比人稍微小一点，放出来后会跟着你走。'}`,
+  }[collectionSel]||'';
+  detail.textContent=text;
+  box.querySelectorAll('[data-col]').forEach(b=>b.onclick=()=>{collectionSel=b.dataset.col;renderBagCollection();});
+}
 function renderBag(){
   const st=document.getElementById('bagStats');
   const stats=combat.stats;
@@ -7832,10 +7966,12 @@ function renderBag(){
   document.getElementById('bagGearList').hidden=bagTab!=='gear';
   document.getElementById('bagItems').hidden=bagTab!=='items';
   document.getElementById('bagCoins').hidden=bagTab!=='coins';
+  const colBox=document.getElementById('bagCollection');
+  if(colBox)colBox.hidden=bagTab!=='gear';
   const panel=document.getElementById('bagLooks');
   panel.hidden=bagTab!=='looks';
   if(!panel.hidden)boutique.render(panel,false);
-  if(bagTab==='gear') renderGearList();
+  if(bagTab==='gear'){ renderGearList(); renderBagCollection(); }
   if(bagTab==='items') renderBagItems();
   if(bagTab==='coins') renderBagCoins();
 }
@@ -7891,6 +8027,7 @@ addEventListener('keydown', e=>{
   if(e.code==='KeyQ' && !e.repeat) useSkill();
   if(/^Digit[1-4]$/.test(e.code) && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey){ const a=activeClassSkills()[Number(e.code.slice(-1))-1]; if(a){ useClassSkill(a.id); return; } }
   if(e.code==='KeyX' && !e.repeat) useSpecial();
+  if(e.code==='KeyG' && !e.repeat) useBearToggle();
   keys[e.code] = true;
   if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat) tryJump(); }
   if(e.code === 'KeyF' && !e.repeat){firing=true;castSpell();} // 按住连发 (含边走边打/空中打), 松开停火在 keyup
@@ -8329,6 +8466,58 @@ function updatePlayer(dt, t){
   Multiplayer.tick(dt, p, player.root.rotation.y, mag > 0.08);
 }
 
+/* ---------- 巨型泰迪熊：跟随玩家、凭空出现/收回 ---------- */
+const bearViews=new Map();
+let selfBearOn=false;
+function updateBears(t,dt){
+  const targets=new Map();
+  if(selfBearOn&&!inHall&&!combat.dead&&sessionStatus==='alive'&&!track.active) targets.set(Multiplayer.myId||'self',player.root);
+  for(const [id,r] of Multiplayer.remotes) if(r.bearOn&&!r.deadSync&&r.wizard.root.visible&&!track.active) targets.set(id,r.wizard.root);
+  const nowMs=performance.now();
+  for(const [id,owner] of targets){
+    let v=bearViews.get(id);
+    if(!v){
+      const root=makeTeddyBear(); root.scale.setScalar(.05); root.position.set(owner.position.x,owner.position.y,owner.position.z);
+      scene.add(root);
+      v={root,ownerId:id,born:nowMs,closing:false,closeAt:0,pos:root.position.clone(),rot:owner.rotation.y||0,moving:false,seed:Math.random()*6};
+      bearViews.set(id,v);
+      burst(owner.position.clone().add(new THREE.Vector3(0,1.1,0)),0xffe6c0,34,3.2,.75,.42,1.6);
+      sfx.play('land',.5,.92);
+    }
+    v.closing=false;v.closeAt=0;
+    const yaw=owner.rotation.y||0;
+    const tx=owner.position.x+Math.cos(yaw)*.92-Math.sin(yaw)*1.18;
+    const tz=owner.position.z-Math.sin(yaw)*.92-Math.cos(yaw)*1.18;
+    const ty=owner.position.y||0;
+    const d=Math.hypot(tx-v.pos.x,tz-v.pos.z);
+    if(d>10){v.pos.set(tx,ty,tz);} else v.pos.lerp(new THREE.Vector3(tx,ty,tz),Math.min(1,dt*5.5));
+    v.root.position.set(v.pos.x,v.pos.y+Math.abs(Math.sin(t*6+v.seed))*.035,v.pos.z);
+    const wantRot=yaw; let da=wantRot-v.rot; while(da>Math.PI)da-=2*Math.PI; while(da<-Math.PI)da+=2*Math.PI;
+    v.rot+=da*Math.min(1,dt*6); v.root.rotation.y=v.rot;
+    v.root.rotation.z=Math.sin(t*7+v.seed)*.035;
+    const grow=Math.min(1,(nowMs-v.born)/360);
+    const ease=1+2.2*Math.pow(grow-1,3)+1.2*Math.pow(grow-1,2);
+    v.root.scale.setScalar(Math.max(.05,Math.min(1.08,grow<1?ease:1)));
+    if(v.root.userData?.armL)v.root.userData.armL.rotation.x=Math.sin(t*6+v.seed)*.22;
+    if(v.root.userData?.armR)v.root.userData.armR.rotation.x=-Math.sin(t*6+v.seed)*.22;
+    if(v.root.userData?.head)v.root.userData.head.rotation.z=Math.sin(t*2.2+v.seed)*.06;
+  }
+  for(const [id,v] of [...bearViews]){
+    if(targets.has(id))continue;
+    if(!v.closing){
+      v.closing=true;v.closeAt=nowMs;
+      burst(v.root.position.clone().add(new THREE.Vector3(0,1.0,0)),0xffe6c0,24,2.6,.6,.38,1.3);
+    }
+    const k=Math.min(1,(nowMs-v.closeAt)/260);
+    v.root.scale.setScalar(Math.max(.02,(1-k)));
+    v.root.position.y+=dt*.25;
+    if(k>=1){
+      scene.remove(v.root);
+      v.root.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){for(const m of(Array.isArray(o.material)?o.material:[o.material]))m.dispose();}});
+      bearViews.delete(id);
+    }
+  }
+}
 /* ---------- 世界动画 ---------- */
 function updateWorld(dt, t){
   for(let i=sweeps.length-1;i>=0;i--){
@@ -8367,6 +8556,7 @@ function updateWorld(dt, t){
   if(combat.petShield&&performance.now()>=combat.petShieldUntil){combat.petShield=0;updateCombatHUD();}
   updatePetViews(t,dt);
   if(inEncore||roomId==='world'||roomId==='theater') updateNpcs(t,dt);
+  updateBears(t,dt);
   if(!inHall){
   updateSpray(t);
   updatePetBoxes();
@@ -8480,7 +8670,7 @@ function setNpcs(items){
         'mall-guard-1':0x2c5545,'mall-guard-2':0x2c4a63,'camp-f1':0x2c7a5e,'camp-f2':0xb06236,'camp-healer':0x8a4a6b,
         'gate-guard-1':0x24344d,'gate-guard-2':0x46525e,gatekeeper:0x6b4a2f,'nurse-1':0xf2e8dc,'nurse-2':0xf2e8dc,'coin-player':0xb9974f,
         'market-admin':0x8a6a45,'market-farmer':0x6d8a4f,'market-flower':0xd979a8,'market-fish':0x2e7fd9,'airport-info':0x214a7a,'airport-ground':0x214a7a,
-        'farm-herb':0x5da244,'farm-keeper':0x9a7a52,'west-shepherd':0xb06236,'west-fisher':0x5a7a8a,'north-hermit':0x8a8578,'side-usher':0x7a1f2b,'wedding-host':0x74839c,'prep-balloon':0xd979a8,'prep-sound':0x2e7fd9,'prep-cake':0xffb9d9,'prep-carpet':0xc23b6e,'prep-gifts':0xb06236,'prep-clean':0x5da244,'qd-fan1':0x8a6a45,'qd-fan2':0x2e7fd9,'qd-fan3':0x2f9e6e,'qd-fan4':0xc26a2a,'qd-fan5':0xd979a8,'qd-fan6':0x36a9a0,'qd-fan7':0x8a8578,'qd-fan8':0xb06236,wangzhe:0x2b2b33,sunzheng:0xff6b6b,'shill-a':0x9aa0a6,'shill-b':0xb0b6c0};
+        'farm-herb':0x5da244,'farm-keeper':0x9a7a52,'west-shepherd':0xb06236,'west-fisher':0x5a7a8a,'north-hermit':0x8a8578,'side-usher':0x7a1f2b,'wedding-host':0x74839c,'prep-balloon':0xd979a8,'prep-sound':0x2e7fd9,'prep-cake':0xffb9d9,'prep-carpet':0xc23b6e,'prep-gifts':0xb06236,'prep-clean':0x5da244,'qd-fan1':0x8a6a45,'qd-fan2':0x2e7fd9,'qd-fan3':0x2f9e6e,'qd-fan4':0xc26a2a,'qd-fan5':0xd979a8,'qd-fan6':0x36a9a0,'qd-fan7':0x8a8578,'qd-fan8':0xb06236,wangzhe:0x2b2b33,hongtaoqi:0xb5324c,sunzheng:0xff6b6b,'shill-a':0x9aa0a6,'shill-b':0xb0b6c0};
       const looks={'npc-0':'keeper','npc-1':'healer','npc-2':'gate','npc-3':'card','npc-4':'escape',
         'npc-5':'raider','npc-6':'mentalist',cards:'card',coin:'mentalist',fan:'stage',
         'party-fan':'escape','party-mage':'stage','mall-guard-1':'guard','mall-guard-2':'guard',
@@ -8495,6 +8685,7 @@ function setNpcs(items){
       const robeColor=colors[data.id]||(String(data.id).startsWith('party-thief')?0x7a2b3a:String(data.id).startsWith('market-')?0x9a7a52:String(data.id).startsWith('farm-')?0x6d8a4f:String(data.id).startsWith('west-')?0x5a7a8a:0x138473);
       let wizard;
       if(data.modelKind==='wangzhe') wizard=makeWangZheCreature();
+      else if(data.modelKind==='hongtaoqi') wizard=makeHongTaoQiCreature();
       else if(data.modelKind==='sunzheng') wizard=makeSunzhengCreature();
       else if(data.modelKind==='shill') wizard=makeShillCreature(data.id==='shill-b'?'b':'a');
       else if(data.modelKind==='rabbit') wizard=makeRabbitCreature();
@@ -8512,7 +8703,7 @@ function setNpcs(items){
       if(!wizard.root.parent) scene.add(wizard.root);
       if(!wizard.label){
         wizard.label=makeNameSprite(displayName);
-        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:data.modelKind==='sunzheng'?2.85:data.modelKind==='shill'?2.65:data.modelKind==='wangzhe'?2.8:2.6;
+        wizard.label.position.y=data.modelKind==='dove'?3.1:data.modelKind==='rabbit'?2.35:data.modelKind==='crate'?2.15:data.modelKind==='rat'?1.35:data.modelKind==='sunzheng'?2.85:data.modelKind==='shill'?2.65:(data.modelKind==='wangzhe'||data.modelKind==='hongtaoqi')?2.8:2.6;
         wizard.root.add(wizard.label);
       }
       wizard.label.material.color.setHex(color);
@@ -8529,7 +8720,7 @@ function setNpcs(items){
       ring.renderOrder=3;
       scene.add(ring);
       if(data.rank){
-        const custom=data.modelKind==='sunzheng'||data.modelKind==='shill'||data.modelKind==='wangzhe';
+        const custom=data.modelKind==='sunzheng'||data.modelKind==='shill'||data.modelKind==='wangzhe'||data.modelKind==='hongtaoqi';
         const scale=inEncore&&data.modelKind==='dove'?0.81:custom?(data.modelKind==='sunzheng'?1.08:1.0):(data.rank==='boss'?1.65:1.16);
         wizard.body.scale.setScalar(scale);
         if(!custom)wizard.label.position.y=2.9*scale;
@@ -8539,7 +8730,7 @@ function setNpcs(items){
         hpBar.position.y=wizard.label.position.y-.31;
         wizard.root.add(hpBar);
       }
-      const markerIcon=data.id==='coin-player' ? '🪙' : data.id==='gatekeeper' ? '📨' : data.id==='npc-0' ? '✦' : String(data.id).startsWith('market-') ? '🛒' : String(data.id).startsWith('farm-') ? '🌾' : (data.fan || data.id==='camp-f1' || data.id==='camp-f2' || data.id==='camp-healer') ? '💬' : null;
+      const markerIcon=data.id==='hongtaoqi' ? '♥' : data.id==='coin-player' ? '🪙' : data.id==='gatekeeper' ? '📨' : data.id==='npc-0' ? '✦' : String(data.id).startsWith('market-') ? '🛒' : String(data.id).startsWith('farm-') ? '🌾' : (data.fan || data.id==='camp-f1' || data.id==='camp-f2' || data.id==='camp-healer') ? '💬' : null;
       let marker=null;
       if(markerIcon){
         marker=makeInteractMarker(markerIcon);
@@ -9628,6 +9819,7 @@ function updateNpcs(t,dt){
     if(distTo(125,-125)<=6)candidates.push({key:'encore',priority:120,dist:distTo(125,-125),icon:'♠',
       title:'进入魔术秘境',sub:'五幕加演 · 组队 · 印章兑换',action:()=>{sendPosition();encore.open()}});
     if(distTo(-30,70.5)<=4.5)candidates.push({key:'baijiu',priority:95,dist:distTo(-30,70.5),icon:'🍶',title:'王哲 · 白酒',sub:'喝点吗？白酒 20 金',action:()=>{sendPosition();openDrink('baijiu')}});
+    if(distTo(17.5,70.5)<=4.5)candidates.push({key:'seven',priority:105,dist:distTo(17.5,70.5),icon:'♥',title:'红桃七 · 特约专柜',sub:'碎片兑换 · 泰迪熊',action:()=>{sendPosition();openSevenPanel()}});
     { const mei=npcViews.get('qd-fan5'); const meiDist=mei?Math.hypot(p.x-mei.x,p.z-mei.z):Infinity;
       if(meiDist<=4.5)candidates.push({key:'beer-mei',priority:90,dist:meiDist,icon:'🍺',title:'青岛啤酒',sub:'梅姐摊位 · 10 金 · 回血',action:()=>{sendPosition();openDrink('beer')}}); }
     if(distTo(-82.5,26)<=4.5)candidates.push({key:'beer-tap',priority:90,dist:distTo(-82.5,26),icon:'🍺',title:'打青岛啤酒',sub:'环形打酒柱 · 10 金 · 回血',action:()=>{sendPosition();openDrink('beer')}});
@@ -9657,7 +9849,7 @@ function updateNpcs(t,dt){
   updateQuestDistance();
 }
 /* 面板互斥 + 离开范围自动关：同一时刻只允许一个摊位/店铺面板，走开就收 */
-const SHOP_PANEL_IDS=['dreamShop','dreamPlayer','clothShop','bagDialog','tigerShop','tigerPlayer','sealedDialog','coinShop','questLog','bpccPanel','drinkDialog'];
+const SHOP_PANEL_IDS=['dreamShop','dreamPlayer','clothShop','bagDialog','tigerShop','tigerPlayer','sealedDialog','coinShop','questLog','bpccPanel','drinkDialog','sevenPanel'];
 function closeOtherPanels(keep){
   for(const id of SHOP_PANEL_IDS){
     const d=document.getElementById(id);
@@ -9700,6 +9892,7 @@ function autoClosePanels(){
   const nearBaijiu=canShop&&Math.hypot(p.x+30,p.z-70.5)<6.5;
   const nearBeer=canShop&&(Math.hypot(p.x+94.6,p.z-30.2)<6.5||Math.hypot(p.x+82.5,p.z-26)<6.5);
   if(drinkDialog.open&&!nearBaijiu&&!nearBeer)drinkDialog.close();
+  if(sevenPanel.open&&Math.hypot(p.x-17.5,p.z-70.5)>9)sevenPanel.close();
   if(!nearCoinTrader&&coinShop.open){ coinShop.close(); }
   if(!nearDragon){
     for(const id of ['tigerShop','tigerPlayer','sealedDialog']){
@@ -9910,13 +10103,16 @@ const Multiplayer = {
   _handleSnapshot(data){
     if((data.room||'world')!==roomId) return;
     if(data.glory)player.glory=data.glory;
+    selfBearOn=!!data.bear;
     if(data.car)carState(data);
     syncServerClock(data.serverTime);
     const seen = new Set();
     for(const p of (data.players || [])){
       seen.add(p.id);
       this._upsertRemote(p.id, p);
-      this.remotes.get(p.id).wizard.root.visible=!track.active&&!(data.cars||[data.car]).some(c=>c?.driver===p.id)&&!p.muscleSuit;
+      const rr=this.remotes.get(p.id);
+      rr.wizard.root.visible=!track.active&&!(data.cars||[data.car]).some(c=>c?.driver===p.id)&&!p.muscleSuit;
+      rr.bearOn=!!p.bear;
       if(p.muscleSuit)suitedTigerRemote={id:p.id};
     }
     if(suitedTigerRemote&&!seen.has(suitedTigerRemote.id))suitedTigerRemote=null;
@@ -10099,6 +10295,23 @@ const Multiplayer = {
       if(bagDialog.open)renderBag();
       return;
     }
+    if(data.type==='fragmentGot'){
+      showToast('📜 '+data.text);
+      burst(player.root.position.clone().add(new THREE.Vector3(0,1.2,0)),0xc9a4ff,32,3.4,.85,.4,1.6);
+      sfx.play('coin',.55);
+      if(bagDialog.open)renderBag();
+      if(sevenPanel.open)Multiplayer.sendEvent({type:'seven',action:'state'});
+      return;
+    }
+    if(data.type==='sevenState'){
+      sevenState=data;
+      if(data.collection)combat.collection=data.collection;
+      if(sevenPanel.open)renderSeven();
+      renderSpecialBtns();
+      if(bagDialog.open)renderBag();
+      if(data.exchanged&&data.token)showToast('📖 兑换成功！验证码：'+data.token);
+      return;
+    }
     if(data.type==='drinkResult'){
       if(data.kind==='baijiu'){ combat.drunkLevel=data.drunkLevel||0; combat.drunkUntil=localDeadline(data.drunkUntil); }
       if(drinkDialog.open)openDrink(drinkKind);
@@ -10237,7 +10450,7 @@ const Multiplayer = {
       r = { wizard, hpBar, targetPos: wizard.root.position.clone(), targetRot: data.rot || 0,
             moving:false, name:data.name || '', level:data.level || 1, phase: Math.random()*6,
             hp: data.hp ?? 100, maxHp: data.maxHp || 100, deadSync: !!data.dead,
-            classId: data.classId || 'card', barkind:'player', hurtAt:0 };
+            classId: data.classId || 'card', barkind:'player', hurtAt:0, bearOn:false };
       drawHpBar(r);
       this.remotes.set(id, r);
       this._updateCount();
