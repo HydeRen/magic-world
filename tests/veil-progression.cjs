@@ -65,6 +65,7 @@ function battle() {
     };
     const v = require('../server/veil').create({
       db: fake,
+      squad: require('../server/squad').create({ players: new Map(), send() {} }),
       players: new Map([[p.identityId, p]]),
       save() {},
       send: (_, m) => events.push(m),
@@ -95,9 +96,15 @@ function battle() {
     const atk = p.vstats.atk;
     p.vstats.atk = 5000;
     v.handle(p, { op: 'hit', target: m[0] });
-    const payment = events.find((e) => e.type === 'veilLoot');
+    const payment = events.find((e) => e.type === 'veilExperience');
     assert(payment?.levelUp);
-    assert.equal(payment.gold, p.gold);
+    assert.equal(p.gold, 0);
+    const drops = events.findLast((e) => e.type === 'veilNear').drops;
+    const coin = drops.find((d) => d.wild === 'coin');
+    assert(coin && !coin.locked);
+    v.handle(p, { op: 'take', id: coin.id });
+    v.handle(p, { op: 'take', id: coin.id });
+    assert.equal(p.gold, coin.value);
     assert.equal(p.level, 11);
     assert.equal(p.xp, 1209 + payment.xp);
     assert.equal(p.hp, 173);

@@ -1,3 +1,4 @@
+import { createHUD } from './veil-hud.js';
 import * as T from 'three';
 import { GLTFLoader } from '/vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from '/skeleton.js';
@@ -63,7 +64,7 @@ let lockedTarget,
   hero,
   angle = 0,
   pitch = 0.37,
-  running = true,
+  running = false,
   joystick = [0, 0],
   moving = false,
   held = false,
@@ -77,8 +78,9 @@ let lockedTarget,
   ending = false;
 function notice(text) {
   $('toast').textContent = text;
+  $('toast').classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($('toast').textContent = ''), 3200);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3200);
 }
 const send = (m) => {
   if (sock?.readyState === 1) sock.send(JSON.stringify(m));
@@ -89,13 +91,7 @@ const ui = createUI({
   onPack: (m) => {
     pack = m;
     me = m.me;
-    const lv = R.clampLevel(me.level),
-      start = R.XP_FOR_LEVEL[lv];
-    const need = lv < R.MAX_LEVEL ? R.XP_FOR_LEVEL[lv + 1] - start : 0;
-    const made = Math.max(0, me.xp - start);
-    $('growth').firstElementChild.style.width = (need ? (100 * made) / need : 100) + '%';
-    $('growth').lastElementChild.textContent =
-      'Lv.' + lv + (need ? ' · ' + made + ' / ' + need + ' 经验' : ' · 满级');
+    hud.update(m);
     if (hero) {
       hero.target = me;
       dress(hero, { ...me, robeColor: me.color });
@@ -308,22 +304,10 @@ function sync(frame) {
     held = false;
     keys.clear();
   }
-  $('life').firstElementChild.style.width = (100 * frame.hp) / frame.max + '%';
-  $('life').lastElementChild.textContent = frame.down
-    ? '返回小镇中…'
-    : frame.hp + ' / ' + frame.max + (frame.fore ? '   预言 ×' + frame.fore : '');
-  const cd = Math.max(0, Math.ceil((frame.potionUntil - frame.t) / 1000));
-  $('heal').textContent = cd ? cd + '秒' : '喝药';
-  $('heal').disabled = !!cd || frame.down;
-  const cs = R.skills[me.classId];
-  cs.forEach((s, i) => {
-    const left = Math.ceil((frame.cd[i + 1] - frame.t) / 1000);
-    $('skills').children[i].textContent = left > 0 ? s.name + '\n' + left : s.name;
-  });
+  hud.frame(frame, me);
 }
-// Rewards are already committed by the server. A lost connection cannot lose or duplicate the coins.
-const coinMats = new Map(),
-  coinBursts = [];
+// Shared textures for persistent ground loot. Movement and collection are separate.
+const coinMats = new Map();
 function coinMaterial(value) {
   if (coinMats.has(value)) return coinMats.get(value);
   const canvas = document.createElement('canvas');
@@ -355,62 +339,44 @@ function coinMaterial(value) {
   coinMats.set(value, mat);
   return mat;
 }
-function removeBurst(i) {
-  const a = coinBursts.splice(i, 1)[0];
-  for (const coin of a.coins) coin.removeFromParent();
+const potionTexture = (() => {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 96;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#d79e54';
+  ctx.fillRect(35, 5, 26, 21);
+  ctx.fillStyle = '#ff4c7b';
+  ctx.strokeStyle = '#ffe9e5';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(48, 54, 32, 0, 2 * pi);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(43, 35, 10, 38);
+  ctx.fillRect(29, 49, 38, 10);
+  const map = new T.CanvasTexture(cv);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+})();
+function groundObject(g) {
+  if (!g.wild) return new T.Mesh(unit, new T.MeshBasicMaterial({ color: 0xffdc65 }));
+  const n = new T.Sprite(
+    g.wild === 'coin'
+      ? coinMaterial(Math.min(100, g.value)).clone()
+      : new T.SpriteMaterial({ map: potionTexture, depthWrite: false })
+  );
+  n.scale.setScalar(!g.value ? 0.91 : g.value >= 100 ? 1.19 : g.value >= 50 ? 0.94 : 0.72);
+  return n;
 }
-const recentLoot = { until: 0, gold: 0, xp: 0, tonic: 0 };
-function showLoot(m) {
+const recentLoot = { until: 0, xp: 0 };
+function experience(m) {
   if (m.levelUp) notice('升到 ' + me.level + ' 级 · 生命已回满' + (me.level === R.MAX_LEVEL ? ' · 已满级' : ''));
-  if (coinBursts.length >= 8) removeBurst(0);
-  // Keep the receipt readable even for kills outside the viewport.
-  if (clock.elapsedTime >= recentLoot.until) recentLoot.gold = recentLoot.xp = recentLoot.tonic = 0;
-  recentLoot.gold += m.gold;
+  if (!m.xp) return;
+  if (clock.elapsedTime >= recentLoot.until) recentLoot.xp = 0;
   recentLoot.xp += m.xp;
-  if (m.tonic) recentLoot.tonic++;
   recentLoot.until = clock.elapsedTime + 2.2;
-  const coins = [];
-  let remaining = m.gold;
-  for (const value of [100, 50, 10]) {
-    if (remaining < value) continue;
-    const count = Math.floor(remaining / value);
-    remaining %= value;
-    for (let i = 0; i < Math.min(3, count); i++) {
-      const coin = new T.Sprite(coinMaterial(value));
-      coin.userData.size = value === 100 ? 1.28 : value === 50 ? 1.02 : 0.76;
-      coins.push(coin);
-      scene.add(coin);
-    }
-  }
-  coinBursts.push({ coins, start: clock.elapsedTime, x: m.x, z: m.z, y: ground(m.x, m.z) });
 }
-function collectCoins(t) {
-  for (let i = coinBursts.length - 1; i >= 0; i--) {
-    const { coins, start, x, z, y } = coinBursts[i],
-      a = t - start;
-    if (a >= 1.85) {
-      removeBurst(i);
-      continue;
-    }
-    for (let j = 0; j < coins.length; j++) {
-      const coin = coins[j];
-      const phase = Math.max(0, a - j * 0.055);
-      const bounce = Math.min(1, phase / 0.56);
-      const fly = Math.min(1, Math.max(0, (phase - 0.85) / 0.62)) ** 2;
-      const offset = (j - (coins.length - 1) / 2) * 1.17 * bounce;
-      coin.visible = fly < 1;
-      coin.scale.setScalar(coin.userData.size * (1 - fly * 0.8));
-      coin.position.set(
-        x + offset * Math.cos(angle),
-        y + 0.7 + 1.15 * Math.sin(pi * bounce),
-        z - offset * Math.sin(angle)
-      );
-      coin.position.lerp(hero.root.position, fly);
-      coin.position.y += 1.2 * fly + Math.sin(fly * pi);
-    }
-  }
-}
-
 function fx(m) {
   const w = m.from === me.id ? hero : actors.get(m.from);
   if (w) {
@@ -500,8 +466,7 @@ function rings() {
 function route() {
   const places = [...C.zones].sort((a, b) => D(p, a) - D(p, b)),
     z = C.safe(p) ? C.zones[0] : places[0];
-  $('place').textContent =
-    (z.id ? z.name : C.safe(p) ? z.name : '旷野') + '  ·  ' + Math.round(p.x) + ', ' + Math.round(p.z);
+  const place = (z.id ? z.name : C.safe(p) ? z.name : '旷野') + '  ·  ' + Math.round(p.x) + ', ' + Math.round(p.z);
   const b = C.houses.filter((b) => b.role && Math.hypot(b.nx - p.x, b.nz - p.z) < 4.7)[0];
   let msg = '';
   if (b) {
@@ -509,28 +474,42 @@ function route() {
     interact = () =>
       ['exit', 'heal'].includes(b.role) ? ui.issue(b.role === 'exit' ? 'travel' : 'heal') : ui.open(b.role);
   }
-  const g = ui.drops.find((d) => Math.hypot(d.x - p.x, d.z - p.z) <= 3);
+  const dist = (g) => Math.hypot(g.x - p.x, g.z - p.z);
+  const nearby = ui.drops.filter((g) => dist(g) <= (g.wild ? 2 : 3)).sort((a, b) => dist(a) - dist(b));
+  const g = nearby.find((a) => !a.locked);
   if (g) {
-    msg = 'E · 拾取 ' + g.label;
+    msg = '拾取 ' + g.label;
     interact = () => ui.issue('take', { id: g.id });
   }
   if (!msg) interact = null;
-  $('use').hidden = !msg;
-  $('use').textContent = msg;
+  const seen = new Set(ui.drops.map((g) => g.id));
   for (const [id, n] of loot)
-    if (!ui.drops.some((g) => g.id === id)) {
+    if (!seen.has(id)) {
       n.removeFromParent();
       n.material.dispose();
       loot.delete(id);
     }
-  for (const g of ui.drops)
-    if (!loot.has(g.id)) {
-      const n = new T.Mesh(unit, new T.MeshBasicMaterial({ color: 0xffdc65 }));
-      n.position.set(g.x, ground(g.x, g.z) + 1, g.z);
-      n.scale.y = 1.8;
+  for (const entry of ui.drops) {
+    let n = loot.get(entry.id);
+    if (!n) {
+      n = groundObject(entry);
+      loot.set(entry.id, n);
       scene.add(n);
-      loot.set(g.id, n);
+      n.position.set(entry.x, ground(entry.x, entry.z) + 0.65, entry.z);
     }
+    n.material.color.setHex(entry.locked ? 0x817884 : entry.wild ? 0xffffff : 0xffdc65);
+    if (
+      entry.wild &&
+      !entry.locked &&
+      !frame.down &&
+      !blocked() &&
+      dist(entry) < 1.25 &&
+      !(n.userData.request > clock.elapsedTime)
+    ) {
+      n.userData.request = clock.elapsedTime + 1;
+      ui.issue('take', { id: entry.id });
+    }
+  }
   let tip = frame.boss
     ? '世界首领 · 精灵遗迹'
     : C.safe(p)
@@ -547,14 +526,15 @@ function route() {
       ' 米';
     if (D(p, follow) < 4) follow = null;
   }
-  if (clock.elapsedTime < recentLoot.until) {
-    const { gold, xp, tonic } = recentLoot;
-    tip = ['+' + gold + ' 金', xp && '+' + xp + ' 经验', tonic && '生命露 +' + tonic].filter(Boolean).join(' · ');
-  }
-  $('questline').textContent = tip;
+  if (nearby.length && !g) tip = '他人掉落 · 保护中';
+  if (clock.elapsedTime < recentLoot.until) tip = '+' + recentLoot.xp + ' 经验 · ' + tip;
+  hud.route({ aim, place, tip, msg, p, mobs, actors, angle });
+}
+function blocked() {
+  return !!document.querySelector('dialog[open]');
 }
 function attack(id) {
-  if (!me || ui.active || frame.down) return;
+  if (!me || blocked() || frame.down) return;
   if (!id && aim && D(p, aim) <= R.basicRange(me.classId)) lockedTarget = aim.id;
   ui.issue(id ? 'skill' : 'hit', { id, target: aim?.id });
 }
@@ -565,7 +545,7 @@ function leap() {
   }
 }
 let stickId, turn, dx, dy;
-const stick = $('stick');
+const stick = $('joy');
 stick.onpointerdown = (e) => {
   stick.setPointerCapture(e.pointerId);
   stickId = e.pointerId;
@@ -578,12 +558,13 @@ stick.onpointermove = (e) => {
     z = e.clientY - r.y - r.height / 2,
     f = Math.max(r.width * 0.33, Math.hypot(x, z));
   joystick = [x / f, z / f];
-  stick.firstChild.style.transform = 'translate(' + (x / f) * 30 + 'px,' + (z / f) * 30 + 'px)';
+  stick.firstElementChild.style.transform =
+    'translate(-50%,-50%) translate(' + (x / f) * 30 + 'px,' + (z / f) * 30 + 'px)';
 };
 stick.onlostpointercapture = () => {
   stickId = null;
   joystick = [0, 0];
-  stick.firstChild.style.transform = '';
+  stick.firstElementChild.style.transform = '';
 };
 $('land').onpointerdown = (e) => {
   turn = e.pointerId;
@@ -628,32 +609,47 @@ $('land').onpointerup = (e) => {
 $('land').onlostpointercapture = () => {
   turn = null;
 };
-$('attack').onpointerdown = (e) => {
-  e.target.setPointerCapture(e.pointerId);
-  held = true;
-  attack();
-};
-$('attack').onlostpointercapture = () => (held = false);
-$('jump').onclick = leap;
-$('run').onclick = () => {
-  running = !running;
-  $('run').textContent = running ? '跑步' : '步行';
-};
-$('heal').onclick = () => ui.issue('potion');
-$('recall').onclick = () => ui.issue('recall');
-$('use').onclick = () => interact?.();
-for (const id of ['gear', 'trade', 'map']) $(id).onclick = () => ui.open(id);
-$('chat').onclick = () => {
-  const text = prompt('大陆聊天');
-  if (text) ui.issue('chat', { text });
-};
+let distance = mobile ? 13.2 : 14.4;
+function interrupt() {
+  held = false;
+  keys.clear();
+  joystick = [0, 0];
+  stickId = null;
+  stick.firstElementChild.style.transform = '';
+}
+const hud = createHUD({
+  ui,
+  send,
+  notice,
+  interrupt,
+  attack,
+  leap,
+  hold: (v) => (held = v),
+  run: () => (running = !running),
+  zoom: (d) => (distance = Math.min(22, Math.max(6, distance + d))),
+});
+$('interactPrompt').onclick = () => interact?.();
+$('land').oncontextmenu = (e) => e.preventDefault();
+$('land').addEventListener('pointerdown', (e) => {
+  if (e.button === 2) {
+    held = true;
+    attack();
+  }
+});
+$('land').addEventListener('lostpointercapture', () => (held = false));
+$('land').addEventListener(
+  'wheel',
+  (e) => (distance = Math.max(6, Math.min(22, distance + Math.sign(e.deltaY) * 1.8)))
+);
 addEventListener('keydown', (e) => {
-  if (ui.active || e.repeat) return;
+  if (blocked() || e.repeat) return;
   const k = e.code;
   keys.add(k);
+  if (k === 'Enter') $('btnChat').click();
+  if (k === 'KeyQ') attack(R.skills[me.classId][0].id);
   if (k === 'KeyE') interact?.();
   if (k === 'Space') leap();
-  if (k === 'KeyR' && !e.repeat && !$('heal').disabled) ui.issue('potion');
+  if (k === 'KeyR' && !e.repeat && !$('btnPotion').disabled) ui.issue('potion');
   if (k === 'KeyM') ui.open('map');
   if (k === 'KeyB') ui.open();
   if (/^Digit[1-4]$/.test(k) && me) attack(R.skills[me.classId][Number(k.at(-1)) - 1].id);
@@ -671,16 +667,17 @@ function animate(ms) {
   if (!hero) return;
   const dt = Math.min(0.06, clock.getDelta()),
     t = clock.elapsedTime;
+  if (blocked() && (keys.size || held || stickId != null)) interrupt();
   let xx = joystick[0] + keys.has('KeyD') - keys.has('KeyA'),
     zz = joystick[1] + keys.has('KeyS') - keys.has('KeyW');
   const len = Math.hypot(xx, zz);
-  moving = len > 0.1 && !frame.down && !ui.active;
+  moving = len > 0.1 && !frame.down && !blocked();
   const c = Math.cos(angle),
     s = Math.sin(angle);
   if (moving) {
     const step =
       (dt *
-        (running ? 10 : 5) *
+        (running || keys.has('ShiftLeft') || keys.has('ShiftRight') ? 10 : 5) *
         R.classes[me.classId].speedMul *
         (1 + (pack?.stats.speed || 0) / 100) *
         (frame.slow ? 0.55 : 1)) /
@@ -707,7 +704,7 @@ function animate(ms) {
   hero.root.position.set(p.x, y + jump, p.z);
   hero.root.rotation.y = p.rot;
   pose(hero, t, dt, p, moving);
-  let dist = mobile ? 13.2 : 14.4;
+  let dist = distance;
   for (let r = 1; r < dist; r += 0.45)
     if (
       !C.free(p.x + r * s * Math.cos(pitch), p.z + r * c * Math.cos(pitch)) &&
@@ -769,11 +766,6 @@ function animate(ms) {
   if (ms - lastRoute > 200) {
     lastRoute = ms;
     route();
-    $('target').textContent = aim
-      ? aim.title + ' ' + aim.hp + '/' + aim.max + ' · ' + Math.ceil(D(p, aim)) + 'm'
-      : C.safe(p)
-        ? '城内安全 · 靠近店主互动'
-        : '附近没有目标';
   }
   rings();
   for (let i = effects.length - 1; i >= 0; i--) {
@@ -805,7 +797,7 @@ function animate(ms) {
       f.ring.scale.setScalar(0.4 + 3.6 * a);
     }
   }
-  collectCoins(t);
+
   render.render(scene, cam);
 }
 function connect() {
@@ -821,6 +813,7 @@ function connect() {
     const m = JSON.parse(e.data);
     if (m.type === 'sessionReplaced') {
       ending = true;
+      hud.reset();
       ui.reset();
       notice('当前角色已在其他窗口登录');
       return;
@@ -838,13 +831,7 @@ function connect() {
       p.z = me.z;
       if (!hero) hero = actor(me);
       ui.issue('get');
-      $('skills').replaceChildren();
-      for (const s of R.skills[me.classId]) {
-        const b = document.createElement('button');
-        b.textContent = s.name;
-        b.onclick = () => attack(s.id);
-        $('skills').append(b);
-      }
+      hud.setup(me);
       notice('幻术大陆 · 打开地图可追踪店铺与区域');
       return;
     }
@@ -854,7 +841,7 @@ function connect() {
       location.replace('/');
       return;
     }
-    if (ui.receive(m)) return;
+    if (hud.receive(m) || ui.receive(m)) return;
     if (m.type === 'error') {
       notice(m.message);
       if (m.code === 'auth') {
@@ -873,11 +860,12 @@ function connect() {
       p.x = m.x;
       p.z = m.z;
     }
-    if (m.type === 'veilLoot') showLoot(m);
+    if (m.type === 'veilExperience') experience(m);
     if (m.type === 'veilFx') fx(m);
   };
   sock.onclose = () => {
     if (!ending) {
+      hud.reset();
       ui.reset();
       notice('连接断开，正在重连…');
       setTimeout(connect, 1800);

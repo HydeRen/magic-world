@@ -284,6 +284,7 @@ CREATE INDEX IF NOT EXISTS idx_chat_time ON chat_messages(sent_at);
 if (!db.pragma('table_info(characters)').some(c=>c.name==='hall')) {
   db.exec('ALTER TABLE characters ADD COLUMN hall INTEGER NOT NULL DEFAULT 0');
 }
+if (!db.pragma('table_info(pickups)').some(c=>c.name==='loot_owner')) db.exec('ALTER TABLE pickups ADD COLUMN loot_owner TEXT');
 if (!db.pragma('table_info(pickups)').some(c=>c.name==='room')) {
   db.exec("ALTER TABLE pickups ADD COLUMN room TEXT NOT NULL DEFAULT 'world'");
 }
@@ -388,8 +389,8 @@ const stmt = {
   allPickups: db.prepare('SELECT * FROM pickups ORDER BY created_at ASC'),
   ambientCount: db.prepare('SELECT COUNT(*) AS n FROM pickups WHERE ambient = 1'),
   insertPickup: db.prepare(`
-    INSERT INTO pickups(id, type, weapon_id, value, x, z, ambient, taken, respawn_at, expires_at, created_at, room)
-    VALUES (@id, @type, @weapon_id, @value, @x, @z, @ambient, @taken, @respawn_at, @expires_at, @created_at, @room)
+    INSERT INTO pickups(id, type, weapon_id, value, x, z, ambient, taken, respawn_at, expires_at, created_at, room, loot_owner)
+    VALUES (@id, @type, @weapon_id, @value, @x, @z, @ambient, @taken, @respawn_at, @expires_at, @created_at, @room, @loot_owner)
   `),
   updatePickup: db.prepare(`
     UPDATE pickups SET type=@type, weapon_id=@weapon_id, value=@value, x=@x, z=@z, ambient=@ambient,
@@ -1033,6 +1034,7 @@ function rowToPickup(row) {
   return {
     id: row.id,
     type: row.type,
+    owner: row.loot_owner,
     weaponId: row.weapon_id || null,
     value: row.value || 0,
     x: row.x, z: row.z,
@@ -1046,7 +1048,7 @@ function rowToPickup(row) {
 }
 function pickupRow(it) {
   return {
-    id: it.id, type: it.type, weapon_id: it.weaponId || null, value: Math.floor(it.value || 0),
+    loot_owner: it.owner || null, id: it.id, type: it.type, weapon_id: it.weaponId || null, value: Math.floor(it.value || 0),
     x: it.x, z: it.z, ambient: it.ambient ? 1 : 0, taken: it.taken ? 1 : 0,
     respawn_at: it.respawnAt || 0, expires_at: it.expiresAt || 0, created_at: it.createdAt || now(),
     room: it.room || 'world',
@@ -1057,8 +1059,11 @@ function putPickup(it) {
   pickups.set(it.id, it);
   stmt.insertPickup.run(pickupRow(it));
 }
+function canLoot(p,it){
+  return p && it && (p.room||'world')===(it.room||'world') && squad.allowed(p,it.owner,it.createdAt+PROTECT);
+}
 function serializePickup(it) {
-  return { id: it.id, type: it.type, weaponId: it.weaponId, value: it.value, x: it.x, z: it.z, ambient: it.ambient, expiresAt: it.expiresAt, room: it.room || 'world' };
+  return { owner:it.owner,unlock:it.owner?it.createdAt+PROTECT:0,id: it.id, type: it.type, weaponId: it.weaponId, value: it.value, x: it.x, z: it.z, ambient: it.ambient, expiresAt: it.expiresAt, room: it.room || 'world' };
 }
 function pickupVisible(it, at = now()) {
   if(!it || it.type==='weapon')return false;
@@ -1104,6 +1109,7 @@ function loadPickups() {
   refreshPickups(false);
 }
 function sendPickups(ws) {
+  squad.sync(ws._mwSession?.player?.identityId);
   if(veil.here(ws._mwSession?.player))return;
   const room=ws._mwSession?.player?.room || 'world';
   if(room.startsWith('encore-')){send(ws,{type:'npcList',items:activeNpcs(room)});return;}
@@ -3262,7 +3268,7 @@ function petDropForKill(npc, at, participants) {
   }
 }
 const tickCompanion=Companions.create({
-  players,npcs,pickups,roomNpcs,visible:pickupVisible,collect:collectPickup,legal:legalTarget,strike:applyStrike,power:skillPower,
+  players,npcs,pickups,roomNpcs,visible:(it,t,p)=>pickupVisible(it,t)&&canLoot(p,it),collect:collectPickup,legal:legalTarget,strike:applyStrike,power:skillPower,
   emit:(p,event)=>broadcast(event,null,p.room||'world'),
   notify(p,first){
     saveCharacter(p);sendCombat(p);
@@ -3648,11 +3654,14 @@ function nearestHelperPlayer(x,z,maxD=20){
 function finishEnemy(npc, at, killerId) {
   Battle.endWindup(npc);
   const room=npc.room||'world';
-  dropNpcLoot(npc,at);
+
   if(killerId && players.has(killerId) && npc.dmgBy && !(npc.dmgBy[killerId]>0)) npc.dmgBy[killerId]=1;
   const participants=Object.keys(npc.dmgBy||{}).map(id=>players.get(id)).filter(p=>
     p && p.state==='alive' && p.hp>0 && (p.room||'world')===room && (!p.hall || room==='theater') &&
     (p.identityId===killerId || Rules.range(p,npc)<=Rules.creditRange));
+  const credit=participants.find(p=>p.identityId===killerId) ||
+    participants.sort((a,b)=>npc.dmgBy[b.identityId]-npc.dmgBy[a.identityId])[0];
+  dropNpcLoot(npc,at,credit?.identityId);
   if(room==='theater'){
     if(npc===theaterNpcById.get('sunzheng')){
       const total=participants.reduce((sum,p)=>sum+(npc.dmgBy[p.identityId]||0),0);
@@ -3705,7 +3714,7 @@ function questKillCredit(npc, at, participants) {
   }
   if(npc.questKind)npc.respawnAt=at+(npc.questKind==='shadowBoss'?30000:npc.questKind==='thief'?10000:12000);
 }
-function dropNpcLoot(n,at) {
+function dropNpcLoot(n,at,owner) {
   if(n.room==='theater'){
     if(n.id==='sunzheng'){
       const it={id:crypto.randomUUID(),type:'dvd',weaponId:null,value:1,x:n.x,z:n.z+1.2,
@@ -3721,9 +3730,9 @@ function dropNpcLoot(n,at) {
   const offset = Math.random()*Math.PI*2;
   const items = types.map((type,i)=>{
     const angle = offset + i*2*Math.PI/types.length;
-    return {id:crypto.randomUUID(),type,weaponId:null,value:type==='coin'?10:1,
+    return {id:crypto.randomUUID(),owner,type,weaponId:null,value:type==='coin'?10:1,
       x:n.x+Math.cos(angle)*1.4,z:n.z+Math.sin(angle)*1.4,
-      createdAt:at,expiresAt:at+45000,ambient:false,taken:false,room:n.room||'world'};
+      createdAt:at,expiresAt:at+120000,ambient:false,taken:false,room:n.room||'world'};
   });
   for(const it of items)if((it.room||'world')==='world')Rules.pushWalls(it,.36);
   db.transaction(()=>items.forEach(putPickup))();
@@ -3976,29 +3985,33 @@ function handlePickup(session, msg) {
   collectPickup(p,it);
 }
 function collectPickup(p,it){
+  if(!p || players.get(p.identityId)!==p || p.state!=='alive' || p.hp<=0 || pickups.get(it.id)!==it ||
+    !pickupVisible(it) || !canLoot(p,it))return;
+  const d={...p};
   const tx = db.transaction(() => {
     if (it.type === 'coin') {
-      p.gold += it.value || 10;
+      d.gold += it.value || 10;
     } else if (it.type === 'potion') {
-      p.potions++;
+      d.potions++;
     } else if (it.type === 'dvd') {
-      p.inventory=normalizeInventory(p.inventory);
-      p.inventory.dvd=Math.min(9999,p.inventory.dvd+1);
+      d.inventory=normalizeInventory(p.inventory);
+      d.inventory.dvd=Math.min(9999,d.inventory.dvd+1);
     } else if (it.type === 'frag4') {
-      p.collection=normalizeCollection(p.collection);
-      p.collection.f4=true;
+      d.collection=normalizeCollection(p.collection);
+      d.collection.f4=true;
     }
-    saveCharacter(p);
+    if (!it.ambient && !stmt.deletePickup.run(it.id).changes) return false;
+    saveCharacter(d);
     if (it.ambient) {
       it.taken = true;
       it.respawnAt = now() + (it.type==='frag4'?1800000:15000);
       savePickup(it);
-    } else {
-      pickups.delete(it.id);
-      stmt.deletePickup.run(it.id);
     }
+    return true;
   });
-  tx();
+  if(!tx())return;
+  Object.assign(p,d);
+  if(!it.ambient)pickups.delete(it.id);
 
   sendCombat(p);
   send(p.ws, { type: 'pickupResult', itemId: it.id, pickupType: it.type, weaponId: it.weaponId, value: it.value });
@@ -4433,8 +4446,9 @@ function handleMessage(session, msg) {
     if (type === 'hello') return handleHello(session, msg);
     if (!session.authenticated) { sendError(session.ws, '连接还没有完成登录。', 'auth'); return; }
     const actor=session.player;
+    if(type==='squad')return squad.handle(actor,msg);
     if(type==='veil')return veil.handle(actor,msg);
-    if(veil.here(actor)&&type!=='getRecoveryCode')return;
+    if(veil.here(actor)&&!['getRecoveryCode','leaderboard','getPets','petAction'].includes(type))return;
     if(type==='stack')return stack.handle(session,msg);
     if(actor&&type==='fate')return fate.handle(actor,msg);
     if(actor?.fate){
@@ -4699,7 +4713,9 @@ function checkDeaths() {
 }
 
 const club=require('./club')({db,players,send,broadcast,stmt,saveCharacter});
-const veil=require('./veil').create({db,save:saveCharacter,players,publicCharacter,send,combat:sendCombat,
+const {PROTECT,create:createSquad}=require('./squad');
+const squad=createSquad({players,send,now});
+const veil=require('./veil').create({db,squad,save:saveCharacter,players,publicCharacter,send,combat:sendCombat,
   driving:drivenCar,spirits,baseHP:derivedMaxHp,equip:handleGearEquip,fashion:handleFashion});
 const manage=require('./admin')({db,players,send,keyFile:DB_PATH===':memory:'?null:DB_PATH+'.admin-key'});
 // 祭坛 AI 之神：密钥只从服务器环境/run/oracle.env 读取，浏览器拿不到。
@@ -4823,7 +4839,7 @@ for (const s of ['S', 'H', 'C', 'D']) {
 }
 STATIC_FILES['/cardspirit/box.webp'] = 'media/cardspirit/box.webp';
 STATIC_FILES['/cardspirit/tuck-preview.png'] = 'media/cardspirit/tuck-preview.png';
-for(const file of ['veil.html','veil.js','veil-ui.js','veil.css','veil-core.js','veil-map.js'])
+for(const file of ['veil.html','veil.js','veil-ui.js','veil.css','veil-core.js','veil-map.js','team-ui.js','veil-hud.js','world-icons.js'])
   STATIC_FILES['/'+file]=file;
 for(const name of require('../veil-core').monsters)STATIC_FILES['/veil/'+name+'.glb']='media/veil/'+name+'.glb';
 STATIC_FILES['/skeleton.js']='node_modules/three/examples/jsm/utils/SkeletonUtils.js';
@@ -4836,6 +4852,9 @@ STATIC_FILES['/vendor/three/examples/jsm/loaders/GLTFLoader.js'] = 'vendor/three
 STATIC_FILES['/vendor/three/examples/jsm/utils/BufferGeometryUtils.js'] = 'vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
 for (const f of ['card-mysteries.txt', 'modern-magic.txt', 'magicians-own-book.txt', 'hoffmann-tricks-with-cards.txt', 'erdnase-artifice-ruse-and-subterfuge.txt', 'downs-art-of-magic.txt', 'robert-houdin-memoirs.txt', 'hanky-panky.txt', 'indian-conjuring.txt'])
   STATIC_FILES[`/library/${f}`] = `media/library/${f}`;
+const mainlandHTML=Buffer.from(require('./world-hud')(
+  fs.readFileSync(path.join(ROOT,'index.html'),'utf8'),fs.readFileSync(path.join(ROOT,'veil.html'),'utf8')));
+const mainlandGzip=zlib.gzipSync(mainlandHTML);
 const server = http.createServer((req, res) => {
   try {
     const url = new URL(req.url || '/', 'http://localhost');
@@ -4969,6 +4988,7 @@ const server = http.createServer((req, res) => {
       'Cache-Control': cache,
       ...(acceptsGzip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
     });
+    if(file==='veil.html')return res.end(acceptsGzip?mainlandGzip:mainlandHTML);
     const stream = fs.createReadStream(full);
     stream.on('error', err => {
       console.error('[static]', err && err.message || err);
@@ -5072,7 +5092,7 @@ const raceTimer=setInterval(()=>{
   try{racing.tick();}catch(e){console.error('Race tick failed',e.message);}
 },40);
 const snapshotTimer = setInterval(sendSnapshots, SNAPSHOT_MS);
-const pickupTimer = setInterval(() => refreshPickups(true), 500);
+const pickupTimer = setInterval(() => { refreshPickups(true);squad.tick(); }, 500);
 const petTimer=setInterval(petTick,40);
 const deathTimer = setInterval(() => { checkDeaths(); showTick(); fountainHealTick(); npcTick(); quizTick(); }, 250);
 const ambulanceTimer=setInterval(()=>{try{ambulanceNpcTick(now());}catch(e){console.error('Ambulance AI failed',e.message);}},60);

@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <title>魔术世界 · Magic World</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
-<style>
+<!--shared:styles--><style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; height:100%; overflow:hidden; background:#17102e;
     font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color:#fff; }
@@ -658,16 +658,17 @@
 body #actionBar button.foretold,body #classBtns button.foretold{outline:2px solid #c0f4ff;box-shadow:0 0 14px #9873fb;background:#534193}
 </style>
 <link rel="stylesheet" href="/circuit.css?v=13">
-<link rel="stylesheet" href="/encore.css?v=19">
+<!--shared:styles--><link rel="stylesheet" href="/encore.css?v=19">
 <link rel="stylesheet" href="/fate.css?v=20">
 <link rel="stylesheet" href="/stack.css?v=21">
 </head>
 <body>
 <div id="app"></div>
-<svg id="aim" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2v5m0 12v5M2 13h5m12 0h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="13" cy="13" r="1.8" fill="currentColor"/></svg>
+<!--shared:zoom--><svg id="aim" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2v5m0 12v5M2 13h5m12 0h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="13" cy="13" r="1.8" fill="currentColor"/></svg>
 <div id="zoomControls" aria-label="视角与移动">
   <button class="hudShortcut" id="zoomIn" type="button" aria-label="拉近镜头" title="拉近镜头">+<span>拉近</span></button>
   <button class="hudShortcut" id="zoomOut" type="button" aria-label="拉远镜头" title="拉远镜头">-<span>拉远</span></button>
+  <button class="hudShortcut" id="btnSquad" type="button" aria-label="组队" title="队伍与共享拾取"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 6 0 0 1 14 0v2M16 4a3 3 0 0 1 0 6m2 3q4 1 4 6"/></svg><span>组队</span></button>
   <button class="hudShortcut" id="runToggle" type="button" aria-label="跑步模式" aria-pressed="false" title="切换到跑步">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="15" cy="4" r="2" fill="currentColor" stroke="none"/>
@@ -676,12 +677,12 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
     <span>走路</span>
   </button>
 </div>
-<div id="hallTitle">✦ 魔术城堡 · 和平区</div>
+<!--shared:zoom--><div id="hallTitle">✦ 魔术城堡 · 和平区</div>
 <button hidden id="locationAction">培根魔术 · 购物</button>
 <button hidden id="rideBtn">上车 · TTS</button><button id="brake">刹车</button>
 <button hidden id="wish">🎂 生日快乐！</button>
 <button hidden id="snack">🍢 烤串 +30</button>
-<button id="interactPrompt" type="button" hidden aria-live="polite">
+<!--shared:prompt--><button id="interactPrompt" type="button" hidden aria-live="polite">
   <span id="interactIcon" aria-hidden="true">💬</span>
   <span class="interactText"><b id="interactTitle"></b><small id="interactSub"></small></span>
   <span id="interactKey" aria-hidden="true">E</span>
@@ -693,7 +694,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="questRoom"></div>
 </div>
 <button id="questMini" type="button" hidden>🎯 任务</button>
-<div id="loading">✨ 正在开启魔术世界…</div>
+<!--shared:prompt--><div id="loading">✨ 正在开启魔术世界…</div>
 <div id="drunkOverlay" aria-hidden="true"></div>
 
 <button id="raceNear" type="button" hidden>🏁 环岛赛 · E</button>
@@ -731,12 +732,12 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <p>手机：左摇杆走，右手按住普攻键连发、拖动转视角。</p>
   <span id="badge">✦ 多人对战版 · 自由混战</span>
   <p class="keys">1–4 职业技能 · Q 第一技能 · X 特殊技能 · 回车 聊天</p>
-  <button class="hudShortcut" id="btnChat" aria-label="聊天" title="聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h14q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 2-3Z"/><path d="M7 10h11M7 14h7"/></svg><span>聊天</span></button>
+<!--shared:menu-->  <button class="hudShortcut" id="btnChat" aria-label="聊天" title="聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h14q3 0 3 3v9q0 3-3 3H9l-6 3V7q0-3 2-3Z"/><path d="M7 10h11M7 14h7"/></svg><span>聊天</span></button>
   <button class="hudShortcut" id="menuButton" aria-label="设置" title="角色与设置"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>设置</span></button>
   <button class="hudShortcut" id="btnQuestLog" aria-label="任务日志" title="任务日志"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h13a1 1 0 0 1 1 1v17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 17h15M8 7h7M8 11h4M15 3v6l2-1 2 1"/></svg><span>任务</span></button>
   <button class="hudShortcut" id="btnBoards" aria-label="排行榜" title="金币榜 · 在线时间榜 · 赛车榜"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2v2a5 5 0 0 0 5 5M18 5h4v2a5 5 0 0 1-5 5M12 14v6M7 21h10"/></svg><span>排行榜</span></button>
   <button class="hudShortcut" id="btnPets" aria-label="牌灵馆" title="牌灵馆"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h10a1 1 0 0 1 1 1v16H10ZM7 5 2 7l5 14M15.5 8l3 3.5-3 3.5-3-3.5Z"/></svg><span>牌灵馆</span></button>
-  <button class="hudShortcut" id="btnRace" aria-label="赛车" title="环岛大奖赛"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 22V3h16v12H4"/><path fill="currentColor" stroke="none" d="M4 3h5v4H4zm10 0h6v4h-6zM9 7h5v4H9zm-5 4h5v4H4zm10 0h6v4h-6z"/></svg><span>赛车</span></button>
+<!--shared:menu-->  <button class="hudShortcut" id="btnRace" aria-label="赛车" title="环岛大奖赛"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 22V3h16v12H4"/><path fill="currentColor" stroke="none" d="M4 3h5v4H4zm10 0h6v4h-6zM9 7h5v4H9zm-5 4h5v4H4zm10 0h6v4h-6z"/></svg><span>赛车</span></button>
   <button id="ptt" hidden>按住说话</button>
   <button id="askFan" hidden>闲聊</button>
   <button id="npcTalkBtn" hidden>💬 闲聊</button>
@@ -1059,7 +1060,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   </div>
 </dialog>
 
-<div id="combatHud" class="panel">
+<!--shared:combat--><div id="combatHud" class="panel">
   <div class="unitHead"><span id="classGlyph">🃏</span><b id="hudName">魔术师</b></div>
   <div class="hpRow"><div id="hpBarWrap"><div id="hpBar"></div></div><span id="hpText">100</span></div>
   <div id="xpBarWrap"><div id="xpBar"></div></div>
@@ -1077,7 +1078,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="tfHpWrap"><div id="tfHpBar"></div></div>
   <div id="tfCastWrap" hidden><div id="tfCastBar"></div><span id="tfCastText">施法中</span></div>
   <div id="tfStatus"></div>
-</div>
+</div><!--shared:combat-->
 
 <div id="creation" class="overlay hidden">
   <div class="sheet panel">
@@ -1137,7 +1138,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <div id="chatFeed" aria-live="polite" aria-label="当前场景聊天记录"></div>
 <div id="hitEdge" aria-hidden="true"></div>
 
-<div id="actionBar" class="panel" aria-label="动作条">
+<!--shared:actions--><div id="actionBar" class="panel" aria-label="动作条">
 
   <div id="actionExtra">
     <button class="actionBtn" id="abBasic" type="button" aria-label="普攻"><span class="basicLabel">普攻</span><em>F</em></button>
@@ -1157,7 +1158,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
   <div id="specialBtns"></div>
 </div>
 
-<link rel="stylesheet" href="/veil.css">
+<!--shared:actions--><link rel="stylesheet" href="/veil.css">
 <script src="/veil-core.js"></script>
 <script src="/combat.js?v=29-level"></script>
 <script src="/sounds.js?v=18"></script>
@@ -1168,6 +1169,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <script type="module">
 import * as THREE from 'three';
 import {gate as veilGate,label as veilLabel} from '/veil-map.js';
+import {createSquad} from '/team-ui.js';
 import {createUI as veilUI} from '/veil-ui.js';
 import {circuit} from '/circuit.js?v=15';
 import {machine} from '/stack-machine.js?v=21';
@@ -6093,16 +6095,7 @@ document.getElementById('whoClassText').textContent = '—';
 // 建角色面板只在服务器确认没有存档角色/旧角色已死亡等待结束时打开，避免重复建角色。
 
 /* ---------- 战斗 HUD / 商店 / 拾取物 / 死亡 ---------- */
-const iconPaths={
-  cards:'<rect x="6" y="3" width="12" height="18" rx="2"/><path d="m12 7 4 5-4 5-4-5Z"/>',
-  coin:'<circle cx="12" cy="12" r="8.5"/><path d="m12 7 2 3 3 2-3 2-2 3-2-3-3-2 3-2Z"/>',
-  rings:'<ellipse cx="9" cy="12" rx="6" ry="5"/><ellipse cx="15" cy="12" rx="6" ry="5"/>',
-  vanish:'<path d="m5 20 12-12m-4-4 1.5 2.5L17 8l2.5 1.5L21 12m-4-4 4-4M5 7h4M7 5v4"/>',
-  potion:'<path d="M9 3h6m-5 0v6l-5 7a3 3 0 0 0 2.5 4.5h9A3 3 0 0 0 19 16l-5-7V3M7 14h10"/>',
-  kills:'<path d="M8 17v3h8v-3a7 7 0 1 0-8 0Zm2-4h.1m3.9 0h.1m-2 3v1"/>',
-};
-function magicIcon(id){return `<svg class="magicIcon" aria-hidden="true" viewBox="0 0 24 24">${iconPaths[id]}</svg>`;}
-const classIcons={card:'cards',mentalist:'coin',stage:'rings'};
+import {magicIcon,classIcons} from '/world-icons.js';
 renderClassCards();
 function updateCombatHUD(){
   const pct = Math.max(0, Math.min(100, combat.hp / combat.maxHp * 100));
@@ -6537,7 +6530,7 @@ function checkPickups(){
   if(combat.dead || creationOpen) return;
   const p = player.root.position;
   for(const item of [...pickups]){
-    if(item.taken) continue;
+    if(item.taken || !islandTeam.canPick(item, Date.now()+serverClockOffset)) continue;
     if(Math.hypot(p.x - item.x, p.z - item.z) > 1.25) continue;
     const lastSent = pendingPickupRequests.get(item.id) || 0;
     if(performance.now() - lastSent < 1500) continue;
@@ -6724,6 +6717,14 @@ function updateCombatWorld(dt, t){
       item.mesh.rotation.y += dt * 2.2;
     }
     const serverNow = Date.now() + serverClockOffset;
+    if(item.owner && item.mesh){
+      const locked=!islandTeam.canPick(item,serverNow);
+      if(item.blocked!==locked){
+        item.blocked=locked;
+        item.mesh.scale.setScalar(locked ? .68 : 1);
+
+      }
+    }
     if(item.expiresAt && serverNow > item.expiresAt){ removePickup(item); continue; }
     if(item.ambient && item.taken && item.respawnAt && serverNow >= item.respawnAt){
       item.taken = false; item.respawnAt = 0; if(item.mesh) item.mesh.visible = true;
@@ -10365,6 +10366,7 @@ const Multiplayer = {
     if((data.type==='veilTravel'&&data.enter)||(data.type==='session'&&data.character?.room==='veil')){
       localStorage.setItem('mw_veil','1');location.replace('/veil.html');return;
     }
+    if(islandTeam.receive(data))return;
     if(veilMenu.receive(data)){if(data.type==='veilNear')refreshParcels();return;}
     if(stack.on(data)||encore.on(data))return;
     social?.receive(data);
@@ -10851,7 +10853,7 @@ const Multiplayer = {
       try { this._handleData(JSON.parse(ev.data)); } catch(e){}
     };
     ws.onclose = () => {
-      veilMenu.reset();starView?.close();clearStarRequest();seenCurtain=0;
+      islandTeam.reset();veilMenu.reset();starView?.close();clearStarRequest();seenCurtain=0;
       if(quizOpen) showToast('连接断开，本次答题已结束。');
       quizDebuffClient=false;
       closeQuiz();hideInteractPrompt();
@@ -11053,6 +11055,7 @@ function updateSkyBodies(hour){
   if(scene.userData.skyStars)scene.userData.skyStars.position.copy(camera.position);
 }
 /* ---------- 主循环 ---------- */
+const islandTeam=createSquad({send:m=>Multiplayer.sendEvent(m),notice:showToast,interrupt:()=>{resetGameInput();sendPosition();closeOtherPanels()}});
 const veilMenu=veilUI({world:true,send:m=>Multiplayer.sendEvent(m),notice:showToast,oldBag:legacyBag});
 const veilArch=veilGate(scene,-168,terrainHeight(-168,-111),-111);
 const parcels=new Map();

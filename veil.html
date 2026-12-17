@@ -5,39 +5,36 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
     <link rel="icon" href="data:," />
     <title>幻术大陆 · 魔术世界</title>
-    <link rel="stylesheet" href="/veil.css?v=29-level" />
+    <!--hud:styles-->
+    <link rel="stylesheet" href="/veil.css?v=30" />
     <script type="importmap">
       { "imports": { "three": "/three.module.js" } }
     </script>
   </head>
   <body class="vland">
-    <canvas id="land"></canvas>
-    <div id="hud">
-      <strong id="place">幻术大陆</strong>
-      <div id="life"><i></i><b></b></div>
-      <div id="growth"><i></i><span></span></div>
-      <div id="target">正在读取角色…</div>
+    <div id="app"><canvas id="land"></canvas></div>
+    <!--hud:zoom-->
+    <!--hud:prompt-->
+    <div id="hud" class="panel">
+      <!--hud:menu-->
+      <button class="hudShortcut" id="trade" type="button" aria-label="交易"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h17l-5-5M21 17H4l5 5"/></svg><span>交易</span></button>
     </div>
-    <nav id="vnav">
-      <button id="map">地图</button><button id="gear">装备</button><button id="trade">交易</button
-      ><button id="recall">回城</button><button id="chat">聊天</button><button id="soundToggle">音效</button
-      ><input id="soundVolume" type="range" hidden /><span id="soundPercent" hidden></span>
-    </nav>
-    <div id="questline"></div>
-    <div id="toast"></div>
-    <div id="stick"><i></i></div>
-    <button id="use" hidden></button>
-    <div id="hotkeys">
-      <div id="skills"></div>
-      <div id="attacks">
-        <button id="run">跑步</button><button id="jump">跳跃</button><button id="heal">喝药</button
-        ><button id="attack">普攻</button>
-      </div>
-    </div>
-    <div id="help">WASD 移动 · 拖动视角 · F 攻击 · 1—4 技能 · E 互动 · R 喝药</div>
+    <!--hud:combat-->
+    <div id="toast" class="panel" role="status"></div>
+    <div id="chatFeed" aria-live="polite"></div>
+    <!--hud:actions-->
+    <dialog id="landPanel" class="vpanel"><header><b></b><button id="closeLand" aria-label="关闭">✕</button></header><section></section></dialog>
+    <dialog id="landSettings" class="vpanel">
+      <header><b>角色与设置</b><button id="closeSettings" aria-label="关闭">✕</button></header>
+      <section><p id="charStats"></p>
+        <div class="vrow"><button id="map">大陆地图</button><button id="recall">使用回城卷轴</button></div>
+        <div class="vrow"><button id="soundToggle">音效</button><input id="soundVolume" type="range" min="0" max="100" /><span id="soundPercent"></span></div>
+        <p>按 M 打开地图，E 互动，B 装备，R 喝药。靠近金币或生命露即可拾取。回主岛请到小镇东侧传送塔。</p>
+      </section>
+    </dialog>
     <script src="/combat.js?v=29-level"></script>
     <script src="/sounds.js"></script>
     <script src="/veil-core.js"></script>
-    <script type="module" src="/veil.js?v=29-level"></script>
+    <script type="module" src="/veil.js?v=30"></script>
   </body>
 </html>

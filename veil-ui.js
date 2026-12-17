@@ -173,7 +173,7 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
       btn(r, i.lock ? '解锁' : '锁定', () => issue('pin', { id: i.id }));
       if (!i.lock && old !== i)
         btn(r, '丢到地上', () =>
-          ask('丢弃 ' + i.name + '？10 秒后其他人可捡，3 分钟消失。', () => issue('drop', { ids: [i.id] }))
+          ask('丢弃 ' + i.name + '？队友可直接捡，30 秒后公开，3 分钟消失。', () => issue('drop', { ids: [i.id] }))
         );
     }
     if (tab === 'gear') {
@@ -240,7 +240,7 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
       function drop(k, max) {
         const n = Number(prompt('请输入丢弃数量，上限 ' + max, '1'));
         if (n > 0 && n <= max)
-          ask('10 秒后其他人可捡，3 分钟后消失。确认丢弃？', () =>
+          ask('队友可直接捡，30 秒后公开，3 分钟后消失。确认丢弃？', () =>
             issue('drop', k === 'gold' ? { gold: n } : { qty: { [k]: n } })
           );
       }
@@ -421,9 +421,11 @@ export function createUI({ send, notice, world = false, onPack = () => {}, guide
     main.scrollTop = top;
   }
   function loot(host) {
-    el(host, 'p', '地面物品 · 3 米内可捡');
+    el(host, 'p', '地面物品 · 战利品 2 米，包裹 3 米');
     for (const g of drops)
-      btn(host, g.label + ' · ' + g.d + ' 米' + (g.locked ? ' 保护中' : ''), () => issue('take', { id: g.id }));
+      btn(host, g.label + ' · ' + g.d + ' 米' + (g.locked ? ' 保护中' : ''), () =>
+        issue('take', { id: g.id })
+      ).disabled = g.locked;
   }
   function receive(m) {
     if (m.type === 'veilPack') {

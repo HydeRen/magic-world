@@ -2,6 +2,7 @@
 const { randomUUID: uuid, randomInt: roll } = require('node:crypto');
 const R = require('../combat'),
   C = require('../veil-core');
+const { PROTECT } = require('./squad');
 const { range } = R,
   here = (p) => p?.room === 'veil',
   day = () => Math.floor((Date.now() + 28800000) / 86400000);
@@ -40,7 +41,20 @@ function makeItem(slot, q) {
     value: [60, 150, 420, 1200, 3000][q],
   };
 }
-function create({ db, save, send, combat, players, publicCharacter, driving, spirits, baseHP, equip, fashion }) {
+function create({
+  db,
+  squad,
+  save,
+  send,
+  combat,
+  players,
+  publicCharacter,
+  driving,
+  spirits,
+  baseHP,
+  equip,
+  fashion,
+}) {
   db.exec(`CREATE TABLE IF NOT EXISTS veil_pack(owner TEXT,ver INTEGER,json TEXT NOT NULL,PRIMARY KEY(owner,ver));
  CREATE TABLE IF NOT EXISTS veil_exchange(id TEXT PRIMARY KEY,at INTEGER,payload TEXT);
  CREATE TABLE IF NOT EXISTS veil_ground(id TEXT PRIMARY KEY,until INTEGER,json TEXT);`);
@@ -281,7 +295,7 @@ function create({ db, save, send, combat, players, publicCharacter, driving, spi
     t.rev++;
     tell(t);
   }
-  function around(p) {
+  function around(p, periodic = false) {
     const near = [...players.values()]
       .filter((q) => q !== p && q.room === p.room && range(p, q) <= 5)
       .map((q) => ({ id: q.identityId, name: q.name }));
@@ -292,9 +306,16 @@ function create({ db, save, send, combat, players, publicCharacter, driving, spi
         x: g.x,
         z: g.z,
         label: g.label,
-        locked: g.owner !== p.identityId && Date.now() < g.unlock,
+        wild: g.wild,
+        value: g.wild === 'coin' ? g.o.gold : undefined,
+        locked: !squad.allowed(p, g.owner, g.unlock),
+        unlock: g.unlock,
         d: Math.ceil(range(p, g)),
       }));
+    // Skip unchanged nearby lists. In particular, a mainland kill must not refresh the island's bag.
+    const key = JSON.stringify([p.room, near, drops.map((g) => [g.id, g.locked, g.d])]);
+    if (periodic && key === p.vNearbyKey) return;
+    p.vNearbyKey = key;
     send(p.ws, { type: 'veilNear', near, drops });
   }
   function groundAction(p, m, d) {
@@ -302,7 +323,8 @@ function create({ db, save, send, combat, players, publicCharacter, driving, spi
       const o = offer(p, m);
       check(o.gold || o.ids.length || Object.keys(o.qty).length);
       check(
-        ground.size < 256 && [...ground.values()].filter((g) => g.owner === p.identityId).length < 12,
+        [...ground.values()].filter((g) => !g.wild).length < 256 &&
+          [...ground.values()].filter((g) => !g.wild && g.owner === p.identityId).length < 12,
         '地面物品过多'
       );
       transfer(d, o, -1);
@@ -320,7 +342,7 @@ function create({ db, save, send, combat, players, publicCharacter, driving, spi
         z: p.z,
         room: p.room,
         until: Date.now() + 180000,
-        unlock: Date.now() + 10000,
+        unlock: Date.now() + PROTECT,
         o,
         label,
       };
@@ -328,17 +350,67 @@ function create({ db, save, send, combat, players, publicCharacter, driving, spi
       ground.set(g.id, g);
     } else {
       const g = ground.get(m.id);
-      check(g && g.room === p.room && range(p, g) <= 3 && g.until > Date.now(), '请靠近地上物品');
-      check(g.owner === p.identityId || Date.now() >= g.unlock, '物品保护中');
+      check(g && g.room === p.room && range(p, g) <= (g.wild ? 2.1 : 3) && g.until > Date.now(), '请靠近地上物品');
+      check(squad.allowed(p, g.owner, g.unlock), '物品保护中');
       transfer(d, g.o, 1);
       commit(p, d, () => check(db.prepare('DELETE FROM veil_ground WHERE id=?').run(g.id).changes === 1));
       ground.delete(g.id);
+      if (g.wild) note(p, '拾取 ' + g.label);
+      for (const q of players.values()) if (q !== p && q.room === g.room && range(q, g) < 32) around(q);
     }
     around(p);
     update(p);
   }
 
-  const fight = require('./veil-battle')({ players, pack, store, view, send, note, here, recalc, makeItem, slots });
+  // One physical pile per kill. Larger rewards are grouped by denomination.
+  function scatter(m, killer, loot) {
+    const t = Date.now(),
+      items = [];
+    let remaining = loot.gold;
+    for (const denom of [100, 50, 10]) {
+      const count = Math.floor(remaining / denom);
+      if (count)
+        items.push({ gold: count * denom, qty: {}, label: denom + ' 金币' + (count > 1 ? ' ×' + count : '') });
+      remaining %= denom;
+    }
+    if (loot.tonic) items.push({ gold: 0, qty: { tonic: 1 }, label: '生命露 ×1' });
+    const drops = items.map(({ gold, qty, label }, i) => {
+      const angle = (i * 2 * Math.PI) / items.length + m.id;
+      const x = m.x + 1.45 * Math.sin(angle),
+        z = m.z + 1.45 * Math.cos(angle);
+      return {
+        id: uuid(),
+        owner: killer.identityId,
+        room: 'veil',
+        wild: gold ? 'coin' : 'tonic',
+        label,
+        x: C.free(x, z) ? x : m.x,
+        z: C.free(x, z) ? z : m.z,
+        unlock: t + PROTECT,
+        until: t + 120000,
+        o: { gold, qty, ids: [], items: [] },
+      };
+    });
+    db.transaction(() => {
+      for (const g of drops) insertGround.run(g.id, g.until, JSON.stringify(g));
+    })();
+    for (const g of drops) ground.set(g.id, g);
+    for (const p of players.values()) if (here(p) && range(p, m) < 32) around(p);
+  }
+  const insertGround = db.prepare('INSERT INTO veil_ground VALUES(?,?,?)');
+  const fight = require('./veil-battle')({
+    players,
+    pack,
+    store,
+    view,
+    send,
+    note,
+    here,
+    recalc,
+    scatter,
+    makeItem,
+    slots,
+  });
   function travel(p, enter) {
     check(!busy(p) && !driving(p) && calm(p) && !p.vrecall, '下车并脱战 5 秒后再传送');
     if (enter) check(p.room === 'world' && range(p, C.gate) <= 5 && p.level >= 10, '到城堡后山传送门，10 级开放');
@@ -402,7 +474,7 @@ function create({ db, save, send, combat, players, publicCharacter, driving, spi
       const d = draft(p),
         b = d.vbag;
       if (op === 'drop' || op === 'take') {
-        check(calm(p), '需要脱战 5 秒');
+        if (op === 'drop' || !ground.get(m.id)?.wild) check(calm(p), '需要脱战 5 秒');
         return groundAction(p, m, d);
       }
       if (op === 'wear' || op === 'pin') {
@@ -523,7 +595,7 @@ function create({ db, save, send, combat, players, publicCharacter, driving, spi
     for (const [k, g] of ground) if (g.until <= t) ground.delete(k);
     for (const p of players.values())
       if ((ground.size || p.vGround) && (here(p) || p.room === 'world')) {
-        around(p);
+        around(p, true);
         p.vGround = ground.size;
       }
   }

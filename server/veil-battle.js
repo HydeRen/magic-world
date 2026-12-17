@@ -17,7 +17,7 @@ const branch = (p, id) => {
   const s = p.vbag.skills[id];
   return !s ? 0 : s.path ? -s.lv : s.lv;
 };
-function create({ players, pack, store, view, send, note, here, recalc, makeItem, slots }) {
+function create({ players, pack, store, view, send, note, here, recalc, scatter, makeItem, slots }) {
   const mobs = [],
     fields = [],
     party = () => [...players.values()].filter(here);
@@ -82,8 +82,10 @@ function create({ players, pack, store, view, send, note, here, recalc, makeItem
           size,
         });
   }
-  function reward(m) {
+  function reward(m, killer) {
     const t = Date.now();
+    const loot = Progress.killLoot(m.rank, m.zone);
+    if (!m.add) scatter(m, killer, loot);
     for (const [p, at] of m.credit) {
       if (!live(p) || !here(p) || players.get(p.identityId) !== p || t - at > 45000 || D(p, m) > 52) continue;
       const b = pack(p),
@@ -92,7 +94,6 @@ function create({ players, pack, store, view, send, note, here, recalc, makeItem
       b.done[0]++;
       if (rank) b.done[1]++;
       if (rank >= 2) b.done[2]++;
-      const loot = Progress.killLoot(rank, m.zone);
       const before = p.level;
       const xp = Progress.award(p, loot.xp, true);
       const levelUp = p.level > before;
@@ -100,8 +101,6 @@ function create({ players, pack, store, view, send, note, here, recalc, makeItem
         recalc(p);
         p.hp = p.maxHp;
       }
-      p.gold += loot.gold;
-      if (loot.tonic) b.tonic++;
       if (rank || r(3) === 0) b.gem++;
       if (rank === 1 && r(8) === 0) p.glory.stamps++;
       if (rank === 2) {
@@ -126,7 +125,7 @@ function create({ players, pack, store, view, send, note, here, recalc, makeItem
       }
       store(p);
       view(p);
-      send(p.ws, { type: 'veilLoot', x: m.x, z: m.z, gold: loot.gold, xp, tonic: loot.tonic, levelUp });
+      send(p.ws, { type: 'veilExperience', xp, levelUp });
     }
     m.credit.clear();
   }
@@ -185,7 +184,7 @@ function create({ players, pack, store, view, send, note, here, recalc, makeItem
       for (const q of players.values()) if (q.focus === m) q.focus = null;
       m.respawn = t + [22000, 50000, 180000, period][m.rank];
       m.cast = 0;
-      reward(m);
+      reward(m, p);
       if (m.trait === '分裂') summon(m, t);
       if (m.trait === '自爆') fields.push({ x: m.x, z: m.z, size: 5, m, next: t + 1300, left: 1 });
     }

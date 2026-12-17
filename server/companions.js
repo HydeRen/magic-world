@@ -103,7 +103,7 @@ function create({players,npcs,pickups,roomNpcs=()=>npcs,visible,collect,legal,st
   }
   function fetchLoot(p,at,stats){
     const available=it=>it && !it.id.startsWith('death-') && ['coin','potion'].includes(it.type) &&
-      visible(it,at) && R.range(p,it)<=stats.reach && !R.sightBlocked(p.x,p.z,it.x,it.z);
+      visible(it,at,p) && R.range(p,it)<=stats.reach && !R.sightBlocked(p.x,p.z,it.x,it.z);
     if(p.petFetch){
       if(at<p.petFetch.end)return;
       const it=pickups.get(p.petFetch.id);

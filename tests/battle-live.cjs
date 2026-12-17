@@ -84,7 +84,9 @@ async function main(){
   const drop=await b.take('petsState',v=>v.state.first&&v.state.boxes>0);
   assert([0,1].includes(drop.state.food));
   assert.equal(drop.state.candyDry,1-drop.state.food);
-  console.log('PASS: 14 m kill, quest and pet roll');
+  const groundCoin=await b.take('pickupAdded',m=>m.item?.type==='coin'&&m.item.owner===b.id);
+  assert.equal(groundCoin.item.expiresAt-groundCoin.item.unlock,90000);
+  console.log('PASS: 14 m kill, quest, protected coin and pet roll');
   a.move(130,30);e.move(130,32);await wait(120);
   a.send({type:'sweep'});a.send({type:'equip',weaponId:'vanish'});await wait(150);
   assert(!a.events.some(v=>v.type==='strike'&&v.weaponId==='sweep'));

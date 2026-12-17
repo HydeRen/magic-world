@@ -29,6 +29,9 @@ function test(job, path) {
     players,
     here: (q) => q.room === 'veil',
     store() {},
+    scatter(m, p, loot) {
+      log.push({ type: 'ground', gold: loot.gold });
+    },
     pack: () => b,
     makeItem: () => ({}),
     slots: ['feet'],
@@ -77,7 +80,7 @@ function test(job, path) {
         .map((a) => [a.tag, a.id, a.n])
         .slice(0, 24)
     );
-  assert(b.done[0] && p.gold, 'loot awarded');
+  assert(b.done[0] && !p.gold && log.some((e) => e.type === 'ground' && e.gold > 0), 'loot on ground');
   const kills = b.done[0];
   p.x = 0;
   p.z = 1;
