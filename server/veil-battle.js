@@ -1,4 +1,5 @@
 'use strict';
+const Progress = require('./progression');
 const R = require('../combat'),
   C = require('../veil-core'),
   { randomInt: r } = require('node:crypto');
@@ -16,7 +17,7 @@ const branch = (p, id) => {
   const s = p.vbag.skills[id];
   return !s ? 0 : s.path ? -s.lv : s.lv;
 };
-function create({ players, pack, store, view, send, note, here, makeItem, slots }) {
+function create({ players, pack, store, view, send, note, here, recalc, makeItem, slots }) {
   const mobs = [],
     fields = [],
     party = () => [...players.values()].filter(here);
@@ -91,7 +92,16 @@ function create({ players, pack, store, view, send, note, here, makeItem, slots 
       b.done[0]++;
       if (rank) b.done[1]++;
       if (rank >= 2) b.done[2]++;
-      p.gold += [25, 130, 750, 3000][rank];
+      const loot = Progress.killLoot(rank, m.zone);
+      const before = p.level;
+      const xp = Progress.award(p, loot.xp, true);
+      const levelUp = p.level > before;
+      if (levelUp) {
+        recalc(p);
+        p.hp = p.maxHp;
+      }
+      p.gold += loot.gold;
+      if (loot.tonic) b.tonic++;
       if (rank || r(3) === 0) b.gem++;
       if (rank === 1 && r(8) === 0) p.glory.stamps++;
       if (rank === 2) {
@@ -116,6 +126,7 @@ function create({ players, pack, store, view, send, note, here, makeItem, slots 
       }
       store(p);
       view(p);
+      send(p.ws, { type: 'veilLoot', x: m.x, z: m.z, gold: loot.gold, xp, tonic: loot.tonic, levelUp });
     }
     m.credit.clear();
   }
@@ -226,11 +237,11 @@ function create({ players, pack, store, view, send, note, here, makeItem, slots 
       return;
     }
     if (msg.op === 'potion') {
-      if (p.hp >= p.maxHp || p.vDrink > t) return;
+      if (p.hp >= p.maxHp || p.potionUntil > t) return;
       if (p.vbag.tonic) p.vbag.tonic--;
       else if (p.potions) p.potions--;
       else return note(p, '没有药剂，请到神秘商店购买');
-      p.vDrink = t + 5000;
+      p.potionUntil = t + R.POTION_MS;
       heal(p, p.maxHp * 0.35);
       store(p);
       view(p);
@@ -558,6 +569,7 @@ function create({ players, pack, store, view, send, note, here, makeItem, slots 
         max: p.maxHp,
         t,
         down: !!p.vDown,
+        potionUntil: p.potionUntil || 0,
         slow: p.ice > t,
         nextBoss,
         boss: mobs.some((m) => m.rank === 3 && m.hp > 0),

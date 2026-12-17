@@ -89,6 +89,13 @@ const ui = createUI({
   onPack: (m) => {
     pack = m;
     me = m.me;
+    const lv = R.clampLevel(me.level),
+      start = R.XP_FOR_LEVEL[lv];
+    const need = lv < R.MAX_LEVEL ? R.XP_FOR_LEVEL[lv + 1] - start : 0;
+    const made = Math.max(0, me.xp - start);
+    $('growth').firstElementChild.style.width = (need ? (100 * made) / need : 100) + '%';
+    $('growth').lastElementChild.textContent =
+      'Lv.' + lv + (need ? ' · ' + made + ' / ' + need + ' 经验' : ' · 满级');
     if (hero) {
       hero.target = me;
       dress(hero, { ...me, robeColor: me.color });
@@ -305,12 +312,105 @@ function sync(frame) {
   $('life').lastElementChild.textContent = frame.down
     ? '返回小镇中…'
     : frame.hp + ' / ' + frame.max + (frame.fore ? '   预言 ×' + frame.fore : '');
+  const cd = Math.max(0, Math.ceil((frame.potionUntil - frame.t) / 1000));
+  $('heal').textContent = cd ? cd + '秒' : '喝药';
+  $('heal').disabled = !!cd || frame.down;
   const cs = R.skills[me.classId];
   cs.forEach((s, i) => {
     const left = Math.ceil((frame.cd[i + 1] - frame.t) / 1000);
     $('skills').children[i].textContent = left > 0 ? s.name + '\n' + left : s.name;
   });
 }
+// Rewards are already committed by the server. A lost connection cannot lose or duplicate the coins.
+const coinMats = new Map(),
+  coinBursts = [];
+function coinMaterial(value) {
+  if (coinMats.has(value)) return coinMats.get(value);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const c = canvas.getContext('2d');
+  const fill = c.createLinearGradient(0, 0, 44, 128);
+  fill.addColorStop(0, '#fffbd4');
+  fill.addColorStop(0.45, '#ffdb48');
+  fill.addColorStop(1, '#df7712');
+  function circle(radius, color, line) {
+    c.beginPath();
+    c.arc(64, 64, radius, 0, pi * 2);
+    c.fillStyle = c.strokeStyle = color;
+    c.lineWidth = line || 1;
+    if (line) c.stroke();
+    else c.fill();
+  }
+  circle(62, '#9d5112');
+  circle(58, fill);
+  circle(49, '#ffe98e', 4);
+  circle(45, '#ad6715', 2);
+  c.textAlign = 'center';
+  c.font = '900 44px sans-serif';
+  c.fillStyle = '#633605';
+  c.fillText(value, 64, 80, 82);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  const mat = new T.SpriteMaterial({ map, depthWrite: false });
+  coinMats.set(value, mat);
+  return mat;
+}
+function removeBurst(i) {
+  const a = coinBursts.splice(i, 1)[0];
+  for (const coin of a.coins) coin.removeFromParent();
+}
+const recentLoot = { until: 0, gold: 0, xp: 0, tonic: 0 };
+function showLoot(m) {
+  if (m.levelUp) notice('升到 ' + me.level + ' 级 · 生命已回满' + (me.level === R.MAX_LEVEL ? ' · 已满级' : ''));
+  if (coinBursts.length >= 8) removeBurst(0);
+  // Keep the receipt readable even for kills outside the viewport.
+  if (clock.elapsedTime >= recentLoot.until) recentLoot.gold = recentLoot.xp = recentLoot.tonic = 0;
+  recentLoot.gold += m.gold;
+  recentLoot.xp += m.xp;
+  if (m.tonic) recentLoot.tonic++;
+  recentLoot.until = clock.elapsedTime + 2.2;
+  const coins = [];
+  let remaining = m.gold;
+  for (const value of [100, 50, 10]) {
+    if (remaining < value) continue;
+    const count = Math.floor(remaining / value);
+    remaining %= value;
+    for (let i = 0; i < Math.min(3, count); i++) {
+      const coin = new T.Sprite(coinMaterial(value));
+      coin.userData.size = value === 100 ? 1.28 : value === 50 ? 1.02 : 0.76;
+      coins.push(coin);
+      scene.add(coin);
+    }
+  }
+  coinBursts.push({ coins, start: clock.elapsedTime, x: m.x, z: m.z, y: ground(m.x, m.z) });
+}
+function collectCoins(t) {
+  for (let i = coinBursts.length - 1; i >= 0; i--) {
+    const { coins, start, x, z, y } = coinBursts[i],
+      a = t - start;
+    if (a >= 1.85) {
+      removeBurst(i);
+      continue;
+    }
+    for (let j = 0; j < coins.length; j++) {
+      const coin = coins[j];
+      const phase = Math.max(0, a - j * 0.055);
+      const bounce = Math.min(1, phase / 0.56);
+      const fly = Math.min(1, Math.max(0, (phase - 0.85) / 0.62)) ** 2;
+      const offset = (j - (coins.length - 1) / 2) * 1.17 * bounce;
+      coin.visible = fly < 1;
+      coin.scale.setScalar(coin.userData.size * (1 - fly * 0.8));
+      coin.position.set(
+        x + offset * Math.cos(angle),
+        y + 0.7 + 1.15 * Math.sin(pi * bounce),
+        z - offset * Math.sin(angle)
+      );
+      coin.position.lerp(hero.root.position, fly);
+      coin.position.y += 1.2 * fly + Math.sin(fly * pi);
+    }
+  }
+}
+
 function fx(m) {
   const w = m.from === me.id ? hero : actors.get(m.from);
   if (w) {
@@ -447,6 +547,10 @@ function route() {
       ' 米';
     if (D(p, follow) < 4) follow = null;
   }
+  if (clock.elapsedTime < recentLoot.until) {
+    const { gold, xp, tonic } = recentLoot;
+    tip = ['+' + gold + ' 金', xp && '+' + xp + ' 经验', tonic && '生命露 +' + tonic].filter(Boolean).join(' · ');
+  }
   $('questline').textContent = tip;
 }
 function attack(id) {
@@ -549,7 +653,7 @@ addEventListener('keydown', (e) => {
   keys.add(k);
   if (k === 'KeyE') interact?.();
   if (k === 'Space') leap();
-  if (k === 'KeyR') ui.issue('potion');
+  if (k === 'KeyR' && !e.repeat && !$('heal').disabled) ui.issue('potion');
   if (k === 'KeyM') ui.open('map');
   if (k === 'KeyB') ui.open();
   if (/^Digit[1-4]$/.test(k) && me) attack(R.skills[me.classId][Number(k.at(-1)) - 1].id);
@@ -701,6 +805,7 @@ function animate(ms) {
       f.ring.scale.setScalar(0.4 + 3.6 * a);
     }
   }
+  collectCoins(t);
   render.render(scene, cam);
 }
 function connect() {
@@ -768,6 +873,7 @@ function connect() {
       p.x = m.x;
       p.z = m.z;
     }
+    if (m.type === 'veilLoot') showLoot(m);
     if (m.type === 'veilFx') fx(m);
   };
   sock.onclose = () => {

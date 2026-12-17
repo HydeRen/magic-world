@@ -77,16 +77,17 @@
     return degrees>arc+.001 ? Infinity : d+degrees*.4;
   }
   // Damage is finalized on the server. Shared functions also power the balance checks.
-  // Light WoW-style progression, capped at level 10:
+  // The island and original activities keep their level 10 stat ceiling.
   // HP +7%/lv, attack +12%/lv, crit 5%→9.5%, armor = 3*lv + 4*hatDef.
-  const MAX_LEVEL=10;
-  const XP_FOR_LEVEL=[0,0,15,40,80,140,225,340,490,680,910];
+  const ISLAND_CAP=10, MAX_LEVEL=20, POTION_MS=3000;
+  const XP_FOR_LEVEL=[0,0,15,40,80,140,225,340,490,680,910,1210,1610,2110,2760,3560,4560,5760,7210,8910,10910];
   const clampLevel=level=>Math.min(MAX_LEVEL,Math.max(1,Math.floor(Number(level)||1)));
-  const levelHpMul=level=>1+.07*(clampLevel(level)-1);
-  const levelAttackMul=level=>1+.12*(clampLevel(level)-1);
+  const islandLevel=level=>Math.min(ISLAND_CAP,clampLevel(level));
+  const levelHpMul=level=>1+.07*(islandLevel(level)-1);
+  const levelAttackMul=level=>1+.12*(islandLevel(level)-1);
   const damageScale=level=>levelAttackMul(level);
-  const critChanceFor=level=>5+.5*(clampLevel(level)-1);
-  const armorFor=(level,hatDef)=>3*clampLevel(level)+4*Math.max(0,Number(hatDef)||0);
+  const critChanceFor=level=>5+.5*(islandLevel(level)-1);
+  const armorFor=(level,hatDef)=>3*islandLevel(level)+4*Math.max(0,Number(hatDef)||0);
   const armorDR=armor=>{const a=Math.max(0,Number(armor)||0);return a/(a+100);};
   const power=(job,level,wandAttack=0)=>Math.round(basic.dmg*job.dmgMul*damageScale(level))+Math.max(0,Number(wandAttack)||0);
   // armor rating -> damage taken multiplier 100/(100+armor)
@@ -205,7 +206,7 @@
   }
   const creditRange=skillRange+4;
   const rules={petCare,companion,petRanks,petSteps,friendship,deathLoss,wallFraction,pushWalls,power,mitigate,creditRange,inSafeZone,sightBlocked,SIGHT_BLOCKERS,damageScale,classes,basic,skillRange,gear,gearById,effects,effectFor,skills,attackMs,basicRange,range,score,skillLock:300,
-    MAX_LEVEL,XP_FOR_LEVEL,clampLevel,levelHpMul,levelAttackMul,critChanceFor,armorFor,armorDR,levelGap,hitChance,levelDamageMul,incomingDamageMul,quality,ITEM_QUALITY,
+    ISLAND_CAP,POTION_MS,MAX_LEVEL,XP_FOR_LEVEL,clampLevel,levelHpMul,levelAttackMul,critChanceFor,armorFor,armorDR,levelGap,hitChance,levelDamageMul,incomingDamageMul,quality,ITEM_QUALITY,
     basicName:id=>({stage:'射牌',mentalist:'读心'})[id]||'普攻',
     factors:{fan:1.9,dove:2.1,bonfire:.65,snowfall:2.1,spirit:.9},
     mark:1.12,crit:1.5,critChance:10,flipChance:20,boostFlip:50,sleepMs:5000};

@@ -204,6 +204,32 @@
 #place {
   color: #ffde96;
 }
+#growth {
+  position: relative;
+  height: 19px;
+  background: #171228;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 3px;
+}
+#growth i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #6755ae, #81589d);
+}
+#growth span {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 19px;
+  color: #ffedbd;
+}
+#target {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
 #life {
   background: #19112b;
   border-radius: 8px;
@@ -314,7 +340,7 @@
 }
 @media (max-width: 820px) {
   #questline {
-    top: calc(103px + env(safe-area-inset-top));
+    top: calc(128px + env(safe-area-inset-top));
     font-size: 12px;
     max-width: 92vw;
     width: max-content;

@@ -85,7 +85,10 @@ function create({ db, save, send, combat, players, publicCharacter, driving, spi
     s.speed = Math.min(s.speed, 15);
     s.cd = Math.min(s.cd, 25);
     s.crit = Math.min(s.crit, 15);
-    s.hp += baseHP(p);
+    const extra = here(p) ? Math.max(0, R.clampLevel(p.level) - R.ISLAND_CAP) : 0;
+    s.hp += baseHP(p) + 10 * extra;
+    s.atk += extra;
+    s.def += 2 * extra;
     s.atk += R.power(R.classes[p.classId], p.level, (R.gearById[p.wandId]?.atk || 0) + 2 * (p.glory.plus || 0));
     s.def += R.armorFor(p.level, R.gearById[p.hatId]?.def || 0);
     return s;
@@ -335,7 +338,7 @@ function create({ db, save, send, combat, players, publicCharacter, driving, spi
     update(p);
   }
 
-  const fight = require('./veil-battle')({ players, pack, store, view, send, note, here, stats, makeItem, slots });
+  const fight = require('./veil-battle')({ players, pack, store, view, send, note, here, recalc, makeItem, slots });
   function travel(p, enter) {
     check(!busy(p) && !driving(p) && calm(p) && !p.vrecall, '下车并脱战 5 秒后再传送');
     if (enter) check(p.room === 'world' && range(p, C.gate) <= 5 && p.level >= 10, '到城堡后山传送门，10 级开放');

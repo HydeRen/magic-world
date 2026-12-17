@@ -1082,7 +1082,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 <div id="creation" class="overlay hidden">
   <div class="sheet panel">
     <h2>✨ 建立你的魔术师</h2>
-    <p class="sub">选好就锁定啦。死亡掉落 50% 金币，不足 10 金不掉，倒计时结束后，同一个角色会在出生点复活。等级最高 10 级，击杀和探索得经验，血量与伤害小幅成长，死亡不掉级。</p>
+    <p class="sub">选好就锁定啦。死亡掉落 50% 金币，不足 10 金不掉，倒计时结束后，同一个角色会在出生点复活。主岛可升至 10 级，之后前往幻术大陆打怪升至 20 级。死亡不掉级。</p>
     <button class="ghostBtn" id="btnCreateAccountSwitch" type="button">已有账号或恢复码？登录找回（换手机不丢号）</button>
     <label for="createName">名字（头顶会显示）</label>
     <input type="text" id="createName" maxlength="12" placeholder="小巫师" autocomplete="off" />
@@ -1159,7 +1159,7 @@ body #actionBar button.foretold,body #classBtns button.foretold{outline:2px soli
 
 <link rel="stylesheet" href="/veil.css">
 <script src="/veil-core.js"></script>
-<script src="/combat.js?v=21-stack"></script>
+<script src="/combat.js?v=29-level"></script>
 <script src="/sounds.js?v=18"></script>
 <script type="importmap">
 { "imports": { "three": "/three.module.js" } }
@@ -5790,8 +5790,7 @@ const {classes:CLASSES}=Rules;
 const sfx=globalThis.MagicSounds||{walk(){},play(){},skill(){},cast(){}};
 
 /* 等级经验（与服务端 XP_FOR_LEVEL 对齐）：index=等级，值为累计经验 */
-const LEVEL_XP = [0, 0, 15, 40, 80, 140, 225, 340, 490, 680, 910];
-const MAX_LEVEL = 10;
+const {XP_FOR_LEVEL: LEVEL_XP, MAX_LEVEL} = Rules;
 function xpProgress(level, xp){
   const lv = Math.min(Math.max(level || 1, 1), MAX_LEVEL);
   if(lv >= MAX_LEVEL) return 1;
@@ -5935,6 +5934,7 @@ function applyServerCharacter(ch, opts = {}){
   if(ch.glory)player.glory=ch.glory;
   combat.foretold=!!ch.foretold;
   combat.potions = ch.potions || 0;
+  if(ch.cooldowns) combat.potionUntil=localDeadline(ch.cooldowns.potion);
   combat.silver = { walking: Math.max(0, Math.floor(Number(ch.silver?.walking || 0)) || 0), morgan: Math.max(0, Math.floor(Number(ch.silver?.morgan || 0)) || 0) };
   combat.inventory = { dvd: Math.max(0, Math.floor(Number(ch.inventory?.dvd || 0)) || 0) };
   if(ch.collection) combat.collection = ch.collection;
@@ -6112,7 +6112,7 @@ function updateCombatHUD(){
   document.getElementById('hpText').textContent = `${Math.max(0, Math.ceil(combat.hp))}/${combat.maxHp}${combat.petShield>0?' 🛡'+combat.petShield:''}`;
   document.getElementById('goldText').innerHTML = `${magicIcon('coin')} ${combat.gold}`;
   document.getElementById('killText').innerHTML = `${magicIcon('kills')} ${combat.kills}`;
-  document.getElementById('btnPotion').innerHTML = `${magicIcon('potion')} ${combat.potions}`;
+  updatePotionLabel(performance.now());
   document.getElementById('btnPotion').hidden=!combat.potions;
   document.getElementById('xpBar').style.width = (xpProgress(combat.level, combat.xp) * 100) + '%';
   const whoLevel = document.getElementById('whoLevel');
@@ -6122,7 +6122,7 @@ function updateCombatHUD(){
     const lv = Math.min(Math.max(combat.level || 1, 1), MAX_LEVEL);
     whoLevel.textContent = lv >= MAX_LEVEL
       ? `等级 ${MAX_LEVEL}（满级）· ${LEVEL_XP[MAX_LEVEL]} 经验`
-      : `等级 ${lv} · ${Math.max(0, (combat.xp || 0) - LEVEL_XP[lv])}/${LEVEL_XP[lv + 1] - LEVEL_XP[lv]} 经验`;
+      : `等级 ${lv} · ${Math.max(0, (combat.xp || 0) - LEVEL_XP[lv])}/${LEVEL_XP[lv + 1] - LEVEL_XP[lv]} 经验` + (lv>=Rules.ISLAND_CAP?' · 前往幻术大陆升级':'');
   }
   const whoStats=document.getElementById('whoStats');
   if(whoStats&&combat.stats){
@@ -6135,8 +6135,21 @@ function updateCombatHUD(){
   }
   renderActionBar();
 }
+function updatePotionLabel(now){
+  const left = Math.max(0,(combat.potionUntil||0)-now);
+  const small = document.getElementById('btnPotion'), large = document.getElementById('abPotion');
+  const seconds = left ? Math.ceil(left/1000)+'秒' : '';
+  const key = seconds || String(combat.potions);
+  if(small.dataset.value!==key){
+    small.dataset.value=key;
+    small.innerHTML=magicIcon('potion')+' '+key;
+    large.querySelector('span').textContent=seconds||'药水';
+    small.disabled=large.disabled=!!left;
+  }
+  large.style.setProperty('--cd',String(Math.min(1,left/Rules.POTION_MS)));
+}
 function usePotion(){
-  if(combat.dead || creationOpen || combat.potions <= 0 || combat.hp >= combat.maxHp || performance.now() < combat.stunUntil || performance.now() < (combat.sleepUntil||0)) return;
+  if(performance.now()<combat.potionUntil || combat.dead || creationOpen || combat.potions <= 0 || combat.hp >= combat.maxHp || performance.now() < combat.stunUntil || performance.now() < (combat.sleepUntil||0)) return;
   Multiplayer.sendEvent({ type:'potion' });
 }
 document.getElementById('btnPotion').addEventListener('click', usePotion);
@@ -6321,7 +6334,7 @@ function updateActionCooldowns(){
     const lbl=el.querySelector('.spLabel');
     if(lbl) lbl.textContent = left>0 ? Math.ceil(left*(SPECIAL_CD_MS[id]||5000)/1000)+'秒' : (id==='muscle'&&combat.muscleSuit?'脱肌肉装':(SPECIAL_SKILLS[id]?.name||'特殊'));
   });
-  document.getElementById('abPotion').style.setProperty('--cd', '0');
+  updatePotionLabel(now);
   document.getElementById('abJump').style.setProperty('--cd', '0');
   // 手机右侧圆键也显示同样的冷却扫圈。
   document.getElementById('btnCast').style.setProperty('--cd', ratio.toFixed(3));
@@ -6333,7 +6346,7 @@ function renderShop(){
   const row = (name, desc, btnLabel, act, disabled) =>
     `<div class="shopItem"><div class="info"><b>${magicIcon(act)} ${name}</b><span>${desc}</span></div>
      <button data-act="${act}" ${disabled?'disabled':''}>${btnLabel}</button></div>`;
-  const html = row('治疗药水', `回复最大生命 40% 的血（背包里有 ${combat.potions} 瓶，按 R 或点 HUD 喝）`, '买 40 金', 'potion', combat.gold < 40);
+  const html = row('治疗药水', `回复最大生命 40% 的血（背包里有 ${combat.potions} 瓶，冷却 3 秒，按 R 或点 HUD 喝）`, '买 40 金', 'potion', combat.gold < 40);
   const list = document.getElementById('shopList');
   list.innerHTML = html;
   list.querySelectorAll('button[data-act]').forEach(btn=>{
@@ -9106,7 +9119,7 @@ function renderQuestLog(){
   qBody.innerHTML=`<div class="qSectionHead"><b>${l.suit} ${l.name}</b><span>${l.step} / 10 步</span></div>
     <div class="qHint">${l.story}<div>${cta}</div></div>
     ${l.steps.map((v,i)=>`<div class="qStep ${i<l.step?'done':i===l.step?'current':'locked'}"><span class="st">${i<l.step?'✓':i+1}</span><div><b>${v.name} ${v.need>1&&i===l.step?l.count+'/'+v.need:''}</b>
-      ${i===l.step?`<small>${v.desc}</small><span class="rw">${[v.xp&&v.xp+' 经验',v.gold&&v.gold+' 金币',v.potions&&v.potions+' 药水'].filter(Boolean).join(' · ')}</span>`:''}</div></div>`).join('')}`;
+      ${i===l.step?`<small>${v.desc}</small><span class="rw">${[v.xp&&combat.level<Rules.ISLAND_CAP&&Math.min(v.xp,LEVEL_XP[Rules.ISLAND_CAP]-combat.xp)+' 经验',v.gold&&v.gold+' 金币',v.potions&&v.potions+' 药水'].filter(Boolean).join(' · ')}</span>`:''}</div></div>`).join('')}`;
 }
 function openQuestLog(id){
   resetGameInput();
@@ -10508,7 +10521,7 @@ const Multiplayer = {
       return;
     }
     if(data.type==='levelUp'){
-      showToast(data.level===10?'已满 10 级 · 前往城堡后山的幻术门，领取 5 枚印章':`✨ 升到 ${data.level} 级！血量回满`);
+      showToast(data.level===10?'升到 10 级 · 去城堡后山的幻术门，继续升到 20 级':`✨ 升到 ${data.level} 级！血量回满`);
       burst(player.root.position.clone().add(new THREE.Vector3(0,1.5,0)),0xffd76a,60,5,.9,.5,3);
       return;
     }

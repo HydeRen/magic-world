@@ -164,8 +164,8 @@ const wandAtk = c => (GEAR[c.wandId]?.atk || 0)+2*(c.glory?.plus||0);
 const hatDef = c => GEAR[c.hatId]?.def || 0;
 const GCD_MS = 500; // 保留特殊角色技能的锁定时间
 
-// 等级系统（上限 10 级，后续抬上限只需延长 XP_FOR_LEVEL 并调 MAX_LEVEL）：
-// 满级约 +50% 血量、+30% 伤害；经验累计门槛，认真打约半小时满级。
+// XP is cumulative. Only mainland kills can award XP beyond the island cap.
+const Progress = require('./progression');
 const MAX_LEVEL = Rules.MAX_LEVEL;
 const XP_FOR_LEVEL = Rules.XP_FOR_LEVEL;
 const levelHpMul = lv => Rules.levelHpMul(lv);
@@ -835,7 +835,7 @@ function rowToCharacter(row) {
     hp: row.hp,
     maxHp: derivedMaxHp({ classId: supportedClass(row.class_id), level: row.level || 1, robeId: gear.robeId }),
     level: Math.min(Math.max(row.level || 1, 1), MAX_LEVEL),
-    xp: Math.min(Math.max(row.xp || 0, 0), XP_FOR_LEVEL[MAX_LEVEL]),
+    xp: Math.min(Math.max(row.xp || 0, XP_FOR_LEVEL[Rules.clampLevel(row.level)]), XP_FOR_LEVEL[MAX_LEVEL]),
     discovered: (() => { try { const a = JSON.parse(row.discovered_json || '[]'); return Array.isArray(a) ? a.filter(id => LANDMARKS.some(l => l.id === id)) : []; } catch { return []; } })(),
     glory: gear.glory||Glory.read(), gearOwned: gear.gearOwned,
     robeId: gear.robeId,
@@ -977,7 +977,7 @@ function publicCharacter(c) {
     petShield:now()<c.petShieldUntil?c.petShield:0, petShieldUntil:c.petShieldUntil||0,
     sleepUntil: c.sleepUntil || 0,
     quizDebuff: !!c.quizDebuff,
-    cooldowns:{basic:c.attackUntil||0,lock:c.gcdUntil||0,skills:c.skillCdMs||{}},
+    cooldowns:{potion:c.potionUntil||0,basic:c.attackUntil||0,lock:c.gcdUntil||0,skills:c.skillCdMs||{}},
     forcedBoost: !!(c.forcedBoost && now() < (c.forcedBoostUntil || 0)),
   };
 }
@@ -985,11 +985,8 @@ function classOf(c) { return CLASSES[c.classId] || CLASSES.card; }
 
 // 经验：只改数值不负责存档/发包，调用方保存后用 notifyLevelUp 通知。
 function addXp(ch, amount) {
-  if (!ch || !(amount > 0)) return false;
-  ch.level = Math.min(Math.max(ch.level || 1, 1), MAX_LEVEL);
-  ch.xp = Math.min(Math.max((ch.xp || 0) + amount, 0), XP_FOR_LEVEL[MAX_LEVEL]);
-  let leveled = false;
-  while (ch.level < MAX_LEVEL && ch.xp >= XP_FOR_LEVEL[ch.level + 1]) { ch.level++; leveled = true; }
+  const before = ch?.level;
+  const leveled = Progress.award(ch, amount, false) > 0 && ch.level > before;
   if (leveled) { ch.maxHp = derivedMaxHp(ch); ch.hp = ch.maxHp; }
   return leveled;
 }
@@ -1286,9 +1283,9 @@ function carCollision(veh,driver,at){
 // 冷却按角色保存到短期内存，刷新页面沿用原截止时间，不写入存档。
 const actionDeadlines=new Map();
 function keepDeadlines(p){
-  const {attackUntil,gcdUntil,skillCdMs,petNextAt,petEquipAt,lastCombatAt,sleepUntil,controlResistUntil,foretold}=p;
-  const expires=Math.max(sleepUntil||0,controlResistUntil||0,foretold?now()+300000:0,petNextAt||0,petEquipAt||0,(lastCombatAt||0)+5000,attackUntil||0,gcdUntil||0,...Object.values(skillCdMs||{}));
-  if(expires>now())actionDeadlines.set(p.identityId,{sleepUntil,controlResistUntil,foretold,attackUntil,gcdUntil,skillCdMs,petNextAt,petEquipAt,lastCombatAt,expires});
+  const {potionUntil,attackUntil,gcdUntil,skillCdMs,petNextAt,petEquipAt,lastCombatAt,sleepUntil,controlResistUntil,foretold}=p;
+  const expires=Math.max(potionUntil||0,sleepUntil||0,controlResistUntil||0,foretold?now()+300000:0,petNextAt||0,petEquipAt||0,(lastCombatAt||0)+5000,attackUntil||0,gcdUntil||0,...Object.values(skillCdMs||{}));
+  if(expires>now())actionDeadlines.set(p.identityId,{potionUntil,sleepUntil,controlResistUntil,foretold,attackUntil,gcdUntil,skillCdMs,petNextAt,petEquipAt,lastCombatAt,expires});
   for(const [id,v] of actionDeadlines)if(v.expires<=now())actionDeadlines.delete(id);
 }
 function deactivateSession(session) {
@@ -1579,9 +1576,10 @@ function handleMove(session, msg) {
       if (p.discovered.includes(lm.id)) continue;
       if (Math.hypot(p.x - lm.x, p.z - lm.z) > lm.r) continue;
       p.discovered.push(lm.id);
+      const beforeXp = p.xp;
       const leveled = addXp(p, lm.xp);
       saveCharacter(p); p.lastSaveAt = at;
-      send(p.ws, { type: 'notice', text: `发现${lm.name}，+${lm.xp} 经验` });
+      send(p.ws, { type: 'notice', text: `发现${lm.name}` + (p.xp > beforeXp ? `，+${p.xp-beforeXp} 经验` : '') });
       sendCombat(p);
       notifyLevelUp(p, leveled);
     }
@@ -3718,8 +3716,8 @@ function dropNpcLoot(n,at) {
     return;
   }
   const types = ['coin','coin'];
-  if(n===boss){bossAt=at+180000;types.push('coin','potion','coin','coin');}
-  if (crypto.randomInt(100)<35) types.push('potion');
+  if(n===boss){bossAt=at+180000;types.push('coin','coin','coin');}
+  if (Progress.islandPotion(n===boss)) types.push('potion');
   const offset = Math.random()*Math.PI*2;
   const items = types.map((type,i)=>{
     const angle = offset + i*2*Math.PI/types.length;
@@ -4016,6 +4014,8 @@ function handlePotion(session) {
   if (!p || p.state === 'dead') return;
   if (!p.potions || p.potions <= 0) { sendError(session.ws, '没有治疗药水了。', 'potion'); return; }
   if (p.hp >= p.maxHp) { sendError(session.ws, '血量已满。', 'potion'); return; }
+  if (p.potionUntil > now()) return;
+  p.potionUntil = now() + Rules.POTION_MS;
   p.potions -= 1;
   p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.4));
   saveCharacter(p);
